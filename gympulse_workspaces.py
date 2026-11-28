@@ -2663,6 +2663,23 @@ def render_member_profile(supabase, gym_id, member_id, assess_fn):
                 st.code(str(error))
 
     with tab_overview:
+        try:                                   # their normal visit pattern, and whether they're drifting from it
+            _ck = checkins_window(supabase, gym_id, 90)
+            if _ck is not None and not _ck.empty:
+                _mine = _ck[_ck["member_id"] == member_id]
+                _alert = next((a for a in absence_alerts(_mine) if a["id"] == member_id), None)
+                _vm, _ids = visit_map(supabase, gym_id)
+                _g = _mine.drop_duplicates(["member_id", "day"]).copy()
+                _g["age"] = (pd.Timestamp(today_local()) - _g["day"]).dt.days
+                _g = _g[(_g["age"] >= 0) & (_g["age"] < 56)]
+                if len(_g) >= 4 or _alert:
+                    _label = {"pattern": "Stopped coming", "slipping": "Quietly slipping"}.get(
+                        (_alert or {}).get("kind"))
+                    _md('<div class="section-label">Visits</div>' + visit_strip_html(member_id, _vm, _ids))
+                    st.caption(f"Normal for them: {(_alert or {}).get('pattern') or usual_pattern(_g)}."
+                               + (f" {_label}: {_alert['reason'].lower()}." if _label else ""))
+        except Exception:
+            pass
         try:
             import gympulse_frontdesk as gfd
             gfd.render_health(supabase, gym_id, member_id)
@@ -5132,8 +5149,35 @@ def bump_data_version(gym_id=None):
         _GYM_VERSION[gid] = _GYM_VERSION.get(gid, 0) + 1
 
 
-def absence_alerts(ck):
-    """Members whose visit rhythm has changed."""
+DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+
+def usual_pattern(g, weeks=8):
+    """'3 times a week, usually Mon, Wed and Fri mornings' from one member's check-ins over `weeks` weeks."""
+    per_week = len(g) / max(weeks, 1)
+    counts = g["day"].dt.weekday.value_counts()
+    days = [DAY_NAMES[i] for i in sorted(counts[counts >= max(2, counts.max() * 0.5)].index)][:3]
+    part = ""
+    if "at" in g.columns:
+        hours = pd.to_datetime(g["at"], errors="coerce").dt.hour.dropna()
+        if len(hours):
+            h = float(hours.median())
+            part = " mornings" if h < 12 else " afternoons" if h < 17 else " evenings"
+    times = (f"{per_week:.0f} time{'s' if round(per_week) != 1 else ''} a week" if per_week >= 1
+             else f"{per_week * 4:.0f} times a month")
+    if not days:
+        return times
+    joined = days[0] if len(days) == 1 else ", ".join(days[:-1]) + " and " + days[-1]
+    return f"{times}, usually {joined}{part}"
+
+
+def absence_alerts(ck, active_ids=None):
+    """Members whose visit rhythm has changed, each with their usual pattern in plain words.
+    kind: "pattern"  stopped coming (much longer than their usual gap)
+          "slipping" still coming, but at half their usual rate or less over the last 2 weeks; when
+                     active_ids is given these are only members whose plan is still current (still paying,
+                     quietly drifting: the silent quitters)
+          "expected" usually trains today and isn't in yet"""
     if ck is None or ck.empty:
         return []
     today = pd.Timestamp(today_local())
@@ -5150,14 +5194,26 @@ def absence_alerts(ck):
         last_age = int(g["age"].min())
         counts = g["day"].dt.weekday.value_counts()
         usual = set(counts[counts >= 3].index)
+        before = g[g["age"] >= 14]                       # weeks 3 to 8: their normal
+        span_weeks = min(6.0, max(1.0, (int(g["age"].max()) - 14 + 1) / 7))
+        base_week = len(before) / span_weeks
+        pattern = usual_pattern(before, span_weeks) if len(before) >= 3 else usual_pattern(g)
+        recent_week = len(g[g["age"] < 14]) / 2
         if last_age > max(typical * 2, typical + 3) and last_age >= 3:
-            out.append({"id": mid, "kind": "pattern", "last": last_age,
+            out.append({"id": mid, "kind": "pattern", "last": last_age, "pattern": pattern,
                         "reason": f"Usually visits every {n} day{'s' if n != 1 else ''}, "
                                   f"but hasn't been in for {last_age} days"})
+        elif base_week >= 1.5 and recent_week <= base_week * 0.5 and \
+                (active_ids is None or mid in active_ids):
+            got = int(round(recent_week * 2))
+            out.append({"id": mid, "kind": "slipping", "last": last_age, "pattern": pattern,
+                        "reason": f"Usually {base_week:.0f} visits a week; only {got} in the last 2 weeks"
+                                  + (", and still on a current plan" if active_ids is not None else "")})
         elif today.weekday() in usual and last_age > 0:
-            out.append({"id": mid, "kind": "expected", "last": last_age,
+            out.append({"id": mid, "kind": "expected", "last": last_age, "pattern": pattern,
                         "reason": f"Usually trains on {today:%A}s and isn't in yet today"})
-    out.sort(key=lambda a: (a["kind"] != "pattern", -a["last"]))
+    rank = {"pattern": 0, "slipping": 1, "expected": 2}
+    out.sort(key=lambda a: (rank[a["kind"]], -a["last"]))
     return out
 
 
@@ -5542,7 +5598,12 @@ def render_checkin(supabase, gym_id):
                    "The search box clears after each check-in.")
 
     with tab_alert:
-        alerts = [a for a in absence_alerts(ck) if a["id"] in names]
+        try:
+            ends = pd.to_datetime(members["membership_end"], errors="coerce")
+            active_ids = set(members.loc[ends >= pd.Timestamp(today_local()), "id"])
+        except Exception:
+            active_ids = None
+        alerts = [a for a in absence_alerts(ck, active_ids) if a["id"] in names]
         if not alerts:
             st.success("Nobody has dropped out of their pattern. "
                        "Alerts appear once members have a few weeks of check-ins.")
@@ -5555,15 +5616,16 @@ def render_checkin(supabase, gym_id):
                 st.rerun()
             for a in alerts[:20]:
                 mid, name = a["id"], names[a["id"]]
-                tone = "red" if a["kind"] == "pattern" else "amber"
-                label = "Pattern change" if a["kind"] == "pattern" else "Expected today"
+                tone = {"pattern": "red", "slipping": "amber"}.get(a["kind"], "grey")
+                label = {"pattern": "Stopped coming", "slipping": "Quietly slipping"}.get(a["kind"],
+                                                                                         "Expected today")
                 sug = class_suggestion(mid, ck, classes)
                 with st.container(border=True, key=f"card_al_{mid}"):
                     _md(f'<div style="display:flex;align-items:center;gap:12px;">'
                         f'{avatar_html(name, photos.get(mid), 46)}<div>'
                         f'<div style="font-weight:800;color:#F4F7FB;">{_esc(name)}</div>'
                         f'<div class="chip-row">{chip(label, tone, dot=True)}</div></div></div>')
-                    st.caption(a["reason"])
+                    st.caption(f'{a["reason"]}. Normal for them: {a["pattern"]}.')
                     if sug:
                         cls, similar = sug
                         st.caption(f"{'A class like ones they attended' if similar else 'Next class'}: "
@@ -5845,7 +5907,7 @@ FAQS = [
          "Open the member's profile and go to the Check-in tab. It shows their QR code and member "
          "code, which you can print on a card or fob."),
         ("What are drop-off alerts?",
-         "When a member who usually visits regularly stops coming, they appear under Drop-off alerts. "
+         "When a member who usually visits regularly stops coming, or still comes but much less while their plan is current (quietly slipping), they appear under Drop-off alerts. "
          "Alerts start once a member has about four visits across the last eight weeks."),
         ("I checked someone in by mistake. Can I undo it?",
          "Yes. Open Today's log on the Check-in page and tap Undo next to their name."),
