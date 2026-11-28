@@ -547,6 +547,11 @@ def pin_page(msg="", err=True):
 
 def _status(m, today):
     until = m.get("until")
+    rule, reason = m.get("rule"), (m.get("reason") or "").strip()
+    if rule == "stop":                       # the gym's door rules (GymPulse AI decides; phase 58)
+        return reason or "Not allowed in", False
+    if rule == "warn" and reason:
+        return reason, True
     if not until:
         return "On hold or suspended", False
     if until >= today:

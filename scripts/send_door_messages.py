@@ -40,7 +40,7 @@ def main():
     except Exception as error:
         print(f"door_events not available ({error}): run sql/phase45_door_access.sql")
         return 0
-    gyms = {r["gym_id"] for r in rows if str(r.get("reason") or "").startswith("Membership expired")}
+    gyms = {r["gym_id"] for r in rows if str(r.get("reason") or "").startswith(("Membership expired", "Plan ended"))}
     if not gyms:
         print("No one stopped for an expired plan today.")
         return 0

@@ -206,7 +206,7 @@ def _door_refused_today(supabase, gym_id, today):
     except Exception:
         return set()
     return {r["member_id"] for r in rows if r.get("member_id")
-            and str(r.get("reason") or "").startswith("Membership expired")}
+            and str(r.get("reason") or "").startswith(("Membership expired", "Plan ended"))}
 
 
 def door_due(supabase, gym_id, profile=None, today=None, sent_info=None, members=None, ck=None, out_so_far=()):
