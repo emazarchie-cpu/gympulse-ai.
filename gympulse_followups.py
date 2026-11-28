@@ -394,7 +394,7 @@ def _inbox(supabase, gym_id, members):
                 "it will appear here with a notification.")
         return
     for r in rows:
-        who = names.get(r["member_id"], "Unknown member")
+        who = names.get(r["member_id"]) or gw._text((r.get("meta") or {}).get("from"), "Unknown member")
         with st.container(border=True, key=f"card_in_{r['id']}"):
             c = st.columns([0.6, 5, 1.6], vertical_alignment="center")
             gw._md(gw.avatar_html(who, photos.get(r["member_id"]), 44, "row-tight"), c[0])
@@ -402,7 +402,9 @@ def _inbox(supabase, gym_id, members):
             gw._md(f'<b style="color:#F4F7FB">{gw._esc(who)}</b> {_channel_chip(r["channel"])} {dot}'
                    f'<div class="why" style="padding:2px 0 0">{_ago(r["created_at"])}</div>', c[1])
             c[2].button("Reply", key=f"fu_reply_{r['id']}", on_click=_reply_cb,
-                        args=(r["member_id"], r["channel"]), use_container_width=True)
+                        args=(r["member_id"], r["channel"]), use_container_width=True,
+                        disabled=not r.get("member_id"),
+                        help=None if r.get("member_id") else "Not a member: reply from your own email")
             subj = r.get("subject")
             if subj:
                 gw._md(f'<div class="why"><b>Subject:</b> {gw._esc(subj)}</div>')
@@ -468,10 +470,10 @@ def render_followups(supabase, gym_id, assess_fn, owner_name, gym_name):
         calls = gch.open_count(supabase, gym_id)
     except Exception:
         calls = 0
-    label = {"Compose": "Compose", "Campaigns": "Email campaigns",
+    label = {"Compose": "Compose", "Campaigns": "Email campaigns", "Templates": "Templates",
              "Inbox": f"Inbox ({unread})" if unread else "Inbox", "Sent": "Sent",
              "Calls": f"Calls ({calls})" if calls else "Calls"}
-    view = st.radio("View", ["Compose", "Calls", "Campaigns", "Inbox", "Sent"], horizontal=True,
+    view = st.radio("View", ["Compose", "Calls", "Campaigns", "Templates", "Inbox", "Sent"], horizontal=True,
                     key="fu_view", format_func=lambda v: label[v],
                     label_visibility="collapsed")
     if view == "Compose":
@@ -482,6 +484,9 @@ def render_followups(supabase, gym_id, assess_fn, owner_name, gym_name):
         import gympulse_campaigns as gcamp
         roster = st.session_state.get("_fu_roster")
         gcamp.render_campaigns(supabase, gym_id, roster if roster is not None else pd.DataFrame())
+    elif view == "Templates":
+        import gympulse_templates as gtpl
+        gtpl.render_templates(supabase, gym_id, assess_fn)
     elif view == "Inbox":
         _inbox(supabase, gym_id, members)
     else:

@@ -163,7 +163,24 @@ def brand(profile=None):
         "sender_email": gw._text(b.get("sender_email")),
         "owner": gw._text(p.get("full_name"), ""),
         "email_theme": "dark" if b.get("email_theme") == "dark" else "light",
+        "gym_id": gw._text(p.get("gym_id") or _session_gym()),
     }
+
+
+def _session_gym():
+    try:
+        return st.session_state.get("gym_id") or ""
+    except Exception:
+        return ""
+
+
+def inbound_address(gym_id):
+    """Where members' replies go when inbound email is set up (EMAIL_INBOUND_DOMAIN on Render): they arrive
+    in Follow-ups -> Inbox (supabase/functions/email-inbound). Empty when it isn't set up."""
+    import gympulse_followups as fu
+    domain = fu._secret("EMAIL_INBOUND_DOMAIN").strip().lower()
+    gid = re.sub(r"[^0-9a-f]", "", str(gym_id or "").lower())
+    return f"reply-{gid}@{domain}" if domain and len(gid) == 32 else ""
 
 
 def _slug(text):
@@ -174,9 +191,10 @@ def _slug(text):
 def sender_for(b):
     """(From, Reply-To). Own address once the gym's domain is verified, otherwise the
     gym's name on GymPulse's sending domain, with replies going to the gym."""
+    inbox = inbound_address(b.get("gym_id"))
     if b["domain_status"] == "verified" and b["sender_email"].lower().endswith("@" + b["domain"].lower()):
-        return f'{b["sender_name"]} <{b["sender_email"]}>', b["company_email"] or b["sender_email"]
-    return f'{b["sender_name"]} <{_slug(b["gym"])}@{SEND_DOMAIN}>', b["company_email"]
+        return f'{b["sender_name"]} <{b["sender_email"]}>', inbox or b["company_email"] or b["sender_email"]
+    return f'{b["sender_name"]} <{_slug(b["gym"])}@{SEND_DOMAIN}>', inbox or b["company_email"]
 
 
 # ------------------------------------------------------------------ assets
