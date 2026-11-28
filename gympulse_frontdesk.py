@@ -409,7 +409,14 @@ def render_today(supabase, gym_id):
     pending = pending_cancellations(supabase, gym_id) or []
     owing = balances(supabase, gym_id) or []
     total = sum(float(r["balance_owed"]) for r in owing)
+    try:                                   # still paying, coming much less: the silent quitters
+        ends = pd.to_datetime(members["membership_end"], errors="coerce")
+        active = set(members.loc[ends >= pd.Timestamp(gw.today_local()), "id"])
+        slipping = sum(1 for a in gw.absence_alerts(ck, active) if a["kind"] == "slipping")
+    except Exception:
+        slipping = 0
     gw.kpi_row([("Visits today", str(visits), "lime", "checked in"),
+                ("Quietly slipping", str(slipping), "amber" if slipping else "white", "Check-in → Drop-off alerts"),
                 ("New this month", str(new), "white", "members"),
                 ("Prospects to call", str(calls), "lime" if calls else "white", "Grow → Prospects"),
                 ("Leaving", str(len(pending)), "red" if pending else "white", "cancellation notices"),
