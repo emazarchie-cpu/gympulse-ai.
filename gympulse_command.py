@@ -333,8 +333,8 @@ def render_command_centre(supabase, gym_id, assess_fn, greeting, user_name, busi
     rev = gr.revenue_summary(supabase, gym_id, roster)
     if rev["source"] == "payments":
         kept_value = _money(rev["retained_by_plays"])
-        kept_hint = (f"{_plural(rev['credited_n'], 'renewal')} credited to a play · "
-                     f"{_money(rev['recovered'])} recovered · last 30 days")
+        kept_hint = (f"From {_plural(rev['credited_n'], 'renewal')} after a follow-up, last 30 days. "
+                     f"{_money(rev['recovered'])} won back from lapsed members")
         kept_tag = '<span class="gp-tag ok">Payments</span>'
     else:
         kept_value = _money(res["retained_rev"]) + "<small>/mo</small>"
@@ -345,7 +345,7 @@ def render_command_centre(supabase, gym_id, assess_fn, greeting, user_name, busi
            + ("" if _staff else _kpi("Revenue at risk", _money(k["expected_loss"]) + "<small>/mo</small>",
                   f"{high_n} high-risk members hold {_money(k['high_risk_revenue'])}/mo in fees",
                   "#FF6B6B", '<span class="gp-tag est">Estimate</span>'))
-           + ("" if _staff else _kpi("Revenue retained", kept_value, kept_hint, "#B7F34A", kept_tag))
+           + ("" if _staff else _kpi("Money kept", kept_value, kept_hint, "#B7F34A", kept_tag))
            + _kpi("Re-engaged", str(res["reengaged_n"]),
                   f"Checked in again after a play · save rate {rate}",
                   "#35D6ED", '<span class="gp-tag ok">Check-ins</span>')

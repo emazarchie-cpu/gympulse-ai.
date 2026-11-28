@@ -69,6 +69,13 @@ def build(supabase, gym_id):
         out["new_behind"] = gg.new_members_behind(supabase, gym_id)[:MAX_PEOPLE]
     except Exception:
         pass
+    try:                                   # money kept this month: payments credited to a play (real, not estimated)
+        import gympulse_revenue as grev
+        rs = grev.revenue_summary(supabase, gym_id, roster, days=today.day)
+        if rs.get("source") == "payments":
+            out["kept_month"], out["kept_n"] = float(rs["retained_by_plays"]), int(rs["credited_n"])
+    except Exception:
+        pass
     # renewals due in the next 7 days
     try:
         due = roster[roster["renewal_due_days"].between(0, 7)]
@@ -125,6 +132,8 @@ def summary(b):
     if b["door_stops"]:
         parts.append(f"{b['door_stops']} stopped at the door yesterday")
     today = ", ".join(parts) if parts else "nothing urgent"
+    if b.get("kept_month"):
+        today += f". Kept this month: {_naira(b['kept_month'])}"
     v = b["visits_y"]
     return f"{today}. Yesterday: {v} visit{'s' if v != 1 else ''}, {_naira(b['collected_y'])} collected"
 
@@ -265,7 +274,8 @@ def email_body(owner, gym, b):
                 [gw._text(p["m"].get("full_name")) for p in b.get("new_behind", [])] + \
                 [gw._text(r.get("full_name")) for r in b["calls"]]
         names = list(dict.fromkeys(n for n in names if n))[:MAX_PEOPLE]
-        lines.append(f"- To contact: {', '.join(names)}. A message is already written for each one.")
+        if names:
+            lines.append(f"- To contact: {', '.join(names)}. A message is already written for each one.")
     if b["slipping"]:
         lines.append(f"- Quietly slipping (still paying, coming much less): {len(b['slipping'])}")
     if b.get("new_behind"):
@@ -276,6 +286,9 @@ def email_body(owner, gym, b):
         lines.append(f"- Owed: {_naira(b['owed'])} ({b['owed_n']} member{'s' if b['owed_n'] != 1 else ''})")
     if b["door_stops"]:
         lines.append(f"- Stopped at the door yesterday: {b['door_stops']}")
+    if b.get("kept_month"):
+        lines.append(f"- Kept this month: {_naira(b['kept_month'])} from {b['kept_n']} renewal"
+                     f"{'s' if b['kept_n'] != 1 else ''} after a follow-up")
     v = b["visits_y"]
     lines += [f"- Yesterday: {v} visit{'s' if v != 1 else ''}, {_naira(b['collected_y'])} collected", "",
               "Tap the button to review the messages and send them in one go.", "",
