@@ -75,6 +75,9 @@ For a guest, a delivery, or a member whose face won't read.
    Add it to the home screen so it's one tap next time.
 3. Enter your staff PIN, then tap **Open door**.
 4. To let a member in and check them in, type their name under **Let a member in** and tap **Let in**.
+   **Check in** records the visit without opening the door. **Cash taken** notes money paid at the desk; the
+   computer keeps it while the internet is down, and GymPulse AI shows it on the Check-in page for staff to
+   confirm as a renewal or a balance payment. All of this works on the gym Wi-Fi with no internet.
    Their status shows next to their name (paid until, or expired). The list comes from the gym computer,
    so it works offline too.
 
