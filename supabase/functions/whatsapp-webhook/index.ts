@@ -16,6 +16,7 @@
 // Setup: docs/WHATSAPP.md.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { assist } from "./assistant.ts";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const TOKEN = Deno.env.get("WHATSAPP_TOKEN") ?? "";
@@ -51,12 +52,21 @@ async function sendText(phoneId: string, to: string, body: string): Promise<stri
   return j?.messages?.[0]?.id ?? null;
 }
 
-async function reply(phoneId: string, to: string, gymId: string, memberId: string | null, body: string) {
+async function reply(phoneId: string, to: string, gymId: string, memberId: string | null, body: string,
+                     meta: Record<string, unknown> | null = null) {
   const wamid = await sendText(phoneId, to, body);
   await sb.from("messages").insert({
     gym_id: gymId, member_id: memberId, channel: "whatsapp", direction: "out", body,
-    status: wamid ? "sent" : "failed", provider_id: wamid, is_read: true, wa_to: to,
+    status: wamid ? "sent" : "failed", provider_id: wamid, is_read: true, wa_to: to, meta,
   });
+}
+
+// Someone new: an ad or poster link can carry the gym's join code ("Hi, I saw your ad (ABC123)")
+async function gymFromCode(text: string): Promise<string | null> {
+  const words = (text.toLowerCase().match(/[a-z0-9]{6,12}/g) ?? []).slice(0, 20);
+  if (!words.length) return null;
+  const { data } = await sb.from("gyms").select("id, join_code").in("join_code", words).limit(1);
+  return data?.[0]?.id ?? null;
 }
 
 async function onStatus(s: any) {
@@ -96,6 +106,18 @@ async function onMessage(msg: any, phoneId: string) {
     const { data } = await sb.rpc("gp_wa_route", { p_digits: from });
     if (data?.length) { gymId = data[0].gym_id; memberId = data[0].member_id; }
   }
+  let isLead = false;
+  if (!gymId && msg.type === "text") {
+    const g = await gymFromCode(text);
+    if (g) {
+      gymId = g; isLead = true;
+      const { data: had } = await sb.from("prospects").select("id").eq("gym_id", gymId).eq("phone", from).limit(1);
+      if (!had?.length) {
+        await sb.from("prospects").insert({ gym_id: gymId, full_name: "WhatsApp enquiry", phone: from,
+          source: "whatsapp", stage: "new", notes: `First message: ${text.slice(0, 300)}` });
+      }
+    }
+  }
   if (!gymId) { console.log("message from an unknown number"); return; }
 
   const action = payload ? actions[payload] : undefined;
@@ -103,12 +125,12 @@ async function onMessage(msg: any, phoneId: string) {
   const stop = ["stop", "unsubscribe", "stop all", "opt out", "optout"].includes(word);
   const start = ["start", "subscribe", "unstop"].includes(word);
 
-  await sb.from("messages").insert({
+  const { data: saved } = await sb.from("messages").insert({
     gym_id: gymId, member_id: memberId, channel: "whatsapp", direction: "in", body: text || "(no text)",
     status: "received", provider_id: msg.id, wa_to: from,
     is_read: stop || start || (action ? !action.inbox : false),
-    meta: payload ? { payload } : null,
-  });
+    meta: payload ? { payload } : (isLead ? { lead: true } : null),
+  }).select("id");
 
   if ((stop || start) && memberId) {
     await sb.from("members").update({ whatsapp_opt_out: stop }).eq("id", memberId);
@@ -126,6 +148,12 @@ async function onMessage(msg: any, phoneId: string) {
     if (error) console.error("feedback not saved", error.message);
   }
   if (action?.reply) await reply(phoneId, from, gymId, memberId, String(action.reply));
+  if (!action && !payload && msg.type === "text" && !stop && !start) {
+    try {                                                            // the WhatsApp assistant (assistant.ts)
+      await assist({ sb, gymId, memberId, from, text, inboundId: saved?.[0]?.id ?? null, isLead,
+                     send: (body) => reply(phoneId, from, gymId, memberId, body, { assistant: true }) });
+    } catch (e) { console.error("assistant", e); }
+  }
 }
 
 Deno.serve(async (req) => {
