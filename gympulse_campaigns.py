@@ -174,18 +174,37 @@ def _session_gym():
         return ""
 
 
+_REPLY_SLUGS = {}
+
+
+def reply_slug(gym_id):
+    """The gym's name for its reply address (gyms.reply_slug, sql/phase57_reply_slug.sql), or ""."""
+    gid = str(gym_id or "")
+    if not gid:
+        return ""
+    if gid not in _REPLY_SLUGS:
+        try:
+            import gympulse_memberpay as gmp
+            rows = gmp._service().table("gyms").select("reply_slug").eq("id", gid).limit(1).execute().data or []
+            _REPLY_SLUGS[gid] = gw._text(rows[0].get("reply_slug") if rows else "")
+        except Exception:
+            return ""
+    return _REPLY_SLUGS[gid]
+
+
 def inbound_address(gym_id):
-    """Where members' replies go when inbound email is set up (EMAIL_INBOUND_DOMAIN on Render): they arrive
-    in Follow-ups -> Inbox (supabase/functions/email-inbound). Empty when it isn't set up."""
+    """Where members' replies go when inbound email is set up (EMAIL_INBOUND_DOMAIN on Render), in the gym's
+    name, e.g. demo-fitness-lagos@reply.usegympulseai.com. They arrive in Follow-ups -> Inbox
+    (supabase/functions/email-inbound). Empty when it isn't set up."""
     import gympulse_followups as fu
     domain = fu._secret("EMAIL_INBOUND_DOMAIN").strip().lower()
+    if not domain:
+        return ""
+    slug = reply_slug(gym_id)
+    if slug:
+        return f"{slug}@{domain}"
     gid = re.sub(r"[^0-9a-f]", "", str(gym_id or "").lower())
-    return f"reply-{gid}@{domain}" if domain and len(gid) == 32 else ""
-
-
-def _slug(text):
-    s = re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-")
-    return (s or "gym")[:40]
+    return f"reply-{gid}@{domain}" if len(gid) == 32 else ""
 
 
 def sender_for(b):

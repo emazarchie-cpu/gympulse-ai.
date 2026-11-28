@@ -4,7 +4,7 @@ When a member replies to an email from their gym, the reply appears in **Follow-
 WhatsApp and member-app messages. Until this is set up, replies go to the gym's own company email (as before).
 
 ## How it works
-1. Every gym email goes out with Reply-To `reply-<gym id>@reply.usegympulseai.com`
+1. Every gym email goes out with Reply-To `<gym-name>@reply.usegympulseai.com` (gyms.reply_slug)
    (`gympulse_campaigns.inbound_address`).
 2. Resend receives the reply (MX record on `reply.usegympulseai.com`) and calls the
    `email-inbound` Supabase function (webhook event `email.received`).
