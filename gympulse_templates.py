@@ -508,15 +508,18 @@ def render_templates(supabase, gym_id, assess_fn):
         if len(ok) > MAX_GROUP:
             st.warning(f"That's more than {MAX_GROUP} people. Choose a smaller group.")
             return
-        owner_email = gw._text((st.session_state.get("auth_user") or {}).get("email"))
-        c1, c2 = st.columns([1, 1])
-        if owner_email and c2.button("Send me a test", key="tpl_test", use_container_width=True):
+        st.session_state.setdefault("tpl_test_to", gw._text((st.session_state.get("auth_user") or {}).get("email")))
+        t1, t2 = st.columns([2, 1], vertical_alignment="bottom")
+        test_to = t1.text_input("Send a test to", key="tpl_test_to", placeholder="you@example.com",
+                                help="Any email you can open. The test is filled in as the member in the preview.")
+        if t2.button("Send a test", key="tpl_test", use_container_width=True, disabled="@" not in test_to):
             try:
-                gcamp.email_letter(owner_email, "[Test] " + fill(subject, vals), fill(body, vals),
+                gcamp.email_letter(test_to.strip(), "[Test] " + fill(subject, vals), fill(body, vals),
                                    button=_button(btn, who, design), design=fill_design(design, vals))
-                st.success(f"Test sent to {owner_email}, filled in as {names[who]}.")
+                st.success(f"Test sent to {test_to.strip()}, filled in as {names[who]}.")
             except Exception as error:
                 st.error(str(error))
+        c1, _ = st.columns([1, 1])
         if not len(ok):
             return
         sure = st.checkbox(f"Yes, email {len(ok)} member{'s' if len(ok) != 1 else ''}", key=f"tpl_sure_{sel}")
