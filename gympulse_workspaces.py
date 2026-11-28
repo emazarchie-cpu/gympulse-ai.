@@ -2847,6 +2847,12 @@ def render_member_profile(supabase, gym_id, member_id, assess_fn):
                     bump_data_version()
                     st.session_state["profile_flash"] = f"End date changed to {fix_end:%d %b %Y}."
                     st.rerun()
+        try:                                   # pay in parts, and who pays (a parent or spouse)
+            import gympulse_parts as _gpp
+            _gpp.render_profile(supabase, gym_id, member_id, name, fee,
+                                plan_name(act.get("membership_type")) if act else "Monthly", df)
+        except Exception as error:
+            st.caption(f"Pay in parts couldn't load: {error}")
 
     with tab_photo:
         if not feat["profile_ready"]:
