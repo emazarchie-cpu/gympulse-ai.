@@ -5871,7 +5871,33 @@ def render_settings(supabase, owner_id, gym_id, log_out):
                                   "approves the message.")
         brief_wa = st.toggle("Also send the 7am brief to my WhatsApp", value=bool(mb.get("whatsapp")),
                              disabled=not brief_on, help="Uses the number above for the Monday message.")
+        wa = dict(s.get("wa_assistant") or {})
+        st.markdown('<div class="section-label">WhatsApp assistant</div>', unsafe_allow_html=True)
+        wa_on = st.toggle("Answer WhatsApp messages automatically", value=bool(wa.get("on")),
+                          help="Replies in seconds, in English or Pidgin (whichever they write in), using only what "
+                               "you write below, your class timetable and the member's own plan and balance. It can "
+                               "book classes. Complaints, refunds, cancelling, health questions and anything it "
+                               "doesn't know go to you in the Inbox. A staff reply pauses it in that chat for 2 hours.")
+        wa_facts = st.text_area("What the assistant can tell people", value=wa.get("facts", ""), height=170,
+                                placeholder="e.g. Open Mon to Fri 5:30am to 10pm, Sat 7am to 6pm, closed Sunday.\n"
+                                            "Monthly ₦25,000, quarterly ₦65,000. Day pass ₦3,000.\n"
+                                            "We're opposite the filling station on the main road, e.g. Lekki branch.\n"
+                                            "First visit is a free look around. Bring a towel.",
+                                help="Hours, prices, location, parking, rules. It never makes up anything that isn't "
+                                     "here, so write prices exactly.")
+        try:
+            jc = (supabase.table("gyms").select("join_code").eq("id", gym_id).limit(1).execute().data
+                  or [{}])[0].get("join_code")
+        except Exception:
+            jc = None
+        digits = whatsapp_digits(biz_phone)
+        if jc and len(digits) >= 10:
+            st.caption(f"For ads and flyers, use this link so new enquiries reach your Inbox as leads: "
+                       f"wa.me/{digits}?text=Hi%20({jc}). The code in brackets tells GymPulse which gym it is.")
         if st.button("Save preferences", key="settings_prefs", type="primary"):
+            if wa_on and len(wa_facts.strip()) < 20:
+                st.error("Write a few lines for the assistant first: your hours, prices and where you are.")
+                return
             if brief_on and brief_wa and len(whatsapp_digits(weekly_phone)) < 10:
                 st.error("Add your WhatsApp number above for the 7am brief, or switch WhatsApp off.")
                 return
@@ -5885,7 +5911,8 @@ def render_settings(supabase, owner_id, gym_id, log_out):
                                "notify": notify,
                                "owner_weekly": {"on": bool(weekly), "phone": weekly_phone.strip()},
                                "morning_brief": {"on": bool(brief_on), "whatsapp": bool(brief_on and brief_wa),
-                                                 "phone": weekly_phone.strip()}}},
+                                                 "phone": weekly_phone.strip()},
+                               "wa_assistant": {"on": bool(wa_on), "facts": wa_facts.strip()[:3000]}}},
                  "Preferences saved.")
 
     if section == "Check-in devices":

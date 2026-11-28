@@ -262,6 +262,13 @@ def _bubble(r, last_day):
     subj = gw._text(r.get("subject"), "")
     status = gw._text(r.get("status"), "")
     note = CHANNEL.get(r.get("channel"), "Email") + ", " + _clock(r.get("created_at"))
+    meta = r.get("meta") if isinstance(r.get("meta"), dict) else {}
+    if side == "out" and meta.get("assistant"):
+        note += ", by the assistant"
+    if side == "in" and meta.get("answered_by_assistant"):
+        note += ", answered by the assistant"
+    if side == "in" and meta.get("handoff"):
+        note += ", for staff" + (f": {meta.get('reason')}" if meta.get("reason") else "")
     if side == "out" and status in ("failed", "manual"):
         note += ", not delivered" if status == "failed" else ", sent from your phone"
     return (pre + f'<div class="ibx-b {side}">'
