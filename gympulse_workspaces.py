@@ -2641,8 +2641,17 @@ def render_member_profile(supabase, gym_id, member_id, assess_fn):
             bump_data_version()
             st.rerun()
 
-    tab_overview, tab_plan, tab_acct, tab_photo, tab_ck, tab_edit = st.tabs(
-        ["Overview", "Membership", "Account", "Photo", "Check-in", "Edit details"])
+    tab_overview, tab_plan, tab_acct, tab_msgs, tab_photo, tab_ck, tab_edit = st.tabs(
+        ["Overview", "Membership", "Account", "Messages", "Photo", "Check-in", "Edit details"])
+
+    with tab_msgs:                       # every email, WhatsApp and member-app message with them, and a reply box
+        try:
+            import gympulse_inbox as gibx
+            gibx.render_member_messages(supabase, gym_id, match)
+        except Exception as error:
+            st.error("Messages could not load.")
+            with st.expander("Technical details"):
+                st.code(str(error))
 
     with tab_acct:
         try:

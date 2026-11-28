@@ -248,6 +248,28 @@ def render_inbox(supabase, gym_id, members, owner="", gym=""):
         _thread(supabase, gym_id, c, members, photos, owner, gym, explicit)
 
 
+def _bubble(r, last_day):
+    """One message, with a day line before it when the day changes."""
+    pre = ""
+    t = pd.to_datetime(r.get("created_at"), errors="coerce", utc=True)
+    if not pd.isna(t):
+        day = t.tz_convert(gw.APP_TZ).date()
+        if day != last_day:
+            label = ("Today" if day == gw.today_local()
+                     else "Yesterday" if day == gw.today_local() - timedelta(days=1) else f"{day:%A %-d %B}")
+            pre = f'<div class="ibx-day">{label}</div>'
+    side = "out" if r.get("direction") == "out" else "in"
+    subj = gw._text(r.get("subject"), "")
+    status = gw._text(r.get("status"), "")
+    note = CHANNEL.get(r.get("channel"), "Email") + ", " + _clock(r.get("created_at"))
+    if side == "out" and status in ("failed", "manual"):
+        note += ", not delivered" if status == "failed" else ", sent from your phone"
+    return (pre + f'<div class="ibx-b {side}">'
+            + (f'<span class="subj">{gw._esc(subj)}</span>' if subj and r.get("channel") == "email" else "")
+            + gw._esc(gw._text(r.get("body"), "")).replace("\n", "<br>")
+            + f'<small>{gw._esc(note)}</small></div>')
+
+
 def _thread(supabase, gym_id, c, members, photos, owner, gym, explicit):
     m = None
     if c["member_id"] is not None and len(members):
@@ -278,24 +300,10 @@ def _thread(supabase, gym_id, c, members, photos, owner, gym, explicit):
     # the thread, oldest first, with a line for each day
     out, last_day = [], None
     for r in reversed(c["msgs"][:60]):
+        out.append(_bubble(r, last_day))
         t = pd.to_datetime(r.get("created_at"), errors="coerce", utc=True)
         if not pd.isna(t):
-            day = t.tz_convert(gw.APP_TZ).date()
-            if day != last_day:
-                label = ("Today" if day == gw.today_local()
-                         else "Yesterday" if day == gw.today_local() - timedelta(days=1) else f"{day:%A %-d %B}")
-                out.append(f'<div class="ibx-day">{label}</div>')
-                last_day = day
-        side = "out" if r.get("direction") == "out" else "in"
-        subj = gw._text(r.get("subject"), "")
-        status = gw._text(r.get("status"), "")
-        note = CHANNEL.get(r.get("channel"), "Email") + ", " + _clock(r.get("created_at"))
-        if side == "out" and status in ("failed", "manual"):
-            note += ", not delivered" if status == "failed" else ", sent from your phone"
-        out.append(f'<div class="ibx-b {side}">'
-                   + (f'<span class="subj">{gw._esc(subj)}</span>' if subj and r.get("channel") == "email" else "")
-                   + gw._esc(gw._text(r.get("body"), "")).replace("\n", "<br>")
-                   + f'<small>{gw._esc(note)}</small></div>')
+            last_day = t.tz_convert(gw.APP_TZ).date()
     gw._md('<div class="ibx-thread" role="log" aria-label="Conversation">' + "".join(out) + "</div>")
     _compose(supabase, gym_id, c, m)
 
@@ -381,3 +389,51 @@ def _done(msg):
     st.session_state["ibx_n"] = st.session_state.get("ibx_n", 0) + 1
     gw.bump_data_version()
     st.rerun()
+
+
+# ------------------------------------------------------------------ on the member's profile
+def member_unread(supabase, member_id):
+    try:
+        return len(supabase.table("messages").select("id").eq("member_id", member_id).eq("direction", "in")
+                   .eq("is_read", False).execute().data or [])
+    except Exception:
+        return 0
+
+
+def render_member_messages(supabase, gym_id, member_row):
+    """Member profile → Messages: every email, WhatsApp and member-app message with this member, and a reply box.
+    member_row: a one-row DataFrame with id, full_name, phone, email (and photo)."""
+    gw._md(CSS)
+    m = member_row.iloc[0].to_dict()
+    try:
+        rows = (supabase.table("messages")
+                .select("id, member_id, channel, direction, subject, body, status, is_read, created_at, wa_to, meta")
+                .eq("gym_id", gym_id).eq("member_id", m["id"]).order("created_at", desc=True).limit(200)
+                .execute().data or [])
+    except Exception:
+        st.caption("Messages need a one-time database update (follow_up_upgrade.sql).")
+        return
+    flash = st.session_state.pop("ibx_flash", None)
+    if flash:
+        (st.success if flash[0] == "ok" else st.error)(flash[1])
+    name = gw._text(m.get("full_name"), "Member")
+    c = {"key": str(m["id"]), "member_id": m["id"], "name": name, "address": "", "msgs": rows,
+         "last": rows[0] if rows else {}, "unread": 0,
+         "channels": list(dict.fromkeys(r.get("channel") for r in rows))}
+    if any(r.get("direction") == "in" and not r.get("is_read") for r in rows):
+        _mark_read(supabase, c)                               # opening the profile tab reads them
+    if rows:
+        out, last_day = [], None
+        for r in reversed(rows[:60]):
+            out.append(_bubble(r, last_day))
+            t = pd.to_datetime(r.get("created_at"), errors="coerce", utc=True)
+            if not pd.isna(t):
+                last_day = t.tz_convert(gw.APP_TZ).date()
+        gw._md('<div class="ibx-thread" role="log" aria-label="Messages with ' + gw._esc(name) + '">'
+               + "".join(out) + "</div>")
+        if len(rows) > 60:
+            st.caption("Showing the latest 60 messages.")
+    else:
+        gw._md(f'<div class="ibx-empty"><b>No messages yet</b>Emails, WhatsApp messages and member-app messages '
+               f'with {gw._esc(name.split(" ")[0])} will show here.</div>')
+    _compose(supabase, gym_id, c, m)
