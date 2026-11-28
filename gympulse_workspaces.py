@@ -5847,9 +5847,19 @@ def render_settings(supabase, owner_id, gym_id, log_out):
         ow = dict(s.get("owner_weekly") or {})
         weekly = st.toggle("Monday WhatsApp: the members to call this week", value=bool(ow.get("on")),
                            help="Every Monday morning, up to 3 members to call, sent to your own WhatsApp.")
-        weekly_phone = st.text_input("Your WhatsApp number for the Monday message", value=ow.get("phone", ""),
-                                     placeholder="e.g. 0803 000 0000", disabled=not weekly)
+        weekly_phone = st.text_input("Your WhatsApp number (Monday message and 7am brief)",
+                                     value=ow.get("phone", "") or dict(s.get("morning_brief") or {}).get("phone", ""),
+                                     placeholder="e.g. 0803 000 0000")
+        mb = dict(s.get("morning_brief") or {})
+        brief_on = st.toggle("7am brief: today's numbers and messages ready to send", value=bool(mb.get("on")),
+                             help="Every morning by email. Switch on WhatsApp below too: it starts once Meta "
+                                  "approves the message.")
+        brief_wa = st.toggle("Also send the 7am brief to my WhatsApp", value=bool(mb.get("whatsapp")),
+                             disabled=not brief_on, help="Uses the number above for the Monday message.")
         if st.button("Save preferences", key="settings_prefs", type="primary"):
+            if brief_on and brief_wa and len(whatsapp_digits(weekly_phone)) < 10:
+                st.error("Add your WhatsApp number above for the 7am brief, or switch WhatsApp off.")
+                return
             if weekly and len(whatsapp_digits(weekly_phone)) < 10:
                 st.error("Add your WhatsApp number for the Monday message, or switch it off.")
                 return
@@ -5858,7 +5868,9 @@ def render_settings(supabase, owner_id, gym_id, log_out):
                                "biz_phone": biz_phone.strip(), "signoff": signoff.strip(),
                                "auto_reminders": auto, "remind_days": days,
                                "notify": notify,
-                               "owner_weekly": {"on": bool(weekly), "phone": weekly_phone.strip()}}},
+                               "owner_weekly": {"on": bool(weekly), "phone": weekly_phone.strip()},
+                               "morning_brief": {"on": bool(brief_on), "whatsapp": bool(brief_on and brief_wa),
+                                                 "phone": weekly_phone.strip()}}},
                  "Preferences saved.")
 
     if section == "Check-in devices":
