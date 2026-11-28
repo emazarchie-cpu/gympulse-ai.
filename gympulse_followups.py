@@ -488,6 +488,7 @@ def render_followups(supabase, gym_id, assess_fn, owner_name, gym_name):
         import gympulse_templates as gtpl
         gtpl.render_templates(supabase, gym_id, assess_fn)
     elif view == "Inbox":
-        _inbox(supabase, gym_id, members)
+        import gympulse_inbox as gibx
+        gibx.render_inbox(supabase, gym_id, members, owner_name, gym_name)
     else:
         _sent(supabase, gym_id, members)
