@@ -2680,6 +2680,11 @@ def render_member_profile(supabase, gym_id, member_id, assess_fn):
                                + (f" {_label}: {_alert['reason'].lower()}." if _label else ""))
         except Exception:
             pass
+        try:                                   # a new member's first 60 days: first visit, 5 in month one, 20 by day 60
+            import gympulse_grow as _gg
+            _gg.render_first60(supabase, gym_id, member_id)
+        except Exception:
+            pass
         try:
             import gympulse_frontdesk as gfd
             gfd.render_health(supabase, gym_id, member_id)

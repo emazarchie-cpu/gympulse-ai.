@@ -624,6 +624,99 @@ def habit_target(age, v30, v60):
     return {"label": f"{v60} visits in the first 60 days (target {GOAL_60})", "state": "missed"}
 
 
+def new_members_behind(supabase, gym_id):
+    """New members in their first 60 days who haven't been in since joining (after a week) or are falling behind
+    on the 5-in-month-one / 20-in-60-days targets. [plan entries from onboarding_plan]"""
+    df = _members(supabase, gym_id)
+    if df.empty:
+        return []
+    plan = onboarding_plan(df, _checkins(supabase, gym_id, 100), _rows(supabase, "onboarding_steps", gym_id) or [])
+    return [p for p in plan if p["age"] <= 60 and (p["no_show"] or p["target"]["state"] == "behind")]
+
+
+def ensure_new_member_calls(supabase, gym_id):
+    """Once a day: a call task in the Action Centre for each new member falling behind who has no open play.
+    Returns how many were added."""
+    stamp = ("_nm_calls", gym_id, _today().isoformat())
+    if st.session_state.get(stamp):
+        return 0
+    st.session_state[stamp] = True
+    added = 0
+    try:
+        for p in new_members_behind(supabase, gym_id):
+            mid = p["m"]["id"]
+            if gw.open_action_for(supabase, mid):
+                continue
+            why = ("hasn't been in since joining" if p["no_show"] else p["target"]["label"].replace(" · ", ", "))
+            gw._create_action(supabase, gym_id, mid, "Personal call", 30,
+                              note=f"New member, day {p['age']}: {why}. A friendly call or a word at the desk.")
+            added += 1
+    except Exception:
+        return added
+    if added:
+        gw.bump_data_version()
+    return added
+
+
+FIRST60_CSS = """<style>
+.f60 { margin: 4px 0 6px; }
+.f60-track { display: flex; align-items: flex-start; gap: 0; }
+.f60-step { flex: 1; position: relative; padding-top: 18px; min-width: 0; }
+.f60-step::before { content: ""; position: absolute; top: 6px; left: 0; right: 0; height: 2px;
+  background: rgba(255,255,255,0.12); }
+.f60-step:first-child::before { left: 6px; }
+.f60-step:last-child::before { right: calc(100% - 6px); }
+.f60-step.hit::before { background: var(--gp-lime, #B7F34A); }
+.f60-dot { position: absolute; top: 0; left: 0; width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.35); background: var(--gp-bg, #0B1020); }
+.f60-step.hit .f60-dot { border-color: var(--gp-lime, #B7F34A); background: var(--gp-lime, #B7F34A); }
+.f60-step.behind .f60-dot { border-color: #FFC44D; }
+.f60-t { font-size: 14px; color: #EEF2F7; font-weight: 500; padding-right: 8px; }
+.f60-s { font-size: 13px; color: #9AA4B2; padding-right: 8px; }
+.f60-step.behind .f60-s { color: #FFC44D; }
+.f60-head { font-size: 13px; color: #9AA4B2; margin-bottom: 8px; }
+</style>"""
+
+
+def render_first60(supabase, gym_id, member_id):
+    """Member profile: the first 60 days as three milestones (first visit, 5 in month one, 20 by day 60).
+    Shown only in a member's first 60 days. For staff; members never see these counts."""
+    df = _members(supabase, gym_id)
+    if df.empty:
+        return
+    one = df[df["id"] == member_id]
+    if one.empty:
+        return
+    ck = _checkins(supabase, gym_id, 100)
+    plan = onboarding_plan(one, ck, _rows(supabase, "onboarding_steps", gym_id) or [])
+    if not plan or plan[0]["age"] > 60:
+        return
+    p = plan[0]
+    mine = ck[ck["member_id"] == member_id] if len(ck) else ck
+    days = sorted({d.date() for d in mine["day"]}) if len(mine) else []
+    days = [d for d in days if d >= p["m"]["joined"]]
+    first = days[0] if days else None
+    age, v30, v60 = p["age"], p["v30"], p["v60"]
+    state = p["target"]["state"]
+    steps = [
+        ("First visit", first is not None, f"{first:%-d %b}" if first else ("not yet" if age < 7 else "not yet, call them"),
+         first is None and age >= 7),
+        (f"{GOAL_30} visits in month one", v30 >= GOAL_30,
+         f"Done, {v30} visits" if v30 >= GOAL_30 else f"{v30} of {GOAL_30}" + (", missed" if age >= 30 else ""),
+         age < 30 and state == "behind"),
+        (f"{GOAL_60} visits by day 60", v60 >= GOAL_60,
+         f"Done, {v60} visits" if v60 >= GOAL_60 else f"{v60} of {GOAL_60}", 30 <= age <= 60 and state == "behind"),
+    ]
+    cells = "".join(
+        f'<div class="f60-step{" hit" if hit else ""}{" behind" if behind and not hit else ""}">'
+        f'<span class="f60-dot" aria-hidden="true"></span><div class="f60-t">{gw._esc(t)}</div>'
+        f'<div class="f60-s">{gw._esc(sub)}</div></div>' for t, hit, sub, behind in steps)
+    word = {"hit": "on course to stay", "behind": "falling behind", "ok": "on track"}.get(state, "")
+    gw._md(FIRST60_CSS + '<div class="section-label">First 60 days</div>'
+           f'<div class="f60"><div class="f60-head">Day {age} of 60' + (f", {word}" if word else "") + "</div>"
+           f'<div class="f60-track" role="list">{cells}</div></div>')
+
+
 def _step_done(supabase, gym_id, mid, step):
     try:
         supabase.table("onboarding_steps").insert({"gym_id": gym_id, "member_id": mid, "step": step}).execute()
