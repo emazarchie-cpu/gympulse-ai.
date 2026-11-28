@@ -39,7 +39,7 @@ def build(supabase, gym_id):
     import gympulse_model as gm
     today = gw.today_local()
     roster, _ = gw.load_roster(supabase, gym_id, gm.assess_members, with_photos=False)
-    out = {"calls": [], "slipping": [], "renewals_n": 0, "renewals_value": 0.0, "owed": 0.0, "owed_n": 0,
+    out = {"calls": [], "slipping": [], "new_behind": [], "renewals_n": 0, "renewals_value": 0.0, "owed": 0.0, "owed_n": 0,
            "door_stops": 0, "visits_y": 0, "collected_y": 0.0}
     if roster is None or roster.empty:
         return out
@@ -62,6 +62,11 @@ def build(supabase, gym_id):
         y = pd.Timestamp(today - timedelta(days=1))
         if ck is not None and not ck.empty:
             out["visits_y"] = int(ck[ck["day"] == y]["member_id"].nunique())
+    except Exception:
+        pass
+    try:                                   # new members falling behind in their first 60 days
+        import gympulse_grow as gg
+        out["new_behind"] = gg.new_members_behind(supabase, gym_id)[:MAX_PEOPLE]
     except Exception:
         pass
     # renewals due in the next 7 days
@@ -103,12 +108,15 @@ def build(supabase, gym_id):
 def summary(b):
     """One line for the WhatsApp and the email subject: only the parts that aren't zero."""
     parts = []
-    people = {r.get("member_id", r.get("id")) for r in b["calls"]} | \
-             {r.get("member_id", r.get("id")) for r, _ in b["slipping"]}
+    people = ({r.get("member_id", r.get("id")) for r in b["calls"]}
+              | {r.get("member_id", r.get("id")) for r, _ in b["slipping"]}
+              | {p["m"]["id"] for p in b.get("new_behind", [])})
     if people:
         parts.append(f"{len(people)} to contact")
     if b["slipping"]:
         parts.append(f"{len(b['slipping'])} quietly slipping")
+    if b.get("new_behind"):
+        parts.append(f"{len(b['new_behind'])} new member{'s' if len(b['new_behind']) != 1 else ''} falling behind")
     if b["renewals_n"]:
         parts.append(f"{b['renewals_n']} renewal{'s' if b['renewals_n'] != 1 else ''} due this week "
                      f"({_naira(b['renewals_value'])})")
@@ -140,6 +148,20 @@ def drafts(supabase, gym_id, b, owner="", gym=""):
                     "phone": gw._text(r.get("phone")), "why": f"Quietly slipping: {a['reason'].lower()}",
                     "subject": f"We've missed you, {first}", "body": body})
         seen.add(mid)
+    for p in b.get("new_behind", []):          # never mention their visit counts to the member
+        m = p["m"]
+        first = (gw._text(m.get("full_name")).split() or ["there"])[0]
+        body = (f"Hi {first}, how are your first weeks at {gym or 'the gym'} going? The first month is when the habit "
+                "forms, so we'd love to help you plan your next few sessions. Reply with the days that suit you and "
+                "we'll book you in.") if not p["no_show"] else (
+                f"Hi {first}, welcome again to {gym or 'the gym'}! We haven't seen you yet since you joined. Is "
+                "anything stopping you? Even a short first session counts, and we'd love to help you get started.")
+        why = ("New member, hasn't been in since joining" if p["no_show"]
+               else f"New member, day {p['age']}: {p['target']['label'].replace(' · ', ', ')}")
+        out.append({"member_id": m["id"], "name": gw._text(m.get("full_name")), "email": gw._text(m.get("email")),
+                    "phone": gw._text(m.get("phone")), "why": why, "subject": f"Your first weeks, {first}",
+                    "body": body})
+        seen.add(m["id"])
     for r in b["calls"]:
         mid = r.get("member_id", r.get("id"))
         if mid in seen:
@@ -238,13 +260,16 @@ def render_card(supabase, gym_id, owner, gym):
 def email_body(owner, gym, b):
     first = (gw._text(owner).split() or ["there"])[0]
     lines = [f"Good morning {first}.", "", f"{gym} today:"]
-    if b["calls"] or b["slipping"]:
+    if b["calls"] or b["slipping"] or b.get("new_behind"):
         names = [gw._text(r.get("full_name")) for r, _ in b["slipping"]] + \
+                [gw._text(p["m"].get("full_name")) for p in b.get("new_behind", [])] + \
                 [gw._text(r.get("full_name")) for r in b["calls"]]
         names = list(dict.fromkeys(n for n in names if n))[:MAX_PEOPLE]
         lines.append(f"- To contact: {', '.join(names)}. A message is already written for each one.")
     if b["slipping"]:
         lines.append(f"- Quietly slipping (still paying, coming much less): {len(b['slipping'])}")
+    if b.get("new_behind"):
+        lines.append(f"- New members falling behind in their first 60 days: {len(b['new_behind'])}")
     if b["renewals_n"]:
         lines.append(f"- Renewals due this week: {b['renewals_n']} ({_naira(b['renewals_value'])})")
     if b["owed"] > 0:

@@ -293,6 +293,12 @@ def render_command_centre(supabase, gym_id, assess_fn, greeting, user_name, busi
         <div class="cc-meta">{source}<span class="gp-tag">{_plural(len(roster), 'member')} tracked</span></div>
         </div></div>""")
 
+    try:                                          # once a day: call tasks for new members falling behind
+        import gympulse_grow as _gg
+        if st.session_state.get("role") != "trainer":
+            _gg.ensure_new_member_calls(supabase, gym_id)
+    except Exception:
+        pass
     try:                                          # today at a glance: visits, new, prospects, leaving, owed
         import gympulse_frontdesk as gfd
         gfd.render_today(supabase, gym_id)
