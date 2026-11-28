@@ -45,7 +45,8 @@ def config(supabase, gym_id):
             "owes_warn_from": float(r.get("owes_warn_from") if r.get("owes_warn_from") is not None else 1),
             "owes_stop_from": (float(r["owes_stop_from"]) if r.get("owes_stop_from") is not None else None),
             "waiver_rule": r.get("waiver_rule") or "warn", "cancelled_rule": r.get("cancelled_rule") or "stop",
-            "has_rules": "rules_on" in r or not r}
+            "has_rules": "rules_on" in r or not r,
+            "live_qr_only": bool(r.get("live_qr_only"))}
 
 
 def screen_url(key):
@@ -168,6 +169,11 @@ def render_settings(supabase, gym_id):
                            placeholder="https://… the link that releases your lock",
                            help="When a member is let in, GymPulse calls this link to open the door. Smart relays "
                                 "(for example Shelly) give you one in their app. Must start with https://.")
+    live_only = st.toggle("Only accept the live code from the member app (no screenshots)",
+                          value=cfg.get("live_qr_only", False), key="door_live_only",
+                          help="The member app's door code changes every 30 seconds. With this on, saved or printed "
+                               "codes are refused at the door screen and QR readers; cards, fobs, face and finger "
+                               "still work. Hikvision terminals use face, finger and card, so they're not affected.")
     renew = st.toggle("Send the renewal message to members stopped because their plan expired",
                       value=cfg["renew_message"], key="door_renew",
                       help="Within about 10 minutes, by WhatsApp and/or email (as set in Grow → Automatic "
@@ -181,6 +187,7 @@ def render_settings(supabase, gym_id):
         else:
             row = {"gym_id": gym_id, "enabled": bool(enabled), "grace_days": int(grace),
                    "opener_url": opener.strip() or None, "renew_message": bool(renew),
+                   "live_qr_only": bool(live_only),
                    "updated_at": datetime.utcnow().isoformat() + "Z"}
             if rules:
                 row.update(rules)
@@ -514,6 +521,66 @@ def render_door_alerts(supabase, gym_id):
     _alerts()
 
 
+def render_offline_cash(supabase, gym_id):
+    """Check-in page: cash staff noted on the door box's phone page while the internet was down. A signed-in
+    person confirms each one as a renewal or a balance payment, so money is never recorded without a check."""
+    try:
+        rows = (supabase.table("offline_cash").select("*").eq("gym_id", gym_id).eq("status", "pending")
+                .order("taken_at").limit(30).execute().data or [])
+    except Exception:
+        return
+    if not rows:
+        return
+    ids = [r["member_id"] for r in rows if r.get("member_id")]
+    try:
+        info = {m["id"]: m for m in (supabase.table("members").select("id, full_name, membership_end, balance_owed")
+                                     .in_("id", ids).execute().data or [])} if ids else {}
+    except Exception:
+        info = {}
+    with st.container(border=True, key="offline_cash"):
+        st.markdown(f"**Cash taken while the internet was down ({len(rows)})**")
+        st.caption("Noted on the door box's staff page. Confirm what each payment was for.")
+        for r in rows:
+            m = info.get(r.get("member_id")) or {}
+            name = gw._text(m.get("full_name"), f"Code {r.get('code')}")
+            when = f'{pd.Timestamp(r["taken_at"]).tz_convert(gw.APP_TZ):%a %-d %b, %H:%M}'
+            amt = float(r["amount"])
+            owed = float(m.get("balance_owed") or 0)
+            a, b, c, d = st.columns([2.6, 1.2, 1.2, 1], vertical_alignment="center")
+            a.markdown(f"**₦{amt:,.0f}** from **{gw._esc(name)}**  \n<small>{when}, taken by "
+                       f"{gw._esc(r.get('taken_by') or 'staff')}</small>", unsafe_allow_html=True)
+            done = None
+            if m and b.button("Renewal", key=f"oc_ren_{r['id']}", use_container_width=True):
+                import gympulse_revenue as grev
+                act = (supabase.table("member_activity").select("membership_type").eq("member_id", m["id"])
+                       .limit(1).execute().data or [{}])[0]
+                plan = gw.plan_name(act.get("membership_type"))
+                end = pd.to_datetime(m.get("membership_end"), errors="coerce")
+                end = None if pd.isna(end) else end.date()
+                start = end if end and end >= gw.today_local() else gw.today_local()
+                grev.record_payment(supabase, gym_id, m["id"], name, amt, plan, start, method="Cash",
+                                    current_end=end, act=True, note="Cash taken while offline")
+                done = "renewal"
+            if m and c.button("Balance" if owed else "Balance (owes ₦0)", key=f"oc_bal_{r['id']}",
+                              use_container_width=True, disabled=owed <= 0):
+                supabase.table("members").update({"balance_owed": max(0.0, owed - amt)}).eq("id", m["id"]).execute()
+                try:
+                    supabase.table("payments").insert({"gym_id": gym_id, "member_id": m["id"], "amount": amt,
+                                                       "paid_on": gw.today_local().isoformat(), "kind": "other",
+                                                       "method": "Cash", "note": "Balance payment"}).execute()
+                except Exception:
+                    pass
+                done = "balance"
+            if d.button("Not a payment", key=f"oc_no_{r['id']}", type="tertiary", use_container_width=True):
+                done = "dismissed"
+            if done:
+                supabase.table("offline_cash").update({
+                    "status": "dismissed" if done == "dismissed" else "confirmed", "confirmed_as": done,
+                    "confirmed_by": _who(), "confirmed_at": datetime.utcnow().isoformat() + "Z"}).eq("id", r["id"]).execute()
+                gw.bump_data_version()
+                st.rerun()
+
+
 def _render_log(supabase, gym_id):
     st.markdown("**At the door today**")
     try:
@@ -550,6 +617,17 @@ def _render_log(supabase, gym_id):
 
 
 # ------------------------------------------------------------------ the member's door pass (any phone)
+def live_code(member_id, key, at=None):
+    """The member app's door code: changes every 30 seconds and is signed with the gym's secret door key, so a
+    screenshot stops working within a minute. Checked by door_check (sql/phase60_live_code.sql)."""
+    import hashlib
+    import hmac
+    mem = gw.member_code(member_id)
+    win = f"{int((at if at is not None else time.time()) // 30):08d}"
+    sig = hmac.new(str(key).encode(), (mem + win).encode(), hashlib.sha256).hexdigest()[:6].upper()
+    return f"L{mem}{win}{sig}"
+
+
 def door_pass_png(name, gym, code):
     """A phone-sized picture with the member's QR code: saved in their photos, it works on any phone,
     even with no internet. The QR holds the member code, like the one on their profile."""

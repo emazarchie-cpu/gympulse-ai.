@@ -5487,6 +5487,7 @@ def render_checkin(supabase, gym_id):
     try:                                   # members warned or stopped at the door in the last 30 minutes
         import gympulse_door as _gdoor
         _gdoor.render_door_alerts(supabase, gym_id)
+        _gdoor.render_offline_cash(supabase, gym_id)
     except Exception:
         pass
 
@@ -5560,6 +5561,9 @@ def render_checkin(supabase, gym_id):
         q = st.text_input("Find a member, or scan a code", key=f"ck_search_{n}",
                           placeholder="Type a name or phone, or scan a QR, barcode or fob")
         needle = q.strip().lower()
+        live = re.fullmatch(r"l([0-9a-f]{8})\d{8}[0-9a-f]{6}", re.sub(r"[^0-9a-z]", "", needle))
+        if live:                                   # the member app's live code: the member code is inside it
+            needle = live.group(1)
         digits = re.sub(r"\D", "", needle)
 
         if len(needle) == 8 and re.fullmatch(r"[0-9a-f]{8}", needle):

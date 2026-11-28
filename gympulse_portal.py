@@ -923,18 +923,38 @@ def _home(sc, m, gym_name, prof):
 
     # 2 · check in
     code = gw.member_code(m["id"])
-    uri = gw.qr_data_uri(code)
-    gw._md(f'<div class="mp2-ci"><div><b>Check in</b><span>Show this at the front desk</span>'
-           f'<div class="code">{code}</div></div>' + (f'<img src="{uri}" alt="Check-in code">' if uri else "") + '</div>')
-    try:
-        import gympulse_door as _gdoor
-        st.download_button("Save my door pass", _gdoor.door_pass_png(m.get("full_name"), gym_name, code),
-                           f"door-pass-{code}.png", "image/png", use_container_width=True,
-                           icon=":material/download:", key="mp2_door_pass")
-        st.caption("Saves a picture of your code to your phone. Show it at the door or front desk, "
-                   "even with no internet.")
+    try:                                   # the gym's door key signs the live code; never shown to the member
+        g = (sc.table("gyms").select("device_key").eq("id", m["gym_id"]).limit(1).execute().data or [{}])[0]
+        dkey = g.get("device_key") or ""
+        dc = (sc.table("door_config").select("live_qr_only").eq("gym_id", m["gym_id"]).limit(1).execute().data
+              or [{}])[0]
+        live_only = bool(dc.get("live_qr_only"))
     except Exception:
-        pass
+        dkey, live_only = "", False
+    if dkey:
+        import gympulse_door as _gdoor
+
+        @st.fragment(run_every=20)
+        def _live():
+            live = _gdoor.live_code(m["id"], dkey)
+            uri = gw.qr_data_uri(live)
+            gw._md(f'<div class="mp2-ci"><div><b>Door and check-in</b><span>Hold this to the reader. It changes '
+                   f'every 30 seconds, so a screenshot won\'t work.</span><div class="code">{code}</div></div>'
+                   + (f'<img src="{uri}" alt="Live door code">' if uri else "") + '</div>')
+        _live()
+    else:
+        uri = gw.qr_data_uri(code)
+        gw._md(f'<div class="mp2-ci"><div><b>Check in</b><span>Show this at the front desk</span>'
+               f'<div class="code">{code}</div></div>' + (f'<img src="{uri}" alt="Check-in code">' if uri else "") + '</div>')
+    if not live_only:
+        try:
+            import gympulse_door as _gdoor
+            st.download_button("Save my door pass", _gdoor.door_pass_png(m.get("full_name"), gym_name, code),
+                               f"door-pass-{code}.png", "image/png", use_container_width=True,
+                               icon=":material/download:", key="mp2_door_pass")
+            st.caption("Saves a picture of your code to your phone, for when you have no internet.")
+        except Exception:
+            pass
     try:
         import gympulse_door as _gdoor
         _gdoor.render_member_consent(sc, m)

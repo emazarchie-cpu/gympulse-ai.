@@ -297,6 +297,14 @@ def queue_event(term, ev):
     log.info("%s %s code=%s -> %s", term.get("door"), term["ip"], code, "LET IN" if allowed else "REFUSED")
 
 
+def queue_local(event):
+    """Something staff did on the phone page: kept on this computer until GymPulse AI has it."""
+    with PENDING_LOCK:
+        pending = _read_json(PENDING_FILE, [])
+        pending.append(event)
+        _write_json(PENDING_FILE, pending[-20000:])
+
+
 def send_loop():
     while True:
         time.sleep(15)
@@ -483,6 +491,8 @@ background:var(--panel);color:var(--ink)}
 .hit{display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--line)}
 .hit div{flex:1;min-width:0;display:grid}.hit b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hit span{color:var(--mute);font-size:14px}.hit .warn{color:var(--red)}
+.okmsg{color:#B7F34A;margin:8px 0}.cash label{display:flex;flex-direction:column;gap:4px;font-size:13px;flex:1}
+.cash input{height:44px;font-size:16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:inherit;padding:0 12px}
 .letin{flex:none;height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);
 color:var(--ink);font-family:inherit;font-size:15px;font-weight:600;line-height:1;cursor:pointer}
 .hint{color:var(--dim);font-size:13px;margin:12px 0 0}
@@ -528,7 +538,7 @@ def pin_page(msg="", err=True):
     if not staff_list():
         return page(head + "<div class='pinhead'><h1>No staff PIN yet</h1><p>Add one under staff in "
                     "bridge_config.json on the gym computer, then restart the bridge.</p></div>")
-    note = f"<p class='err'>{html.escape(msg)}</p>" if msg else ""
+    note = f"<p class='{'err' if err else 'okmsg'}'>{html.escape(msg)}</p>" if msg else ""
     keys = "".join(f"<button type='button' data-k='{k}'>{k}</button>" for k in "123456789")
     body = (head + "<div class='pinhead'><h1>Enter your PIN</h1><p>Works on the gym's Wi-Fi, even when the "
             "internet is down.</p>" + note + "</div>"
@@ -584,13 +594,20 @@ def search_block(q):
             out.append("<p class='none'>No member found. Check the spelling, or add them in GymPulse AI.</p>")
         for m in hits:
             label, ok = _status(m, today)
+            c = html.escape(m.get("code") or "")
             out.append("<form class='hit' method='post' action='/open/member'>"
-                       f"<input type='hidden' name='c' value='{html.escape(m.get('code') or '')}'>"
+                       f"<input type='hidden' name='c' value='{c}'>"
                        f"<div><b>{html.escape(m.get('name') or m.get('code') or '')}</b>"
                        f"<span class='{'' if ok else 'warn'}'>{html.escape(label)}</span></div>"
-                       "<button class='letin' type='submit'>Let in</button></form>")
-        out.append(f"<p class='hint'>Let in opens the door and checks them in. Member list updated "
-                   f"{html.escape(roster.get('saved') or '')}.</p>")
+                       "<button class='letin' type='submit' name='a' value='in'>Let in</button>"
+                       "<button class='letin' type='submit' name='a' value='ck'>Check in</button></form>"
+                       "<form class='hit cash' method='post' action='/open/cash'>"
+                       f"<input type='hidden' name='c' value='{c}'>"
+                       "<label>Cash taken (₦)<input name='amt' type='number' min='1' step='1' inputmode='numeric' "
+                       "required></label><button class='letin' type='submit'>Save</button></form>")
+        out.append(f"<p class='hint'>Let in opens the door and checks them in. Check in records the visit only. "
+                   f"Cash taken is kept here and sent to GymPulse AI when the internet is back, for the front desk "
+                   f"to confirm. Member list updated {html.escape(roster.get('saved') or '')}.</p>")
     return "".join(out)
 
 
@@ -611,7 +628,7 @@ def door_page(name, msg="", err=False, q=""):
                                  f"{who}</em></div>"))
         else:
             states.append((door, "<div>Locked</div>"))
-    note = f"<p class='err'>{html.escape(msg)}</p>" if msg else ""
+    note = f"<p class='{'err' if err else 'okmsg'}'>{html.escape(msg)}</p>" if msg else ""
     state_html = "".join(f"<div class='state'>{'' if len(states) == 1 else '<small>' + html.escape(d) + '</small>'}"
                          f"{st_}</div>" for d, st_ in states)
     holds = "".join(f"<form method='post' action='/open/door'><input type='hidden' name='d' value='{i}'>"
@@ -691,12 +708,29 @@ class Handler(BaseHTTPRequestHandler):
         if not who:
             return self._go("/open")
         doors = entry_doors()
+        if self.path.startswith("/open/cash"):
+            code = (form.get("c") or [""])[0].upper()
+            m = next((m for m in (_read_json(ROSTER_FILE, {}) or {}).get("members") or []
+                      if (m.get("code") or "").upper() == code), None)
+            try:
+                amt = int(float((form.get("amt") or ["0"])[0]))
+            except ValueError:
+                amt = 0
+            if not m or not 0 < amt <= 10_000_000:
+                return self._html(door_page(who, "Type the amount in naira.", err=True))
+            queue_local({"code": m["code"], "cash": amt, "by": who, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
+            return self._html(door_page(who, f"₦{amt:,} cash from {m.get('name') or m['code']} saved. Confirm it in "
+                                             "GymPulse AI (Check-in) when the internet is back."))
         if self.path.startswith("/open/member"):
             code = (form.get("c") or [""])[0].upper()
             m = next((m for m in (_read_json(ROSTER_FILE, {}) or {}).get("members") or []
                       if (m.get("code") or "").upper() == code), None)
             if not m or not doors:
                 return self._go("/open")
+            if (form.get("a") or ["in"])[0] == "ck":          # check in only: the visit, no door
+                queue_local({"code": m["code"], "door": "Front desk", "allowed": True, "by": who,
+                             "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
+                return self._html(door_page(who, f"{m.get('name') or m['code']} checked in."))
             if open_door(doors[0], who, {"code": m["code"], "name": m.get("name") or m["code"]}):
                 return self._go("/open")
             return self._html(door_page(who, "The door terminal didn't answer. Check it has power and is on the "

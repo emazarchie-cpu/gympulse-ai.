@@ -62,7 +62,11 @@ async function record(key: string) {
   for (const e of events) {
     const at = e.at ? String(e.at) : null;
     const door = String(e.door ?? "Main door");
-    const { data, error } = e.staff
+    const { data, error } = e.cash !== undefined
+      ? await sb.rpc("door_cash", {                          // cash taken at the desk while offline (phase 61)
+          p_device_key: key, p_code: String(e.code ?? ""), p_amount: Number(e.cash), p_by: String(e.by ?? ""), p_at: at,
+        })
+      : e.staff
       ? await sb.rpc("door_staff_open", { p_device_key: key, p_staff: String(e.staff), p_door: door, p_at: at })
       : await sb.rpc("door_record", {
           p_device_key: key, p_code: String(e.code ?? ""), p_door: door, p_allowed: e.allowed === true, p_at: at,
