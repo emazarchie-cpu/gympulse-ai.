@@ -218,7 +218,36 @@ def _member(sc, member_id):
     if offer and amount > 0:
         m["_offer"] = offer
         amount = round(max(0.0, amount - float(offer.get("discount") or 0)), 2)
+    try:                                                   # paying in parts: the next part, not the whole plan
+        import gympulse_parts as gpp
+        part = gpp.active_plan(sc, member_id)
+    except Exception:
+        part = None
+    if part:
+        m["_part"] = part
+        plan, amount = gw.plan_name(part["plan"]), gpp.next_amount(part)
+        m.pop("_offer", None)
     return m, (plan, amount)
+
+
+def family_due(sc, m, days=14):
+    """Members this person pays for whose plan ends within `days` days (or has ended): [(member, plan, amount)]."""
+    try:
+        import gympulse_parts as gpp
+        deps = gpp.dependants(sc, m["id"])
+    except Exception:
+        return []
+    out, limit = [], gw.today_local() + timedelta(days=days)
+    for d in deps:
+        if d.get("archived"):
+            continue
+        end = date.fromisoformat(str(d["membership_end"])[:10]) if d.get("membership_end") else None
+        if end is not None and end > limit:
+            continue
+        dm, (dplan, damount) = _member(sc, d["id"])
+        if dm and damount > 0 and not dm.get("_part"):
+            out.append((dm, dplan, damount))
+    return out
 
 
 def _gym_name(sc, gym_id):
@@ -246,8 +275,9 @@ def _email_for(m, typed=""):
     return e if "@" in e and "." in e.split("@")[-1] else f"m{str(m['id']).replace('-', '')[:12]}@members.usegympulseai.com"
 
 
-def start(sc, m, plan, amount, email, auto_renew):
-    """Open a Paystack payment for this member's renewal. Returns (url or None, message)."""
+def start(sc, m, plan, amount, email, auto_renew, also=None):
+    """Open a Paystack payment for this member's renewal (plus the family members in `also`, each renewed with it).
+    Returns (url or None, message)."""
     acc = gym_account(sc, m["gym_id"])
     if not acc:
         return None, "This gym doesn't take online payments yet. Please pay at the front desk."
@@ -257,7 +287,8 @@ def start(sc, m, plan, amount, email, auto_renew):
         "subaccount": acc["subaccount"], "bearer": "subaccount",
         "callback_url": f"{gw.APP_URL}/?{DONE_PARAM}=1",
         "metadata": {"source": "gympulse_member", "gym_id": m["gym_id"], "member_id": m["id"], "plan": plan,
-                     "auto_renew": bool(auto_renew), "email": email}})
+                     "auto_renew": bool(auto_renew), "email": email, "also": list(also or []),
+                     "part_plan": (m.get("_part") or {}).get("id")}})
     if not r.get("status"):
         return None, "We couldn't open the payment page. Please try again in a minute."
     return (r.get("data") or {}).get("authorization_url"), ""
@@ -286,6 +317,15 @@ def apply(reference, sc=None):
     if not m:
         return False, "We couldn't find that membership. The gym will confirm your payment.", {}
     paid = (d.get("amount") or 0) / 100
+    family = []                                            # members this person paid for in the same payment
+    for fid in md.get("also") or []:
+        try:
+            fm, (fplan, famount) = _member(sc, fid)
+        except Exception:
+            continue
+        if fm and str(fm.get("gym_id")) == str(m["gym_id"]) and famount > 0:
+            family.append((fm, fplan, famount))
+    expected = expected + sum(a for _, _, a in family)
     try:
         end_now = date.fromisoformat(str(m.get("membership_end"))[:10]) if m.get("membership_end") else None
     except ValueError:
@@ -305,17 +345,33 @@ def apply(reference, sc=None):
         return False, "We've received your payment and the gym will confirm it shortly.", info
     today = gw.today_local()
     start_day = end_now if end_now and end_now >= today else today
-    grev.record_payment(sc, m["gym_id"], m["id"], m.get("full_name") or "Member", paid, plan, start_day,
-                        method="Paystack (online)", current_end=end_now, act=True,
-                        note=f"Paid online, Paystack {reference}"
-                             + (f" ({int(m['_offer']['percent'])}% discount to stay)" if m.get("_offer") else ""))
+    own_paid = paid - sum(a for _, _, a in family)
+    if m.get("_part"):                                     # paying in parts: this part only
+        import gympulse_parts as gpp
+        info["until"] = gpp.pay_part(sc, m["gym_id"], m["_part"], m.get("full_name") or "Member", own_paid,
+                                     "Paystack (online)", current_end=end_now,
+                                     note=f"Paid online, Paystack {reference}.")
+    else:
+        grev.record_payment(sc, m["gym_id"], m["id"], m.get("full_name") or "Member", own_paid, plan, start_day,
+                            method="Paystack (online)", current_end=end_now, act=True,
+                            note=f"Paid online, Paystack {reference}"
+                                 + (f" ({int(m['_offer']['percent'])}% discount to stay)" if m.get("_offer") else ""))
+    for fm, fplan, famount in family:                     # the family renewed in the same payment
+        fend = date.fromisoformat(str(fm["membership_end"])[:10]) if fm.get("membership_end") else None
+        fstart = fend if fend and fend >= today else today
+        grev.record_payment(sc, fm["gym_id"], fm["id"], fm.get("full_name") or "Member", famount, fplan, fstart,
+                            method="Paystack (online)", current_end=fend, act=True,
+                            note=f"Paid online by {gw._text(m.get('full_name'), 'their payer')}, Paystack {reference}")
     if m.get("_offer"):
         try:
             import gympulse_saveoffer as gso
             gso.mark_used(sc, m["_offer"]["id"], reference)    # the discount is used once
         except Exception:
             pass
-    info["until"] = start_day + timedelta(days=gw.PLAN_DAYS[plan])
+    if not m.get("_part"):
+        info["until"] = start_day + timedelta(days=gw.PLAN_DAYS[plan])
+    if family:
+        info["family"] = [gw._text(fm.get("full_name")) for fm, _, _ in family]
     auth = d.get("authorization") or {}
     if md.get("auto_renew") and auth.get("reusable") and auth.get("authorization_code"):
         _set_card(sc, m["gym_id"], m["id"], {"auth": auth["authorization_code"], "email": md.get("email") or
@@ -447,14 +503,29 @@ def render_pay(token):
             return
         card = _cards(sc, m["gym_id"]).get(str(m["id"]))
         if card and card.get("on"):
-            st.success(f"Automatic renewal is on with your {card.get('brand') or 'card'} ending {card.get('last4')}. "
+            st.success(f"Automatic renewal is on with your {card.get('brand') or 'card'}"
+                       + (f" ending {card.get('last4')}" if card.get("last4") else "") + ". "
                        "We'll charge it on your renewal date.", icon=":material/autorenew:")
             if st.button("Stop automatic renewal", key="mp_stop"):
                 _set_card(sc, m["gym_id"], m["id"], {**card, "on": False})
                 st.success("Automatic renewal is off. Nothing will be charged.")
                 return
-        gw._md(f'<div style="font-size:30px;font-weight:700;margin:10px 0 4px">₦{amount:,.0f}</div>'
-               f'<div class="bk-small">{gw.plan_phrase(plan).capitalize()} plan · paid to {gw._esc(gym)}</div>')
+        part = m.get("_part")
+        fam = family_due(sc, m)
+        chosen = []
+        if fam:
+            st.markdown("**You also pay for**")
+            for fm, fplan, famount in fam:
+                if st.checkbox(f"{gw._text(fm.get('full_name'))}: ₦{famount:,.0f} ({gw.plan_phrase(fplan)})",
+                               value=True, key=f"mp_fam_{fm['id']}"):
+                    chosen.append((fm, famount))
+        total = amount + sum(a for _, a in chosen)
+        gw._md(f'<div style="font-size:30px;font-weight:700;margin:10px 0 4px">₦{total:,.0f}</div>'
+               f'<div class="bk-small">'
+               + (f"Part {int(part['paid_parts']) + 1} of {part['parts']} of your {gw.plan_phrase(plan)} plan"
+                  if part else f"{gw.plan_phrase(plan).capitalize()} plan")
+               + (f", plus {len(chosen)} family member{'s' if len(chosen) != 1 else ''}" if chosen else "")
+               + f", paid to {gw._esc(gym)}</div>")
         if m.get("_offer"):
             st.caption(f"Includes your {int(m['_offer']['percent'])}% discount for staying "
                        f"(₦{float(m['_offer']['discount']):,.0f} off).")
@@ -464,15 +535,76 @@ def render_pay(token):
             auto = st.checkbox("Renew automatically with this card each time (you can stop it any time)",
                                help="Only for card payments. Your card details stay with Paystack; GymPulse never "
                                     "sees them.")
-            go = st.form_submit_button(f"Pay ₦{amount:,.0f}", type="primary", use_container_width=True)
+            go = st.form_submit_button(f"Pay ₦{total:,.0f}", type="primary", use_container_width=True)
         st.caption("Card, bank transfer or USSD, secured by Paystack. The money goes straight to your gym.")
         if go:
-            url, msg = start(sc, m, plan, amount, _email_for(m, email), auto)
+            url, msg = start(sc, m, plan, total, _email_for(m, email), auto, also=[fm["id"] for fm, _ in chosen])
             if not url:
                 st.error(msg)
                 return
             st.link_button("Continue to secure payment", url, type="primary", use_container_width=True)
             st.markdown(f'<meta http-equiv="refresh" content="0; url={url}">', unsafe_allow_html=True)
+        if direct_debit_on() and not (card and card.get("on")):
+            _render_mandate(sc, m, token)
+
+
+# ------------------------------------------------------------------ bank direct debit (Paystack, Nigeria)
+DD_PARAM = "dd_done"
+
+
+def direct_debit_on():
+    """Switched on (PAYSTACK_DIRECT_DEBIT=on on Render) once Paystack has enabled Direct Debit for the account."""
+    import gympulse_followups as fu
+    return fu._secret("PAYSTACK_DIRECT_DEBIT").lower() in ("on", "1", "true", "yes")
+
+
+def _render_mandate(sc, m, token):
+    with st.expander("No card? Pay automatically from your bank account"):
+        st.caption("Set up a direct debit once with your bank (through Paystack). Your renewal, or the next part of "
+                   "your plan, is then paid from your account on its due date. You can stop it any time from this "
+                   "link. Your bank details stay with Paystack; GymPulse never sees them.")
+        email = st.text_input("Email", value=gw._text(m.get("email")), key="mp_dd_email",
+                              placeholder="you@example.com")
+        if st.button("Set up bank payments", key="mp_dd_go", use_container_width=True):
+            r = _paystack("POST", "/customer/authorization/initialize", json={
+                "email": _email_for(m, email), "channel": "direct_debit",
+                "callback_url": f"{gw.APP_URL}/?{DD_PARAM}={token}"})
+            url = (r.get("data") or {}).get("redirect_url") if r.get("status") else None
+            if not url:
+                st.error("Bank payments couldn't be set up right now. Please pay by card or transfer above.")
+                return
+            st.link_button("Continue to your bank", url, type="primary", use_container_width=True)
+            st.markdown(f'<meta http-equiv="refresh" content="0; url={url}">', unsafe_allow_html=True)
+
+
+def render_dd_done(params):
+    """Paystack sends the member back after the mandate: save it like a card, so charge_due uses it."""
+    import gympulse_booking as gb
+    gb._header()
+    col = gw.center("memberpay_dd", 560)
+    with col:
+        sc = _service()
+        mid = parse_token(params.get(DD_PARAM))
+        ref = params.get("reference") or params.get("trxref")
+        if not (sc and mid and ref):
+            st.error("We couldn't confirm your bank set-up. Please try again from your renewal link.")
+            return
+        m, _ = _member(sc, mid)
+        r = _paystack("GET", f"/customer/authorization/verify/{url_quote(str(ref), safe='')}")
+        d = r.get("data") or {}
+        code = d.get("authorization_code")
+        if not (r.get("status") and code and m):
+            st.warning("Your bank hasn't confirmed yet. It can take a few minutes; open your renewal link again later.")
+            return
+        bank = gw._text(d.get("bank") or (d.get("authorization") or {}).get("bank"), "your bank")
+        last4 = gw._text(d.get("last4") or str(d.get("account_number") or "")[-4:])
+        _set_card(sc, m["gym_id"], m["id"], {"auth": code, "kind": "bank", "brand": bank, "last4": last4,
+                                             "email": gw._text((d.get("customer") or {}).get("email")) or _email_for(m),
+                                             "on": True, "active": bool(d.get("active", True)),
+                                             "since": gw.today_local().isoformat()})
+        gw._md('<div class="bk-title">Bank payments are set up.</div>'
+               f'<div class="bk-sub">Your {gw._esc(bank)} account' + (f" ending {gw._esc(last4)}" if last4 else "")
+               + " will pay your renewal on its due date. You can stop it any time from your renewal link.</div>")
 
 
 def render_done(params):
@@ -490,6 +622,7 @@ def render_done(params):
             gw._md(f'<div class="bk-title">Thank you, {gw._esc(info.get("first", ""))}.</div>'
                    f'<div class="bk-sub">{gw._esc(msg)}'
                    + (" Automatic renewal is on; you can stop it from the same link any time." if info.get("auto") else "")
+                   + (f" Also renewed: {gw._esc(', '.join(info['family']))}." if info.get("family") else "")
                    + f' See you at {gw._esc(info.get("gym", "the gym"))}.</div>')
         else:
             st.info(msg)

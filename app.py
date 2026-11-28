@@ -1136,12 +1136,14 @@ if st.query_params.get("shop") or st.query_params.get("shop_done"):
     st.stop()
 
 # A member renews online from their own link (?pay=...), and Paystack sends them back to ?pay_done=1
-if st.query_params.get("pay") or st.query_params.get("pay_done"):
+if st.query_params.get("pay") or st.query_params.get("pay_done") or st.query_params.get("dd_done"):
     import gympulse_memberpay as gmp
     gonb.hold()
     gd.apply()
     try:
-        if st.query_params.get("pay_done"):
+        if st.query_params.get("dd_done"):                # back from setting up a bank direct debit
+            gmp.render_dd_done(dict(st.query_params))
+        elif st.query_params.get("pay_done"):
             gmp.render_done(dict(st.query_params))
         else:
             gmp.render_pay(st.query_params.get("pay"))
