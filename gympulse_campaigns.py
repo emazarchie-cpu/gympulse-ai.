@@ -174,6 +174,11 @@ def _session_gym():
         return ""
 
 
+def _slug(text):
+    s = re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-")
+    return (s or "gym")[:40]
+
+
 _REPLY_SLUGS = {}
 
 
@@ -553,7 +558,7 @@ def render_email(fields, b, ctx, banner_url, unsub_url=""):
 <body class="body" bgcolor="{P['page']}" style="margin:0;padding:0;{bgx(P['page'], P)}">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0">{pre}</div>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="{P['page']}" style="{bgx(P['page'], P)}"><tr><td align="center" bgcolor="{P['page']}" style="padding:20px 10px;{bgx(P['page'], P)}">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="{P['card']}" class="gp-card" style="max-width:600px;{bgx(P['card'], P)}border-radius:14px;overflow:hidden;border:1px solid {P['card'] if style == 'personal' else P['line']}">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="{P['card']}" class="gp-card" style="max-width:600px;{bgx(P['card'], P)}border-radius:14px;overflow:hidden;border:1px solid {P['line']}">
 <tr><td style="padding:0">{gx(ge.gym_header(b["gym"], b.get("logo_url"), acc, dark, bool(b.get("logo_url")) and logo_tone(b["logo_url"]) == "dark"), P)}</td></tr>
 <tr><td style="padding:0;line-height:0">{hero}</td></tr>
 <tr><td bgcolor="{P['card']}" class="gp-card" style="padding:30px 30px 8px;{bgx(P['card'], P)}font-family:Arial,Helvetica,sans-serif">
