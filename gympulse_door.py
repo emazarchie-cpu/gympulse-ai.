@@ -11,7 +11,8 @@ How it fits together (sql/phase45_door_access.sql):
     smart relay's cloud link). The gym's own electrician fits the lock and relay.
 """
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
+from urllib.parse import quote as url_quote
 
 import pandas as pd
 import requests
@@ -38,7 +39,13 @@ def config(supabase, gym_id):
         return None
     r = rows[0] if rows else {}
     return {"enabled": r.get("enabled", True) is not False, "grace_days": int(r.get("grace_days") or 0),
-            "opener_url": r.get("opener_url") or "", "renew_message": r.get("renew_message", True) is not False}
+            "opener_url": r.get("opener_url") or "", "renew_message": r.get("renew_message", True) is not False,
+            # door rules (sql/phase58_door_rules.sql)
+            "rules_on": bool(r.get("rules_on")), "trial_until": r.get("trial_until"),
+            "owes_warn_from": float(r.get("owes_warn_from") if r.get("owes_warn_from") is not None else 1),
+            "owes_stop_from": (float(r["owes_stop_from"]) if r.get("owes_stop_from") is not None else None),
+            "waiver_rule": r.get("waiver_rule") or "warn", "cancelled_rule": r.get("cancelled_rule") or "stop",
+            "has_rules": "rules_on" in r or not r}
 
 
 def screen_url(key):
@@ -165,19 +172,25 @@ def render_settings(supabase, gym_id):
                       value=cfg["renew_message"], key="door_renew",
                       help="Within about 10 minutes, by WhatsApp and/or email (as set in Grow → Automatic "
                            "messages), with their pay link. Once a day at most.")
+    rules = _rules_controls(cfg)
     if st.button("Save door settings", type="primary", key="door_save"):
         if opener.strip() and not opener.strip().lower().startswith("https://"):
             st.error("The door opener link must start with https://.")
+        elif rules and rules.get("owes_stop_from") is not None and rules["owes_stop_from"] < rules["owes_warn_from"]:
+            st.error("The stop amount must be the same as or more than the warn amount.")
         else:
+            row = {"gym_id": gym_id, "enabled": bool(enabled), "grace_days": int(grace),
+                   "opener_url": opener.strip() or None, "renew_message": bool(renew),
+                   "updated_at": datetime.utcnow().isoformat() + "Z"}
+            if rules:
+                row.update(rules)
             try:
-                supabase.table("door_config").upsert({"gym_id": gym_id, "enabled": bool(enabled),
-                                                      "grace_days": int(grace), "opener_url": opener.strip() or None,
-                                                      "renew_message": bool(renew),
-                                                      "updated_at": datetime.utcnow().isoformat() + "Z"},
-                                                     on_conflict="gym_id").execute()
-                st.success("Door settings saved.")
+                supabase.table("door_config").upsert(row, on_conflict="gym_id").execute()
+                st.success("Door settings saved." + (" Door rules are in their trial week: they only warn for "
+                                                     "7 days." if rules and rules.get("trial_until") and
+                                                     not cfg["rules_on"] else ""))
             except Exception:
-                st.error("Couldn't save. " + SQL_HINT)
+                st.error("Couldn't save. Run sql/phase58_door_rules.sql in Supabase for door rules.")
     if cfg["opener_url"] and st.button("Test the door opener", key="door_test_btn"):
         st.success("The door opener answered.") if open_door(cfg["opener_url"]) else \
             st.error("The door opener didn't answer. Check the link and that the relay is online.")
@@ -381,11 +394,131 @@ def _render_cards(supabase, gym_id):
                 st.error("Couldn't link the card. " + SQL_HINT)
 
 
+RULE_WORDS = {"off": "Off", "warn": "Warn", "stop": "Stop"}
+
+
+def _rules_controls(cfg):
+    """Owner → Door: the gym's own door rules. Returns the columns to save, or None (SQL not run)."""
+    if not cfg.get("has_rules"):
+        st.caption("Door rules need a one-time database update: run sql/phase58_door_rules.sql in Supabase.")
+        return None
+    st.markdown("**Door rules**")
+    st.caption("Plan ended (after your grace days) and frozen plans always stop at the door. These rules are "
+               "yours to choose. Warn lets the member in and tells the front desk; Stop keeps the door shut, "
+               "even when the internet is down, because the door terminal itself holds the list.")
+    on = st.toggle("Use door rules", value=cfg["rules_on"], key="door_rules_on")
+    out = {"rules_on": bool(on)}
+    if not on:
+        return out
+    trial = cfg.get("trial_until")
+    today = gw.today_local()
+    in_trial = bool(trial) and str(trial) >= today.isoformat()
+    if not cfg["rules_on"]:
+        if st.checkbox("Start with a trial week (rules only warn for 7 days, so you see who would be stopped)",
+                       value=True, key="door_rules_trial"):
+            out["trial_until"] = (today + timedelta(days=6)).isoformat()
+        else:
+            out["trial_until"] = None
+    elif in_trial:
+        st.info(f"Trial week until {pd.Timestamp(trial):%-d %B}: rules warn but don't stop yet.")
+        if st.button("End the trial now", key="door_rules_end_trial", type="tertiary"):
+            out["trial_until"] = None
+    st.markdown("Money owed")
+    c1, c2 = st.columns(2)
+    warn = c1.number_input("Warn when they owe at least (₦)", min_value=0, step=1000,
+                           value=int(cfg["owes_warn_from"] or 1), key="door_owes_warn",
+                           help="They get in, and the front desk sees how much they owe.")
+    never = c2.checkbox("Never stop for money owed", value=cfg["owes_stop_from"] is None, key="door_owes_never")
+    stop = None if never else c2.number_input("Stop when they owe at least (₦)", min_value=0, step=1000,
+                                              value=int(cfg["owes_stop_from"] or 10000), key="door_owes_stop",
+                                              help="The door stays shut until they pay or staff let them in.")
+    out.update({"owes_warn_from": float(max(warn, 1)), "owes_stop_from": (float(stop) if stop is not None else None)})
+    c3, c4 = st.columns(2)
+    out["waiver_rule"] = c3.segmented_control("Agreement not signed", list(RULE_WORDS), format_func=RULE_WORDS.get,
+                                              default=cfg["waiver_rule"], key="door_waiver_rule") or cfg["waiver_rule"]
+    out["cancelled_rule"] = c4.segmented_control("Cancelled (last day passed)", list(RULE_WORDS),
+                                                 format_func=RULE_WORDS.get, default=cfg["cancelled_rule"],
+                                                 key="door_cancel_rule") or cfg["cancelled_rule"]
+    st.caption("Staff are never stopped. When someone pays (QR, transfer or cash recorded here), the door lets them "
+               "in again within about 3 minutes. Until then, staff tap Let in.")
+    return out
+
+
+def _pay_link(supabase, gym_id, member_id, reason):
+    """The link a stopped member needs: their own renewal page, or the counter's Pay balance page."""
+    try:
+        import gympulse_memberpay as gmp
+        import gympulse_shopqr as gsq
+        if str(reason).startswith("Owes"):
+            code = (supabase.table("gyms").select("join_code").eq("id", gym_id).limit(1).execute().data
+                    or [{}])[0].get("join_code")
+            return gsq.shop_link(code, "balance") if code else ""
+        if member_id and gmp.gym_account(gmp._service(), gym_id):
+            return gmp.pay_url(member_id)
+        return ""
+    except Exception:
+        return ""
+
+
+def render_door_alerts(supabase, gym_id):
+    """Check-in page: members warned or stopped at the door in the last 30 minutes, for the front desk.
+    Refreshes by itself every 10 seconds; shows nothing when there's nothing to act on."""
+    @st.fragment(run_every=10)
+    def _alerts():
+        since = (pd.Timestamp.now(tz="UTC") - pd.Timedelta(minutes=30)).isoformat()
+        try:
+            rows = (supabase.table("door_events").select("id, member_id, allowed, reason, at, flag")
+                    .eq("gym_id", gym_id).not_.is_("flag", "null").gte("at", since).order("at", desc=True)
+                    .limit(30).execute().data or [])
+        except Exception:
+            return
+        seen, latest = set(), []
+        for r in rows:                                   # one line per person, their latest try
+            k = r.get("member_id") or r["id"]
+            if k not in seen:
+                seen.add(k)
+                latest.append(r)
+        if not latest:
+            return
+        ids = [r["member_id"] for r in latest if r.get("member_id")]
+        try:
+            info = {m["id"]: m for m in (supabase.table("members").select("id, full_name, phone")
+                                         .in_("id", ids).execute().data or [])} if ids else {}
+        except Exception:
+            info = {}
+        online = bridge_online(supabase, gym_id)
+        with st.container(border=True, key="door_alerts"):
+            st.markdown(f"**At the door now ({len(latest)})**")
+            for r in latest:
+                m = info.get(r.get("member_id")) or {}
+                name = gw._text(m.get("full_name"), "Unknown card or face")
+                when = f'{pd.Timestamp(r["at"]).tz_convert(gw.APP_TZ):%H:%M}'
+                stopped = r.get("flag") == "stop" and not r.get("allowed")
+                a, b, c = st.columns([3.2, 1.2, 1.4], vertical_alignment="center")
+                a.markdown(f"**{gw._esc(name)}** {'stopped' if stopped else 'let in'} at {when}  \n"
+                           f"<small>{gw._esc(r.get('reason') or '')}</small>", unsafe_allow_html=True)
+                if stopped and m and online and b.button("Let in", key=f"door_al_in_{r['id']}",
+                                                         use_container_width=True):
+                    ok, msg = let_in(supabase, gym_id, m["id"], name)
+                    (st.success if ok else st.error)(msg)
+                link = _pay_link(supabase, gym_id, m.get("id"), r.get("reason")) if m else ""
+                digits = gw.whatsapp_digits(m.get("phone")) if m else ""
+                if link and digits and len(digits) >= 10:
+                    first = name.split(" ")[0]
+                    text = (f"Hi {first}, you can sort this out in a minute here: {link}" if stopped else
+                            f"Hi {first}, a quick note from the front desk: {r.get('reason')}. You can pay here: {link}")
+                    c.link_button("Send pay link", f"https://wa.me/{digits}?text={url_quote(text)}",
+                                  use_container_width=True)
+            if not online and any(r.get("flag") == "stop" for r in latest):
+                st.caption("Let in appears when the door bridge is connected. Staff can also use the Open-door page.")
+    _alerts()
+
+
 def _render_log(supabase, gym_id):
     st.markdown("**At the door today**")
     try:
         since = pd.Timestamp(gw.today_local()).tz_localize(gw.APP_TZ).tz_convert("UTC").isoformat()
-        rows = (supabase.table("door_events").select("member_id, allowed, reason, at").eq("gym_id", gym_id)
+        rows = (supabase.table("door_events").select("member_id, allowed, reason, at, flag").eq("gym_id", gym_id)
                 .gte("at", since).order("at", desc=True).limit(200).execute().data or [])
     except Exception:
         rows = []
@@ -400,10 +533,13 @@ def _render_log(supabase, gym_id):
             return "Left"
         if reason.startswith("Opened by staff"):
             return "Opened by staff"
-        return "Let in" if r["allowed"] else "Stopped"
+        if r["allowed"]:
+            return "Let in, warned" if r.get("flag") == "warn" else "Let in"
+        return "Stopped"
 
     kinds = [kind(r) for r in rows]
-    counts = [f"{kinds.count(k)} {k.lower()}" for k in ("Let in", "Stopped", "Left", "Opened by staff")
+    counts = [f"{kinds.count(k)} {k.lower()}" for k in ("Let in", "Let in, warned", "Stopped", "Left",
+                                                         "Opened by staff")
               if kinds.count(k) or k in ("Let in", "Stopped")]
     st.caption(", ".join(counts))
     gw.table([{"Time": f'{pd.Timestamp(r["at"]).tz_convert(gw.APP_TZ):%H:%M}',

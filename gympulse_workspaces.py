@@ -5417,6 +5417,11 @@ def render_checkin(supabase, gym_id):
     flash = st.session_state.pop("ck_flash", None)
     if flash:
         st.success(flash)
+    try:                                   # members warned or stopped at the door in the last 30 minutes
+        import gympulse_door as _gdoor
+        _gdoor.render_door_alerts(supabase, gym_id)
+    except Exception:
+        pass
 
     ck = load_checkins(supabase, gym_id)
     if ck is None:
