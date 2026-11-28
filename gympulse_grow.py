@@ -22,13 +22,13 @@ SQL_HINT = "Run sql/phase5_growth.sql in Supabase to switch this on."
 
 GROUPS = {
     "Renewals & messages": ["Collect renewals", "Balances owed", "Automatic messages", "Gym updates"],
-    "Engagement": ["Happiness", "Celebrate", "Loyalty", "Challenges", "Progress", "Class invites"],
+    "Engagement": ["Happiness", "Celebrate", "Loyalty", "Challenges", "Gym buddies", "Progress", "Class invites"],
     "New & leaving": ["Prospects", "New members", "Cancellations", "Freeze", "Why they left"],
     "Growth": ["Referrals", "HMO", "Corporate", "Season planner"],
     "Team & reports": ["Team", "Monthly report"],
 }
 SECTIONS = ["Collect renewals", "Balances owed", "Prospects", "Cancellations", "Automatic messages", "Gym updates", "Happiness", "Celebrate", "Loyalty", "New members", "Class invites", "Freeze", "Why they left", "Progress",
-            "Referrals", "HMO", "Challenges", "Corporate", "Team", "Season planner", "Monthly report"]
+            "Referrals", "HMO", "Challenges", "Gym buddies", "Corporate", "Team", "Season planner", "Monthly report"]
 
 
 # ================================================================== helpers
@@ -2081,6 +2081,9 @@ def render_grow(supabase, gym_id, assess_fn, owner_id):
         render_referrals(supabase, gym_id, owner_id)
     elif section == "Challenges":
         render_challenges(supabase, gym_id)
+    elif section == "Gym buddies":
+        import gympulse_buddy as gbud
+        gbud.render_buddies(supabase, gym_id)
     elif section == "HMO":
         import gympulse_hmo as ghmo
         ghmo.render_owner(supabase, gym_id)

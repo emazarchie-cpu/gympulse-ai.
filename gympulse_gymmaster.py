@@ -46,6 +46,9 @@ FIELDS = [  # key, label, common GymMaster/other headings (lowercase, spaces nor
                                   "contract end", "paid until"]),
     ("price", "Price", ["price", "cost", "fee", "amount", "membership price", "price per period", "membership cost",
                         "regular payment", "payment amount"]),
+    ("balance", "Balance owed", ["balance", "balance owed", "amount owed", "owing", "owed", "outstanding",
+                                 "outstanding balance", "arrears", "debt", "balance due", "amount due",
+                                 "account balance", "current balance", "debtor balance"]),
     ("last_visit", "Last visit", ["last visit", "last attendance", "last visited", "last check in", "last checkin",
                                   "last check-in", "last visit date", "last attended", "last check in date",
                                   "last checkin date", "last seen"]),
@@ -181,6 +184,16 @@ def _money(value):
         return None
 
 
+def _owed(value):
+    """Money owed from a balance column: '₦5,000', '5000.00' or '(5,000)'. Credit (negative) counts as nothing owed."""
+    v = gw._text(value).strip()
+    neg = v.startswith("-") or (v.startswith("(") and v.endswith(")")) or v.lower().endswith(("cr", "credit"))
+    amt = _money(v)
+    if amt is None:
+        return None
+    return 0.0 if neg else round(amt, 2)
+
+
 def _digits(p):
     d = re.sub(r"\D", "", gw._text(p))
     return d[-10:] if len(d) >= 7 else ""
@@ -232,6 +245,7 @@ def build_rows(df, cols, plan_map, existing, stats=None):
                "email": email, "phone": phone, "plan": plan, "fee": fee, "end": end, "start": start,
                "age": age, "goal": get(r, "goal"), "last_visit": last_visit, "membership": mname,
                "dob": dob if (dob and age) else None,
+               "balance": _owed(get(r, "balance")) if cols.get("balance", NONE) != NONE else None,
                "member_no": get(r, "member_no"), "weight": weight, "height": height, "price": price,
                "visits_30": int(min(v30, 60)) if v30 is not None else None,
                "trainer": "" if get(r, "trainer").lower() in NO_WORDS | YES_WORDS else get(r, "trainer"),
@@ -255,7 +269,7 @@ def build_rows(df, cols, plan_map, existing, stats=None):
     return rows
 
 
-OPTIONAL = {"plan_name", "member_no", "import_batch", "member_since", "last_renewed_on", "last_payment",
+OPTIONAL = {"plan_name", "member_no", "balance_owed", "import_batch", "member_since", "last_renewed_on", "last_payment",
             "membership_end", "weight_kg", "height_cm", "fitness_goal", "photo", "has_pt", "pt_trainer_id"}
 
 
@@ -349,6 +363,8 @@ def _member_fields(r, today):
         d["has_pt"] = bool(r.get("has_pt"))
     if r.get("pt_trainer_id"):
         d["pt_trainer_id"] = r["pt_trainer_id"]
+    if r.get("balance") is not None:
+        d["balance_owed"] = float(r["balance"])
     if r.get("dob"):
         d["date_of_birth"] = r["dob"].isoformat()      # for birthday wishes (sql/phase51)
     return d
@@ -866,6 +882,8 @@ def render_gymmaster_import(supabase, gym_id):
     errs = st.session_state.pop("gm_errors", None)
     if errs:
         st.error("These rows were not imported:\n\n" + "\n".join(f"- {e}" for e in errs[:20]))
+    import gympulse_switchkit as gsk
+    gsk.render_check()
     import gympulse_sidebyside as gsbs
     gsbs.render_panel(supabase, gym_id)
     _render_recent(supabase, gym_id)
@@ -1037,6 +1055,11 @@ def render_gymmaster_import(supabase, gym_id):
             res["photos"] += ok
             res["photo_fail"] += bad + len(unmatched)
         bar.empty()
+        try:                                          # members, active plans and money owed must match the file
+            import gympulse_switchkit as gsk
+            gsk.run_check(supabase, gym_id, rows, origin)
+        except Exception:
+            pass
         if batch:
             finish_import(supabase, batch, {**summary, "created": res["created"], "updated": res["updated"],
                                             "visits_saved": res["visits"], "photos_saved": res["photos"],

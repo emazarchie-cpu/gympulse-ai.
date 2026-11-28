@@ -131,6 +131,9 @@ def render_panel(supabase, gym_id):
             st.markdown(f"**Running side by side with {c['source']}**")
             st.caption(f"Since {c['since'] or '–'} · last export uploaded {_when(t)}. Keep checking members in on "
                        f"{c['source']} for now, and upload a fresh export here once a week (more often is fine).")
+            import gympulse_switchkit as gsk
+            raw = dict(dict((st.session_state.get("user_profile") or {}).get("settings") or {}).get("side_by_side") or {})
+            ready = gsk.render_side_days(raw)
         if owner:
             plans = ["Testing GymPulse AI, then switching to it", f"Keeping {c['source']} for good"]
             choice = st.radio("Your plan", plans, index=1 if c["keep"] else 0, key="sbs_keep", horizontal=False)
@@ -164,9 +167,11 @@ def render_panel(supabase, gym_id):
                             "(Member Management or the QR code), not on " + c["source"] + ".")
                 st.markdown("⬜ **3. Messages:** switch on renewal reminders and \"we missed you\" in "
                             "Grow → Automatic messages, and switch them off in " + c["source"] + ".")
-                st.markdown("⬜ **4. Members:** share the sign-up link or each member's personal link, so they can see "
-                            "their visits and renew.")
-                st.markdown("⬜ **5. Keep " + c["source"] + " read-only for a month**, just in case, then cancel it.")
+                st.markdown(("✅" if ready else "⬜") + " **4. Numbers match:** members, active plans and money owed "
+                            "matched on your last import.")
+                gsk.render_announce(gw._text((st.session_state.get("user_profile") or {}).get("business_name"),
+                                             "your gym"), c["source"])
+                st.markdown("⬜ **6. Keep " + c["source"] + " read-only for a month**, just in case, then cancel it.")
                 if owner and st.button("We've switched fully", key="sbs_done", type="primary",
                                        icon=":material/rocket_launch:", disabled=not fresh,
                                        help=None if fresh else "Upload today's final export first."):
