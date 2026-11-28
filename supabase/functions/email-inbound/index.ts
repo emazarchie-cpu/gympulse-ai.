@@ -1,6 +1,7 @@
 // GymPulse AI · Email replies (Supabase Edge Function)
 //
-// Gym emails go out with Reply-To: reply-<gym id>@<EMAIL_INBOUND_DOMAIN> (gympulse_campaigns.inbound_address).
+// Gym emails go out with Reply-To: <gym-name>@<EMAIL_INBOUND_DOMAIN>, e.g. demo-fitness-lagos@reply.usegympulseai.com
+// (gympulse_campaigns.inbound_address, gyms.reply_slug). Older emails used reply-<gym id>@..., which still works.
 // When a member replies, Resend receives it and calls this function (webhook event "email.received").
 // It:
 //   * checks the call really comes from Resend (Svix signature, RESEND_WEBHOOK_SECRET)
@@ -20,16 +21,26 @@ const SECRET = Deno.env.get("RESEND_WEBHOOK_SECRET") ?? "";
 const TOLERANCE_S = 5 * 60;
 
 function b64ToBytes(s: string): Uint8Array {
-  const bin = atob(s);
+  const clean = s.replace(/-/g, "+").replace(/_/g, "/");
+  const bin = atob(clean + "=".repeat((4 - (clean.length % 4)) % 4));
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 }
 
+// The signing secret as pasted: tolerate spaces, line breaks and quote marks around it
+const KEY_TEXT = SECRET.trim().replace(/^["']|["']$/g, "").trim().replace(/^whsec_/, "").replace(/\s+/g, "");
+
 async function validSignature(raw: string, h: Headers): Promise<boolean> {
   const id = h.get("svix-id"), ts = h.get("svix-timestamp"), sigs = h.get("svix-signature");
-  if (!SECRET || !id || !ts || !sigs) return false;
+  if (!KEY_TEXT || !id || !ts || !sigs) return false;
   if (Math.abs(Date.now() / 1000 - Number(ts)) > TOLERANCE_S) return false;      // no replayed old calls
-  const key = await crypto.subtle.importKey("raw", b64ToBytes(SECRET.replace(/^whsec_/, "")),
-    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  let keyBytes: Uint8Array;
+  try { keyBytes = b64ToBytes(KEY_TEXT); } catch {
+    // Safe clue only: the first 3 characters and the length, never the secret
+    console.error(`RESEND_WEBHOOK_SECRET doesn't look like a Resend signing secret (starts "${SECRET.trim().slice(0, 3)}", ` +
+      `${SECRET.trim().length} characters). Paste the webhook's Signing secret, which starts with whsec_.`);
+    return false;
+  }
+  const key = await crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${id}.${ts}.${raw}`)));
   const want = btoa(String.fromCharCode(...mac));
   for (const part of sigs.split(" ")) {
@@ -47,12 +58,18 @@ function bareEmail(s: string): string {
   return (m ? m[1] : String(s ?? "")).trim().toLowerCase();
 }
 
-function gymFrom(to: string[]): string | null {
+// The gym, from the address the member replied to: <gym-name>@reply... (gyms.reply_slug) or reply-<gym id>@...
+async function gymFrom(to: string[]): Promise<string | null> {
   for (const t of to) {
-    const m = bareEmail(t).match(/^reply-([0-9a-f]{32})@/);
+    const local = bareEmail(t).split("@")[0] ?? "";
+    const m = local.match(/^reply-([0-9a-f]{32})$/);
     if (m) {
       const h = m[1];
       return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+    }
+    if (/^[a-z0-9-]{1,60}$/.test(local)) {
+      const { data } = await sb.from("gyms").select("id").eq("reply_slug", local).limit(1);
+      if (data?.length) return data[0].id;
     }
   }
   return null;
@@ -93,7 +110,7 @@ async function onReceived(d: any) {
   if (dup?.length) return;                                             // Resend retried this call
   const full = await fetchEmail(emailId);
   const to: string[] = [].concat(full.to ?? d.to ?? []);
-  const gymId = gymFrom(to);
+  const gymId = await gymFrom(to);
   if (!gymId) { console.log("email to an address that isn't a gym inbox"); return; }
   const { data: gym } = await sb.from("gyms").select("id").eq("id", gymId).limit(1);
   if (!gym?.length) { console.log("no such gym"); return; }
