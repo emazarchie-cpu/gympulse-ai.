@@ -26,24 +26,112 @@ FIELDS = ["First name", "Full name", "Gym", "Plan", "Plan ends", "Days left", "O
 
 BUTTONS = {"": "No button", "pay": "Renew online"}
 
+SIGN = "The {Gym} team"
+# Ready-made emails, grouped by what they're for. Words in [brackets] are for the gym to fill in.
 STARTERS = [
-    {"name": "Welcome", "subject": "Welcome to {Gym}, {First name}",
-     "body": "Hi {First name},\n\nWelcome to {Gym}. We're glad you're here.\n\nYour {Plan} plan runs until "
-             "{Plan ends}. If you have a question about classes, opening times or your plan, just reply to this "
-             "email.\n\nSee you soon.", "button": None},
-    {"name": "Plan ending soon", "subject": "Your plan ends on {Plan ends}",
+    {"group": "Renewals and money", "name": "Plan ending soon", "when": "A few days before a plan ends",
+     "subject": "Your plan ends on {Plan ends}", "button": "pay",
+     "design": {"style": "headline", "headline": "Your plan ends on {Plan ends}", "button_label": "Renew online",
+                "signoff": SIGN},
      "body": "Hi {First name},\n\nA quick reminder that your {Plan} plan at {Gym} ends on {Plan ends}, in "
-             "{Days left} days.\n\nYou can renew online with the button below, or at the front desk.\n\n"
-             "Thank you for training with us.", "button": "pay"},
-    {"name": "Come back", "subject": "Your spot at {Gym} is still here",
-     "body": "Hi {First name},\n\nYour plan at {Gym} ended on {Plan ends}. Your spot is still here whenever "
-             "you're ready.\n\nIf something got in the way, reply to this email and tell us. We'd like to help.",
-     "button": "pay"},
-    {"name": "Balance reminder", "subject": "A balance on your account at {Gym}",
+             "{Days left} days.\n\nYou can renew online with the button below, or at the front desk."},
+    {"group": "Renewals and money", "name": "Plan has ended", "when": "The day after a plan ends",
+     "subject": "Your plan at {Gym} has ended", "button": "pay",
+     "design": {"style": "letter", "button_label": "Renew now", "signoff": SIGN},
+     "body": "Hi {First name},\n\nYour {Plan} plan ended on {Plan ends}. Renew today and keep your routine going. "
+             "It takes a minute online."},
+    {"group": "Renewals and money", "name": "Thanks for renewing", "when": "After a member pays",
+     "subject": "Thanks for renewing, {First name}", "button": None,
+     "design": {"style": "personal", "signoff": SIGN},
+     "body": "Hi {First name},\n\nThank you for renewing. Your {Plan} plan now runs until {Plan ends}.\n\n"
+             "See you at {Gym}."},
+    {"group": "Renewals and money", "name": "Balance reminder", "when": "When someone owes money",
+     "subject": "A balance on your account at {Gym}", "button": None,
+     "design": {"style": "letter", "signoff": SIGN},
      "body": "Hi {First name},\n\nThis is a friendly note that you have a balance of {Owes} at {Gym}.\n\n"
-             "You can pay at the front desk, or scan the Pay balance code at the counter.\n\nThank you.",
-     "button": None},
+             "You can pay at the front desk, or scan the Pay balance code at the counter. Thank you."},
+    {"group": "Renewals and money", "name": "Price change", "when": "Telling members about new prices",
+     "subject": "A change to our prices", "button": None,
+     "design": {"style": "personal", "signoff": SIGN},
+     "body": "Hi {First name},\n\nWe want to tell you early: from [date], the {Plan} plan will cost [new price].\n\n"
+             "Your current plan keeps its price until {Plan ends}. If you have any questions, reply to this email."},
+    {"group": "Welcome and milestones", "name": "Welcome", "when": "The day someone joins",
+     "subject": "Welcome to {Gym}, {First name}", "button": None,
+     "design": {"style": "photo", "headline": "Welcome to {Gym}", "signoff": SIGN},
+     "body": "Hi {First name},\n\nWe're glad you're here. Your {Plan} plan runs until {Plan ends}.\n\n"
+             "If you have a question about classes, opening times or your plan, just reply to this email."},
+    {"group": "Welcome and milestones", "name": "Birthday", "when": "On a member's birthday",
+     "subject": "Happy birthday, {First name}", "button": None,
+     "design": {"style": "headline", "headline": "Happy birthday, {First name}", "signoff": SIGN},
+     "body": "Hi {First name},\n\nEveryone at {Gym} wishes you a great day. [Add a birthday treat here, if you "
+             "offer one.]"},
+    {"group": "Welcome and milestones", "name": "One month in", "when": "A month after joining",
+     "subject": "One month at {Gym}", "button": None,
+     "design": {"style": "personal", "signoff": SIGN},
+     "body": "Hi {First name},\n\nYou've been with us a month. How is it going?\n\nIf anything could be better, "
+             "a class time, the equipment, anything, reply and tell us. We read every reply."},
+    {"group": "Bring them back", "name": "Haven't seen you", "when": "Two weeks without a visit",
+     "subject": "We haven't seen you since {Last visit}", "button": None,
+     "design": {"style": "personal", "signoff": SIGN},
+     "body": "Hi {First name},\n\nWe noticed your last visit was on {Last visit}. Life gets busy, we know.\n\n"
+             "Is there a time that would suit you better? Reply and we'll help you plan your week."},
+    {"group": "Bring them back", "name": "Come back", "when": "After a plan has ended",
+     "subject": "Your spot at {Gym} is still here", "button": "pay",
+     "design": {"style": "photo", "headline": "Your spot is still here", "button_label": "Come back",
+                "signoff": SIGN},
+     "body": "Hi {First name},\n\nYour plan at {Gym} ended on {Plan ends}. Whenever you're ready, we'd love to "
+             "see you back.\n\nIf something got in the way, reply and tell us."},
+    {"group": "Gym news", "name": "Holiday opening hours", "when": "Before a public holiday",
+     "subject": "Opening hours over the holiday", "button": None,
+     "design": {"style": "headline", "headline": "Holiday opening hours", "signoff": SIGN},
+     "body": "Hi {First name},\n\nHere are our opening hours over the holiday:\n\n[Day and date]: [times]\n"
+             "[Day and date]: [times]\n\nNormal hours return on [date]."},
+    {"group": "Gym news", "name": "New class", "when": "Launching a class",
+     "subject": "New at {Gym}: [class name]", "button": None,
+     "design": {"style": "photo", "headline": "New class: [class name]", "signoff": SIGN},
+     "body": "Hi {First name},\n\nWe're starting [class name] on [day] at [time], with [coach].\n\n"
+             "Reply to save your place."},
+    {"group": "Gym news", "name": "Quick feedback", "when": "Any time you want to listen",
+     "subject": "One question, {First name}", "button": None,
+     "design": {"style": "personal", "signoff": SIGN},
+     "body": "Hi {First name},\n\nOn a scale of 1 to 10, how likely are you to recommend {Gym} to a friend?\n\n"
+             "Just reply with a number. If you add a sentence about why, even better."},
+    {"group": "Gym news", "name": "Bring a friend", "when": "Growing by word of mouth",
+     "subject": "Bring a friend to {Gym}", "button": None,
+     "design": {"style": "letter", "signoff": SIGN},
+     "body": "Hi {First name},\n\nKnow someone who'd enjoy training with you? Bring them along [day or week].\n\n"
+             "[Say what the friend gets, for example a free first session.]"},
 ]
+
+STYLES = {"personal": ("Personal", "Reads like a note from you. No header."),
+          "letter": ("Letter", "Your logo on top, then the message."),
+          "headline": ("Headline", "A big line people read first."),
+          "photo": ("Photo", "Your gym photo across the top.")}
+
+
+def _thumb(style, on, accent):
+    """A small drawing of each style, so owners pick by eye."""
+    ink, line, page = "#E8EDF5", "#3A4458", "#151B28"
+    bar = f'<rect x="10" y="10" width="100" height="12" rx="2" fill="#0B1020" stroke="{line}"/>'
+    lines = "".join(f'<rect x="18" y="{y}" width="{w}" height="4" rx="2" fill="{line}"/>'
+                    for y, w in ((54, 76), (62, 84), (70, 60)))
+    head = f'<rect x="18" y="38" width="4" height="10" fill="{accent}"/><rect x="26" y="40" width="60" height="6" rx="2" fill="{ink}"/>'
+    btn = f'<rect x="18" y="78" width="30" height="8" rx="3" fill="{accent}"/>'
+    body = {"personal": f'<rect x="18" y="16" width="34" height="4" rx="2" fill="{line}"/>'
+                        + "".join(f'<rect x="18" y="{y}" width="{w}" height="4" rx="2" fill="{line}"/>'
+                                  for y, w in ((30, 80), (38, 84), (46, 70), (58, 80), (66, 50))),
+            "letter": bar + f'<rect x="10" y="22" width="100" height="2" fill="{accent}"/>'
+                      + "".join(f'<rect x="18" y="{y}" width="{w}" height="4" rx="2" fill="{line}"/>'
+                                for y, w in ((34, 80), (42, 84), (50, 64))) + btn.replace('y="78"', 'y="62"'),
+            "headline": bar + f'<rect x="10" y="22" width="100" height="2" fill="{accent}"/>' + head + lines,
+            "photo": f'<rect x="10" y="8" width="100" height="26" fill="#2A3446"/>'
+                     f'<path d="M10 34 L40 18 L58 28 L74 20 L110 34 Z" fill="#3B475D"/>'
+                     f'<rect x="10" y="34" width="100" height="3" fill="{accent}"/>' + head + lines}[style]
+    edge = accent if on else "rgba(255,255,255,0.12)"
+    return (f'<svg viewBox="0 0 120 96" width="100%" style="display:block;border-radius:8px;'
+            f'outline:{"2px" if on else "1px"} solid {edge};outline-offset:{"2px" if on else "0"};background:{page}" '
+            f'role="img" aria-label="{STYLES[style][0]} style">{body}</svg>')
+
 
 AUDIENCES = ["One member", "Active members", "Plan ends within 7 days", "Plan ended in the last 60 days",
              "Owes money", "Birthday this month", "Not in for 14 days or more", "Every member"]
@@ -76,6 +164,14 @@ html body .stApp .tpl-rule { border-top: 1px solid rgba(255,255,255,0.08); margi
 html body .stApp .tpl-h { font-size: 18px; font-weight: 600; margin: 0 0 4px; }
 html body .stApp .tpl-gap { color: var(--gp-muted, #9AA4B2); font-size: 13px; margin-bottom: 8px; }
 html body .stApp .tpl-phone { color: var(--gp-muted, #9AA4B2); font-size: 13px; margin: 0 0 8px; }
+@media (min-width: 900px) {
+  html body .stApp [data-testid="stColumn"]:has(> div > .st-key-tpl_preview),
+  html body .stApp [data-testid="stColumn"]:has(.st-key-tpl_preview) { align-self: flex-start; position: sticky; top: 64px; } }
+html body .stApp .st-key-tpl_styles [data-testid="stHorizontalBlock"] { flex-wrap: nowrap !important; gap: 8px !important; }
+html body .stApp .st-key-tpl_styles [data-testid="stColumn"] { min-width: 0 !important; width: 25% !important;
+  flex: 1 1 0 !important; }
+html body .stApp .st-key-tpl_styles button { padding: 4px 0 !important; }
+html body .stApp .st-key-tpl_styles button p { font-size: 13px !important; }
 html body .stApp .st-key-tpl_preview iframe { border-radius: 12px; border: 1px solid rgba(255,255,255,0.10); }
 </style>"""
 
@@ -139,16 +235,107 @@ def member_values(r, gym):
             "Member code": gw.member_code(r["id"]) if r.get("id") else ""}
 
 
-def _button(kind, member_id):
+def _button(kind, member_id, design=None):
+    label = gw._text((design or {}).get("button_label"), "Renew online")
     if kind == "pay" and member_id:
         try:
             import gympulse_memberpay as gmp
             sc = gmp._service()
             if sc and gmp.gym_account(sc, st.session_state.get("gym_id")):
-                return ("Renew online", gmp.pay_url(member_id))
+                return (label, gmp.pay_url(member_id))
         except Exception:
             return None
     return None
+
+
+def _clean(d):
+    """A design with only the keys that mean something, so 'changed?' compares like with like."""
+    d = dict(d or {})
+    out = {"style": d.get("style") if d.get("style") in STYLES else "letter",
+           "theme": "dark" if d.get("theme") == "dark" else "light"}
+    for key in ("accent", "headline", "signoff", "button_label"):
+        if gw._text(d.get(key)):
+            out[key] = str(d[key])
+    return out
+
+
+def fill_design(design, values):
+    d = dict(design or {})
+    for key in ("headline", "signoff"):
+        if d.get(key):
+            d[key] = fill(d[key], values)
+    return d
+
+
+def _design_controls(k, design, b):
+    """Style (by picture), background, accent colour, headline and sign-off. Returns the chosen design."""
+    d = _clean(design)
+    st.session_state.setdefault(f"{k}_style", d["style"])
+    gw._md('<div class="tpl-rule" style="margin:16px 0 12px"></div><div class="tpl-h">Design</div>')
+    accent = st.session_state.get(f"{k}_accent") or d.get("accent") or b["color"]
+    cols = st.container(key="tpl_styles").columns(4)
+    for i, (key, (label, hint)) in enumerate(STYLES.items()):
+        with cols[i]:
+            gw._md(_thumb(key, st.session_state[f"{k}_style"] == key, accent))
+            if st.button(label, key=f"{k}_st_{key}", type="tertiary", help=hint, use_container_width=True):
+                st.session_state[f"{k}_style"] = key
+                st.rerun()
+    style = st.session_state[f"{k}_style"]
+    c1, c2 = st.columns([1.3, 1])
+    theme = c1.radio("Background", ["light", "dark"], format_func={"light": "White", "dark": "Black"}.get,
+                     index=1 if d["theme"] == "dark" else 0, horizontal=True, key=f"{k}_theme")
+    picked = c2.color_picker("Accent colour", value=d.get("accent") or b["color"], key=f"{k}_accent",
+                             help="Starts as your gym colour from email branding.")
+    out = {"style": style, "theme": theme}
+    if picked and picked.lower() != str(b["color"]).lower():
+        out["accent"] = picked
+    if style in ("headline", "photo"):
+        head = st.text_input("Headline", value=d.get("headline") or "", key=f"{k}_head", max_chars=80,
+                             placeholder="e.g. Your plan ends on {Plan ends}")
+        if head.strip():
+            out["headline"] = head.strip()
+        if style == "photo" and not b.get("photo_url"):
+            st.caption("No gym photo yet: add one in Settings, Email branding. Until then the top shows your gym name.")
+    sign = st.text_area("Sign-off", value=d.get("signoff") or "", key=f"{k}_sign", height=68, max_chars=200,
+                        placeholder="e.g. Tunde and the {Gym} team")
+    if sign.strip():
+        out["signoff"] = sign.strip()
+    return out
+
+
+def _gallery(supabase, gym_id, first):
+    """Pick a ready-made email (grouped by what it's for) or start blank."""
+    import gympulse_campaigns as gcamp
+    b = gcamp.brand()
+    top, close = st.columns([4, 1], vertical_alignment="bottom")
+    top.markdown("**Choose an email to start from**" if not first else "**Write an email once, send it to anyone.**")
+    if not first and close.button("Back to my templates", key="tpl_gal_close", type="tertiary"):
+        st.session_state.pop("tpl_gallery", None)
+        st.rerun()
+    st.caption("Each one fills in the member's name, plan dates or balance. Pick one, then change the words and "
+               "the look to suit your gym.")
+    groups = {}
+    for i, s in enumerate(STARTERS):
+        groups.setdefault(s["group"], []).append((i, s))
+    for g, items in groups.items():
+        gw._md(f'<div class="tpl-rule" style="margin:18px 0 8px"></div><div class="tpl-h">{gw._esc(g)}</div>')
+        for i, s in items:
+            c0, c1, c2 = st.columns([0.55, 3.2, 1.2], vertical_alignment="center")
+            with c0:
+                gw._md(_thumb(s["design"]["style"], False, b["color"]))
+            c1.markdown(f"**{s['name']}**  \n{s['when']}. {STYLES[s['design']['style']][0]} style.")
+            if c2.button("Use this", key=f"tpl_use_{i}", use_container_width=True):
+                row = {k: s[k] for k in ("name", "subject", "body", "button", "design")}
+                st.session_state["tpl_sel"] = _save(supabase, gym_id, None, row)
+                st.session_state.pop("tpl_gallery", None)
+                st.rerun()
+    gw._md('<div class="tpl-rule" style="margin:18px 0 8px"></div>')
+    if st.button("Start blank", key="tpl_start_blank"):
+        st.session_state["tpl_sel"] = _save(supabase, gym_id, None, {
+            "name": "New email", "subject": "", "body": "Hi {First name},\n\n",
+            "design": {"style": "personal", "signoff": SIGN}})
+        st.session_state.pop("tpl_gallery", None)
+        st.rerun()
 
 
 def audience(df, who):
@@ -182,19 +369,8 @@ def render_templates(supabase, gym_id, assess_fn):
     flash = st.session_state.pop("tpl_flash", None)
     if flash:
         st.success(flash)
-    if not rows:
-        st.markdown("**Write an email once, send it to anyone.**")
-        st.caption("Your templates fill in each member's name, plan dates or balance for you. Start from one of "
-                   "these and change the words to sound like your gym, or start blank.")
-        cols = st.columns(len(STARTERS) + 1)
-        for i, s in enumerate(STARTERS):
-            if cols[i].button(s["name"], key=f"tpl_start_{i}", use_container_width=True):
-                st.session_state["tpl_sel"] = _save(supabase, gym_id, None, s)
-                st.rerun()
-        if cols[-1].button("Blank", key="tpl_start_blank", use_container_width=True):
-            st.session_state["tpl_sel"] = _save(supabase, gym_id, None,
-                                                {"name": "New email", "subject": "", "body": "Hi {First name},\n\n"})
-            st.rerun()
+    if not rows or st.session_state.get("tpl_gallery"):
+        _gallery(supabase, gym_id, first=not rows)
         return
 
     by_id = {r["id"]: r for r in rows}
@@ -216,8 +392,7 @@ def render_templates(supabase, gym_id, assess_fn):
             gw._md(f'<div class="tpl-meta">{gw._esc(r.get("subject") or "No subject yet")}'
                    + (f", sent {sent} time{'s' if sent != 1 else ''}" if sent else "") + "</div>")
         if st.button("New template", key="tpl_new", icon=":material/add:"):
-            st.session_state["tpl_sel"] = _save(supabase, gym_id, None,
-                                                {"name": "New email", "subject": "", "body": "Hi {First name},\n\n"})
+            st.session_state["tpl_gallery"] = True
             st.rerun()
 
     k = f"tpl_{sel}"
@@ -238,28 +413,34 @@ def render_templates(supabase, gym_id, assess_fn):
             cols = st.columns(len(FIELDS))
             for i, f in enumerate(FIELDS):
                 cols[i].button(f, key=f"tpl_f_{sel}_{i}", on_click=_insert, args=(f,))
+        b = gcamp.brand()
+        design = _design_controls(k, dict(t.get("design") or {}), b)
         btn = st.radio("Button at the end", list(BUTTONS), format_func=BUTTONS.get, horizontal=True,
                        index=list(BUTTONS).index(t.get("button") or ""), key=f"{k}_btn",
                        help="Renew online opens the member's own payment page (online payments must be on).")
+        if btn == "pay":
+            design["button_label"] = st.text_input("Button words", value=design.get("button_label") or "Renew online",
+                                                   key=f"{k}_blabel", max_chars=30).strip() or "Renew online"
+        else:
+            design.pop("button_label", None)
         c1, c2, _ = st.columns([1, 1, 2])
         changed = (name != t["name"] or subject != (t.get("subject") or "") or body != (t.get("body") or "")
-                   or (btn or None) != (t.get("button") or None))
+                   or (btn or None) != (t.get("button") or None) or design != _clean(t.get("design") or {}))
         if c1.button("Save changes" if changed else "Saved", key=f"{k}_save", disabled=not changed,
                      use_container_width=True):
             _save(supabase, gym_id, sel, {"name": (name or "Untitled").strip()[:80], "subject": subject.strip(),
-                                          "body": body, "button": btn or None})
+                                          "body": body, "button": btn or None, "design": design})
             st.session_state["tpl_flash"] = "Template saved."
             st.rerun()
         if c2.button("Delete", key=f"{k}_del", type="tertiary"):
             supabase.table("email_templates").delete().eq("id", sel).eq("gym_id", gym_id).execute()
-            for suffix in ("name", "subj", "body", "btn"):
+            for suffix in ("name", "subj", "body", "btn", "style", "theme", "accent", "head", "sign", "blabel"):
                 st.session_state.pop(f"{k}_{suffix}", None)
             st.session_state.pop("tpl_sel", None)
             st.session_state["tpl_flash"] = f"{t['name']} deleted."
             st.rerun()
 
         df = gl.build_table(supabase, gym_id, assess_fn)
-        b = gcamp.brand()
 
     # -------------------------------------------------------------- preview with a real member, beside the editor
     with view.container(key="tpl_preview"):
@@ -275,14 +456,19 @@ def render_templates(supabase, gym_id, assess_fn):
                            label_visibility="collapsed")
         prow = pool[pool["id"] == who].iloc[0].to_dict()
         vals = member_values(prow, b["gym"])
-        gaps = [f for f in used_fields(subject, body) if not vals.get(f)]
+        gaps = [f for f in used_fields(subject, body, design.get("headline"), design.get("signoff"))
+                if not vals.get(f)]
+        if "[" in subject + body + gw._text(design.get("headline")):
+            gw._md('<div class="tpl-gap">Fill in the parts in [brackets] before you send it.</div>')
         gw._md(f'<div class="tpl-phone">What {gw._esc(vals["First name"])} sees: '
                f'<b>{gw._esc(fill(subject, vals) or "(no subject)")}</b></div>')
         if gaps:
             gw._md(f'<div class="tpl-gap">{gw._esc(names[who])} has no {", ".join(g.lower() for g in gaps)} on '
                    'record, so that part will be blank for them.</div>')
         components.html(gcamp.render_message(b, fill(subject, vals) or "(no subject)", fill(body, vals), "#",
-                                             _button(btn, who) or (("Renew online", "#") if btn == "pay" else None)),
+                                             _button(btn, who, design) or ((design.get("button_label") or "Renew online", "#")
+                                                                         if btn == "pay" else None),
+                                             design=fill_design(design, vals)),
                         height=600, scrolling=True)
 
     with right:
@@ -327,7 +513,7 @@ def render_templates(supabase, gym_id, assess_fn):
         if owner_email and c2.button("Send me a test", key="tpl_test", use_container_width=True):
             try:
                 gcamp.email_letter(owner_email, "[Test] " + fill(subject, vals), fill(body, vals),
-                                   button=_button(btn, who))
+                                   button=_button(btn, who, design), design=fill_design(design, vals))
                 st.success(f"Test sent to {owner_email}, filled in as {names[who]}.")
             except Exception as error:
                 st.error(str(error))
@@ -342,7 +528,8 @@ def render_templates(supabase, gym_id, assess_fn):
                 v = member_values(r.to_dict(), b["gym"])
                 good, _msg = gcamp.email_member(supabase, gym_id, {"id": r["id"], "email": r["email"],
                                                                    "full_name": r["full_name"]},
-                                                fill(subject, v), fill(body, v), _button(btn, r["id"]))
+                                                fill(subject, v), fill(body, v), _button(btn, r["id"], design),
+                                                fill_design(design, v))
                 sent += good
                 failed += not good
                 bar.progress(i / len(ok), text=f"Sent {sent} of {len(ok)}")

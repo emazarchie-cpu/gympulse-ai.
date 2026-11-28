@@ -534,7 +534,7 @@ def render_email(fields, b, ctx, banner_url, unsub_url=""):
 <body class="body" bgcolor="{P['page']}" style="margin:0;padding:0;{bgx(P['page'], P)}">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0">{pre}</div>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="{P['page']}" style="{bgx(P['page'], P)}"><tr><td align="center" bgcolor="{P['page']}" style="padding:20px 10px;{bgx(P['page'], P)}">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="{P['card']}" class="gp-card" style="max-width:600px;{bgx(P['card'], P)}border-radius:14px;overflow:hidden;border:1px solid {P['line']}">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="{P['card']}" class="gp-card" style="max-width:600px;{bgx(P['card'], P)}border-radius:14px;overflow:hidden;border:1px solid {P['card'] if style == 'personal' else P['line']}">
 <tr><td style="padding:0">{gx(ge.gym_header(b["gym"], b.get("logo_url"), acc, dark, bool(b.get("logo_url")) and logo_tone(b["logo_url"]) == "dark"), P)}</td></tr>
 <tr><td style="padding:0;line-height:0">{hero}</td></tr>
 <tr><td bgcolor="{P['card']}" class="gp-card" style="padding:30px 30px 8px;{bgx(P['card'], P)}font-family:Arial,Helvetica,sans-serif">
@@ -646,11 +646,16 @@ def _buttons(button):
     return [(l, u) for l, u in items if u]
 
 
-def render_message(b, subject, body, unsub_url="", button=None, preheader="", theme=None):
+def render_message(b, subject, body, unsub_url="", button=None, preheader="", theme=None, design=None):
     """A branded letter from the gym: logo header in the gym's colours, the message,
-    an optional button, and the gym's footer. White or black background."""
-    P = palette(theme or b.get("email_theme") or "light")
-    acc, dark = b["color"], b["dark"]
+    an optional button, and the gym's footer. White or black background.
+    design (the gym's own templates, gympulse_templates): style "letter" (default), "personal" (reads like a
+    personal email: no header), "headline" (a big headline under the header) or "photo" (the gym photo on top),
+    plus accent colour, theme, headline and sign-off."""
+    d = dict(design or {})
+    style = d.get("style") or "letter"
+    P = palette(d.get("theme") or theme or b.get("email_theme") or "light")
+    acc, dark = (d.get("accent") or b["color"]), b["dark"]
     text = no_emoji(body)
     paras = "".join(
         f'<p style="margin:0 0 16px;font-size:16px;line-height:1.7;color:{P["text"]}">'
@@ -658,6 +663,21 @@ def render_message(b, subject, body, unsub_url="", button=None, preheader="", th
         for p in re.split(r"\n\s*\n", text) if p.strip())
     light_bg = bool(b.get("logo_url")) and logo_tone(b["logo_url"]) == "dark"   # dark logo: white header
     header = gx(ge.gym_header(b["gym"], b.get("logo_url"), acc, dark, light_bg), P)
+    head_txt = ge.esc(no_emoji(d.get("headline") or ""))
+    if style == "personal":
+        header = (f'<div style="padding:26px 30px 0;font-family:Arial,Helvetica,sans-serif;font-size:13px;'
+                  f'color:{P["muted"]}">{ge.esc(b["gym"])}</div>')
+    elif style == "photo":
+        photo = gw._text(b.get("photo_url"))
+        top = (f'<img src="{ge.esc(photo)}" width="600" alt="{ge.esc(b["gym"])}" style="display:block;width:100%;'
+               f'max-width:600px;height:auto;border:0">' if photo else
+               f'<div style="background:{dark};padding:46px 30px;font-family:Arial,Helvetica,sans-serif;font-size:22px;'
+               f'font-weight:700;color:#FFFFFF">{ge.esc(b["gym"])}</div>')
+        header = top + f'<div style="height:6px;line-height:6px;font-size:0;background:{acc}">&nbsp;</div>'
+    if head_txt and style in ("headline", "photo"):
+        paras = (f'<div style="margin:0 0 20px;padding-left:14px;border-left:4px solid {acc};font-size:28px;'
+                 f'line-height:1.2;font-weight:700;color:{P["text"]}">{head_txt}</div>') + paras
+
     btn = ""
     for i, (label, url) in enumerate(_buttons(button)):
         if i == 0:      # main action: filled in the brand colour
@@ -674,6 +694,9 @@ def render_message(b, subject, body, unsub_url="", button=None, preheader="", th
                     f'</td></tr></table>')
     if btn:
         btn += '<div style="height:10px;line-height:10px;font-size:0">&nbsp;</div>'
+    if gw._text(d.get("signoff")):
+        btn += (f'<p style="margin:0 0 18px;font-size:16px;line-height:1.7;color:{P["text"]}">'
+                f'{ge.esc(no_emoji(d["signoff"])).replace(chr(10), "<br>")}</p>')
     foot = []
     if b.get("address"):
         foot.append(ge.esc(b["address"]))
@@ -693,7 +716,7 @@ def render_message(b, subject, body, unsub_url="", button=None, preheader="", th
 <body class="body" bgcolor="{P['page']}" style="margin:0;padding:0;{bgx(P['page'], P)}">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0">{pre}</div>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="{P['page']}" style="{bgx(P['page'], P)}"><tr><td align="center" bgcolor="{P['page']}" style="padding:20px 10px;{bgx(P['page'], P)}">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="{P['card']}" class="gp-card" style="max-width:600px;{bgx(P['card'], P)}border-radius:14px;overflow:hidden;border:1px solid {P['line']}">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="{P['card']}" class="gp-card" style="max-width:600px;{bgx(P['card'], P)}border-radius:14px;overflow:hidden;border:1px solid {P['card'] if style == 'personal' else P['line']}">
 <tr><td style="padding:0">{header}</td></tr>
 <tr><td bgcolor="{P['card']}" class="gp-card" style="padding:30px 30px 8px;{bgx(P['card'], P)}font-family:Arial,Helvetica,sans-serif">
 {gx(paras, P)}{gx(btn, P)}
@@ -704,7 +727,7 @@ def render_message(b, subject, body, unsub_url="", button=None, preheader="", th
 </td></tr></table></body></html>"""
 
 
-def email_member(supabase, gym_id, member, subject, body, button=None):
+def email_member(supabase, gym_id, member, subject, body, button=None, design=None):
     """Send one branded letter to a member. Returns (sent, message for the owner)."""
     to = gw._text(member.get("email"))
     name = gw._text(member.get("full_name") or member.get("name"), "this member")
@@ -719,7 +742,9 @@ def email_member(supabase, gym_id, member, subject, body, button=None):
     unsub = unsub_link(token)
     clean = no_emoji(subject)
     try:
-        pid = send(to, clean, render_message(b, clean, body, unsub, button), no_emoji(body)
+        sign = gw._text((design or {}).get("signoff"))
+        pid = send(to, clean, render_message(b, clean, body, unsub, button, design=design),
+                   no_emoji(body) + (f"\n\n{no_emoji(sign)}" if sign else "")
                    + "".join(f"\n\n{l}: {u}" for l, u in _buttons(button))
                    + (f"\n\nUnsubscribe: {unsub}" if unsub else ""), b, unsub)
     except Exception as error:
@@ -732,11 +757,11 @@ def email_member(supabase, gym_id, member, subject, body, button=None):
     return True, f"Email sent to {name} ({to})."
 
 
-def email_letter(to, subject, body, attachments=None, button=None):
+def email_letter(to, subject, body, attachments=None, button=None, design=None):
     """A branded letter to someone who isn't a member (the owner, a company's HR)."""
     b = brand()
     clean = no_emoji(subject)
-    return send(to, clean, render_message(b, clean, body, "", button), no_emoji(body), b,
+    return send(to, clean, render_message(b, clean, body, "", button, design=design), no_emoji(body), b,
                 attachments=attachments)
 
 

@@ -22,6 +22,9 @@ create table if not exists public.email_templates (
     created_at  timestamptz not null default now(),
     updated_at  timestamptz not null default now()
 );
+-- How it looks: {"style": personal|letter|headline|photo, "theme": light|dark, "accent": "#hex",
+--               "headline": text, "button_label": text, "signoff": text}
+alter table public.email_templates add column if not exists design jsonb not null default '{}'::jsonb;
 create index if not exists email_templates_gym on public.email_templates (gym_id, updated_at desc);
 
 alter table public.email_templates enable row level security;
