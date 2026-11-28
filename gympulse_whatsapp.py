@@ -80,6 +80,15 @@ TEMPLATES = {
         "url_button": {"text": "Open my membership", "base": "https://usegympulseai.com/?me=",
                        "example": "https://usegympulseai.com/?me=3f6c1d2e-8a4b-4c1f-9d2e-5b7a8c9d0e1f"},
     },
+    "gp_owner_morning": {                    # the 7am brief to owners who switched it on (gympulse_brief.py)
+        "category": "UTILITY",
+        "body": "Good morning {{1}}. {{2}} today: {{3}}. Open usegympulseai.com/?go=brief to review the messages "
+                "GymPulse AI has written and send them in one tap. You can turn this off on your Dashboard.",
+        "example": ["Emeka", "Demo Fitness Lagos",
+                    "4 to contact, 2 quietly slipping, 3 renewals due this week (₦75,000), ₦45,000 owed. "
+                    "Yesterday: 38 visits, ₦62,000 collected"],
+        "buttons": [],
+    },
     "gp_owner_weekly": {                     # to gym owners who switched it on (gympulse_weekly.py)
         "category": "UTILITY",
         "body": "Hi {{1}}, your GymPulse AI list for {{2}} this week. Members to call: {{3}}. Open "

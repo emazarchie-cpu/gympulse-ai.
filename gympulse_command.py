@@ -378,6 +378,11 @@ def render_command_centre(supabase, gym_id, assess_fn, greeting, user_name, busi
             <div><div class="cc-brief-title">Good to know today</div>
             <div class="cc-brief-sub">From your member records, check-ins and recorded outcomes</div></div></div>
             <ul>{bullets}</ul></div>""")
+        try:                                   # today's messages, written and ready to send; the 7am brief switch
+            import gympulse_brief as gbrief
+            gbrief.render_card(supabase, gym_id, user_name, business_name)
+        except Exception:
+            pass
         for q in ("What should my staff prioritise today?", "Which renewals are at risk this month?"):
             st.button(q, key=f"cc_ask_{q[:12]}", icon=":material/auto_awesome:",
                       on_click=_ask_archie, args=(q,), use_container_width=True)
