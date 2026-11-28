@@ -1005,6 +1005,13 @@ def _home(sc, m, gym_name, prof):
            + "".join(f'<div class="{" ".join(c for c in ("v" if d in days else "", "today" if d == today else "") if c)}">'
                      f'{d:%a}<b>{d.day}</b><i></i></div>' for d in week) + '</div>')
 
+    # 5b · gym buddy (gympulse_buddy)
+    try:
+        import gympulse_buddy as _gbud
+        _gbud.render_member(sc, m)
+    except Exception:
+        pass
+
     # 6 · classes in the next 7 days
     _class_list(sc, m, days_ahead=7, limit=4, title="Classes this week", prefix="h")
 
