@@ -931,17 +931,9 @@ def _home(sc, m, gym_name, prof):
         live_only = bool(dc.get("live_qr_only"))
     except Exception:
         dkey, live_only = "", False
-    if dkey:
-        import gympulse_door as _gdoor
-
-        @st.fragment(run_every=20)
-        def _live():
-            live = _gdoor.live_code(m["id"], dkey)
-            uri = gw.qr_data_uri(live)
-            gw._md(f'<div class="mp2-ci"><div><b>Door and check-in</b><span>Hold this to the reader. It changes '
-                   f'every 30 seconds, so a screenshot won\'t work.</span><div class="code">{code}</div></div>'
-                   + (f'<img src="{uri}" alt="Live door code">' if uri else "") + '</div>')
-        _live()
+    if dkey:                               # made on the phone: keeps changing with no signal (gympulse_memberapp)
+        import gympulse_memberapp as _gma
+        _gma.render_phone_pass(m, dkey)
     else:
         uri = gw.qr_data_uri(code)
         gw._md(f'<div class="mp2-ci"><div><b>Check in</b><span>Show this at the front desk</span>'
@@ -985,6 +977,13 @@ def _home(sc, m, gym_name, prof):
             if pay.get("perk"):
                 st.caption(f"Renew early and get {pay['perk']}.")
 
+    # 2b · how was your workout? (after a visit today), and freeze it yourself (gympulse_memberapp)
+    try:
+        import gympulse_memberapp as _gma
+        _gma.render_rating(sc, m, days)
+    except Exception:
+        pass
+
     # 3a · personal training paid in parts (gympulse_parts)
     try:
         import gympulse_parts as _gpp
@@ -996,6 +995,12 @@ def _home(sc, m, gym_name, prof):
     try:
         import gympulse_charges as _gch
         _gch.render_member(sc, m)
+    except Exception:
+        pass
+
+    try:
+        import gympulse_memberapp as _gma
+        _gma.render_self_freeze(sc, m, prof, gym_name)
     except Exception:
         pass
 
@@ -1082,38 +1087,62 @@ def _class_list(sc, m, days_ahead=14, limit=None, title=None, prefix="c"):
     shown = classes[:limit] if limit else classes
     ids = [str(c["id"]) for c in shown]
     try:
-        bk = sc.table("class_bookings").select("class_id, member_id").eq("gym_id", m["gym_id"]) \
-            .in_("class_id", ids).execute().data or []
+        try:
+            bk = sc.table("class_bookings").select("class_id, member_id, waitlist").eq("gym_id", m["gym_id"]) \
+                .in_("class_id", ids).execute().data or []
+        except Exception:                          # before sql/phase68
+            bk = sc.table("class_bookings").select("class_id, member_id").eq("gym_id", m["gym_id"]) \
+                .in_("class_id", ids).execute().data or []
         ready = True
     except Exception:
         bk, ready = [], False
     count = {}
     for b in bk:
-        count[b["class_id"]] = count.get(b["class_id"], 0) + 1
-    mine = {b["class_id"] for b in bk if b["member_id"] == m["id"]}
+        if not b.get("waitlist"):
+            count[b["class_id"]] = count.get(b["class_id"], 0) + 1
+    mine = {b["class_id"] for b in bk if b["member_id"] == m["id"] and not b.get("waitlist")}
+    waiting = {b["class_id"] for b in bk if b["member_id"] == m["id"] and b.get("waitlist")}
+    import gympulse_memberapp as _gma
+    try:
+        gym_label = _gym(sc, m["gym_id"])[2]
+    except Exception:
+        gym_label = "the gym"
     for c in shown:
         cid = str(c["id"])
         with st.container(key=f"mp2_cls_{prefix}_{cid}"):
             a, b, d = st.columns([1, 3, 1.4], vertical_alignment="center")
             a.markdown(f'<span class="mp2-t">{c["_start"]:%H:%M}</span>', unsafe_allow_html=True)
             booked = count.get(cid, 0)
+            cap = int(c["capacity"]) if c.get("capacity") else None
+            full = bool(cap and booked >= cap)
+            places = (f" · {booked} of {cap} booked" if cap else (f" · {booked} booked" if booked else ""))
             b.markdown(f'<div class="mp2-cn"><b>{gw._esc(c.get("name") or "Class")}</b>'
-                       f'<span>{c["_start"]:%a %d %b}' + (f" · {booked} booked" if booked else "") + '</span></div>',
-                       unsafe_allow_html=True)
+                       f'<span>{c["_start"]:%a %d %b}{places}</span></div>', unsafe_allow_html=True)
             if not ready:
                 continue
-            if cid in mine:
-                if d.button("Booked ✓", key=f"mp_cx_{prefix}_{cid}", use_container_width=True,
-                            help="Tap to cancel your booking"):
+            if cid in mine or cid in waiting:
+                label = "Booked ✓" if cid in mine else "On waitlist"
+                if d.button(label, key=f"mp_cx_{prefix}_{cid}", use_container_width=True,
+                            help="Tap to cancel"):
                     sc.table("class_bookings").delete().eq("gym_id", m["gym_id"]).eq("class_id", cid) \
                         .eq("member_id", m["id"]).execute()
-                    st.session_state["mp_flash"] = "Booking cancelled."
+                    if cid in mine:
+                        _gma.promote_waitlist(sc, m["gym_id"], cid, c.get("name") or "the class", c["_start"])
+                    st.session_state["mp_flash"] = "Cancelled."
                     st.rerun()
-            elif d.button("Book", key=f"mp_bk_{prefix}_{cid}", type="primary", use_container_width=True):
+                if cid in mine:
+                    st.markdown(f'<a href="{_gma.calendar_link(c, gym_label)}" target="_blank" '
+                                'style="font-size:13px;color:#93A1B8">Add to calendar</a>', unsafe_allow_html=True)
+            elif d.button("Join waitlist" if full else "Book", key=f"mp_bk_{prefix}_{cid}",
+                          type="secondary" if full else "primary", use_container_width=True):
                 try:
-                    sc.table("class_bookings").insert({"gym_id": m["gym_id"], "class_id": cid,
-                                                       "member_id": m["id"]}).execute()
-                    st.session_state["mp_flash"] = f"You're booked for {c.get('name') or 'the class'}. See you there!"
+                    row = {"gym_id": m["gym_id"], "class_id": cid, "member_id": m["id"]}
+                    if full:
+                        row["waitlist"] = True
+                    sc.table("class_bookings").insert(row).execute()
+                    st.session_state["mp_flash"] = (
+                        "You're on the waitlist. If a place opens up, it's yours and we'll message you."
+                        if full else f"You're booked for {c.get('name') or 'the class'}. See you there!")
                 except Exception:
                     st.session_state["mp_flash"] = "You're already booked."
                 st.rerun()
