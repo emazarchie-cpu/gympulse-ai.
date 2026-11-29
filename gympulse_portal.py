@@ -938,6 +938,11 @@ def _home(sc, m, gym_name, prof):
         uri = gw.qr_data_uri(code)
         gw._md(f'<div class="mp2-ci"><div><b>Check in</b><span>Show this at the front desk</span>'
                f'<div class="code">{code}</div></div>' + (f'<img src="{uri}" alt="Check-in code">' if uri else "") + '</div>')
+    try:                                   # "You're checked in" pop-up, from any check-in (gympulse_memberapp)
+        import gympulse_memberapp as _gma
+        _gma.watch_checkin(m, gym_name)
+    except Exception:
+        pass
     if not live_only:
         try:
             import gympulse_door as _gdoor

@@ -77,7 +77,8 @@ if (!key) {
     try {
       const u = C.url + '?key=' + encodeURIComponent(key) + '&code=' + encodeURIComponent(code) + '&door=' + encodeURIComponent('Scan Station');
       const j = await (await fetch(u)).json();
-      if (j.allow) show('ok', 'Welcome' + (j.name ? ', ' + String(j.name).split(' ')[0] : '') + '!', j.reason && j.reason !== 'Membership active' ? j.reason : 'You\\'re checked in.');
+      if (j.allow) show('ok', 'Welcome' + (j.name ? ', ' + String(j.name).split(' ')[0] : '') + '!',
+          (j.opened ? 'Door open. ' : '') + 'You\\'re checked in.' + (j.reason && j.reason !== 'Membership active' ? ' ' + j.reason : ''));
       else show('no', 'Please see the front desk', j.reason || j.error || 'Not recognised');
     } catch (e) { show('no', 'No connection', 'Please check in at the front desk.'); }
     setTimeout(() => { busy = false; show('', 'Ready'); }, 3500);

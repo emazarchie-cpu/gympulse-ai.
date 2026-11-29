@@ -113,7 +113,8 @@ Deno.serve(async (req) => {
   delete res.opener;                                       // never shown to the device
   if (res.allow && opener && opener.toLowerCase().startsWith("https://")) {
     try {
-      await fetch(opener, { signal: AbortSignal.timeout(4000) });
+      const r = await fetch(opener, { signal: AbortSignal.timeout(4000) });
+      res.opened = r.ok;                                   // the Scan Station says "Door open"
     } catch (e) {
       console.error("door opener did not answer", String(e));
     }
