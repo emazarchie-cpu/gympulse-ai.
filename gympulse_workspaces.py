@@ -2912,7 +2912,8 @@ def render_member_profile(supabase, gym_id, member_id, assess_fn):
                      "reader that types the code checks the member in automatically.")
             st.button("Check in now", key="prof_checkin", on_click=_do_checkin,
                       args=(supabase, gym_id, member_id, name))
-            if st.session_state.get("ck_stop") or st.session_state.get("ck_flash_warn"):
+            if st.session_state.get("ck_stop") or st.session_state.get("ck_flash_warn") \
+                    or st.session_state.get("ck_flash_milestone"):
                 render_stop_box(supabase, gym_id, profile=True)
             elif st.session_state.get("ck_flash"):
                 st.success(st.session_state.pop("ck_flash"))
@@ -5328,6 +5329,9 @@ def door_verdict(member_id):
 
 def render_stop_box(supabase, gym_id, profile=False):
     """The door rules' answer after a front-desk check-in: a warning, or a stop with what staff can do."""
+    ms = st.session_state.pop("ck_flash_milestone", None)
+    if ms:
+        st.info(ms, icon=":material/celebration:")
     warn = st.session_state.pop("ck_flash_warn", None)
     if warn:
         st.warning(warn, icon=":material/warning:")
@@ -5351,6 +5355,31 @@ def render_stop_box(supabase, gym_id, profile=False):
                 st.rerun()
 
 
+MILESTONES = (10, 25, 50, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1000)
+
+
+def checkin_milestone(supabase, member_id, first):
+    """What the front desk should say to this member right now: a visit milestone, a first visit, or a warm
+    welcome back after a long gap. None when there's nothing special."""
+    try:
+        res = supabase.table("checkins").select("checked_in_at", count="exact").eq("member_id", member_id) \
+            .order("checked_in_at", desc=True).limit(2).execute()
+        n, rows = int(res.count or 0), res.data or []
+    except Exception:
+        return None
+    if n == 1:
+        return f"First visit for {first}. Show them around and introduce a trainer."
+    if n in MILESTONES:
+        return f"It's {first}'s {n}th visit. Congratulate them!"
+    if len(rows) == 2:
+        prev = pd.to_datetime(rows[1]["checked_in_at"], errors="coerce", utc=True)
+        if not pd.isna(prev):
+            gap = (datetime.now(timezone.utc) - prev.to_pydatetime()).days
+            if gap >= 14:
+                return f"{first} is back after {gap} days away. Welcome them back warmly."
+    return None
+
+
 def _do_checkin(supabase, gym_id, member_id, name, use_class=False, source="front_desk", override=False):
     cid = st.session_state.get("ck_class_sel") if use_class else None
     first = (name or "").split(" ")[0] or "there"
@@ -5369,6 +5398,10 @@ def _do_checkin(supabase, gym_id, member_id, name, use_class=False, source="fron
             result = record_checkin(supabase, gym_id, member_id, source, class_id=cid)
             st.session_state["ck_flash"] = (f"{first} is already checked in." if result == "duplicate"
                                             else f"Welcome, {first}! You're checked in.")
+            if result != "duplicate":
+                note = checkin_milestone(supabase, member_id, first)
+                if note:
+                    st.session_state["ck_flash_milestone"] = note
             if v and v.get("action") == "warn" and result != "duplicate":
                 st.session_state["ck_flash_warn"] = f"{first}: {_text(v.get('reason'))}"
             if override:

@@ -541,11 +541,25 @@ def send_due(supabase, gym_id, profile=None, dry_run=False, log=print, door_only
         use_wa = bool(wa_on and gwa.to_digits(m.get("phone")) and m["id"] not in opted
                       and kind in gwa.KIND_TEMPLATE and gwa.allowed(kind, wcfg) and left[cat] > 0)
         use_email = has_email and (mode in ("email", "both") or not use_wa)
-        if not (use_wa or use_email):
-            skipped += 1
-            continue
+        use_sms = False
+        if not (use_wa or use_email):                 # no WhatsApp and no email: SMS if it's set up
+            import gympulse_sms as gsms
+            use_sms = gsms.ready() and bool(gsms.digits(m.get("phone"))) and m["id"] not in opted
+            if not use_sms:
+                skipped += 1
+                continue
+            if not dry_run:
+                ok, msg = gsms.send_member(supabase, gym_id, m, body, {"kind": kind})
+                if ok:
+                    sent += 1
+                    _log(supabase, gym_id, m["id"], kind, ref, "sent")
+                    log(f"  sent {kind:8} -> {m.get('full_name')} by SMS")
+                else:
+                    failed += 1
+                    log(f"  SMS not sent {kind:8} -> {m.get('full_name')}: {msg}")
+                continue
         if dry_run:
-            how = " + ".join(x for x, on in (("WhatsApp", use_wa), ("email", use_email)) if on)
+            how = " + ".join(x for x, on in (("WhatsApp", use_wa), ("email", use_email), ("SMS", use_sms)) if on)
             log(f"  would send {kind:8} -> {m.get('full_name')} by {how}")
             left[cat] -= 1 if use_wa else 0
             sent += 1
