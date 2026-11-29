@@ -311,6 +311,8 @@ def apply(reference, sc=None):
             md = {}
     if md.get("source") == "gympulse_balance" and md.get("member_id"):
         return _apply_balance(sc, d, md, reference)
+    if md.get("source") == "gympulse_pt" and md.get("pt_plan"):
+        return _apply_pt(sc, d, md, reference)
     if md.get("source") != "gympulse_member" or not md.get("member_id"):
         return False, "That payment isn't for a gym membership.", {}
     m, (plan, expected) = _member(sc, md["member_id"])
@@ -398,6 +400,47 @@ def start_balance(sc, m, amount):
     if not r.get("status"):
         return None, "We couldn't open the payment page. Please try again in a minute."
     return (r.get("data") or {}).get("authorization_url"), ""
+
+
+def start_pt(sc, m, p):
+    """Open a Paystack payment for the next part of a PT package. Returns (url or None, message)."""
+    import gympulse_parts as gpp
+    acc = gym_account(sc, m["gym_id"])
+    if not acc:
+        return None, "This gym doesn't take online payments yet. Please pay at the front desk."
+    ref = f"gp-{str(m['id'])[:8]}-{uuid.uuid4().hex[:12]}"
+    r = _paystack("POST", "/transaction/initialize", json={
+        "email": _email_for(m), "amount": int(round(gpp.next_amount(p) * 100)), "currency": "NGN", "reference": ref,
+        "subaccount": acc["subaccount"], "bearer": "subaccount",
+        "callback_url": f"{gw.APP_URL}/?{DONE_PARAM}=1",
+        "metadata": {"source": "gympulse_pt", "gym_id": m["gym_id"], "member_id": m["id"], "pt_plan": p["id"]}})
+    if not r.get("status"):
+        return None, "We couldn't open the payment page. Please try again in a minute."
+    return (r.get("data") or {}).get("authorization_url"), ""
+
+
+def _apply_pt(sc, d, md, reference):
+    """A verified PT part payment: unlock the next sessions (once)."""
+    import gympulse_parts as gpp
+    rows = sc.table("payment_plans").select("*").eq("id", md.get("pt_plan") or "").limit(1).execute().data or []
+    if not rows:
+        return False, "We couldn't find that PT package. The gym will confirm your payment.", {}
+    p = rows[0]
+    info = {"gym": _gym_name(sc, p["gym_id"]), "first": "there"}
+    try:
+        sc.table("billing_events").insert({"gym_id": p["gym_id"], "kind": "paystack",
+                                           "ref": f"pt:{reference}"}).execute()
+    except Exception:
+        return True, "Payment received. Your next sessions are unlocked.", info       # already applied
+    paid = (d.get("amount") or 0) / 100
+    if p.get("status") != "active" or paid + 0.5 < gpp.next_amount(p):
+        import gympulse_billing as gbill
+        gbill._email_founder(f"PT payment to check: {reference}",
+                             f"A member paid NGN {paid:,.0f} towards PT package {p['id']} (gym {p['gym_id']}). "
+                             "Not applied automatically.")
+        return False, "We've received your payment and the gym will confirm it shortly.", info
+    now = gpp.pay_pt_part(sc, p["gym_id"], p, paid, "Paystack (online)", note=f"Paid online, Paystack {reference}.")
+    return True, f"Payment received. {now} of {p['sessions']} sessions are now paid for.", info
 
 
 def _apply_balance(sc, d, md, reference):

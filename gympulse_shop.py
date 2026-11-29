@@ -18,7 +18,7 @@ import gympulse_workspaces as gw
 SQL_HINT = "The shop needs a one-time setup: run sql/phase50_shop.sql in Supabase."
 CATEGORIES = {"drink": "Drink", "supplement": "Supplement", "food": "Snack", "merch": "Merchandise",
               "day_pass": "Day pass", "other": "Other"}
-METHODS = {"cash": "Cash", "transfer": "Transfer", "pos": "POS card", "account": "Add to their balance",
+METHODS = {"cash": "Cash", "transfer": "Transfer", "pos": "POS card", "account": "On their balance (they approve)",
            "online": "Paid online (QR)"}
 
 
@@ -160,7 +160,8 @@ def _record(supabase, gym_id, cart, by_id, method, member_id=None, buyer="", pho
     lines = [f"{q} × {by_id[pid]['name']}" for pid, q in cart.items() if pid in by_id]
     summary = f"Sold {', '.join(lines)}: {_naira(res.get('total'))}, {METHODS[method].lower()}."
     if method == "account":
-        summary += " Added to their balance."
+        summary += (f" Waiting for {buyer.split(' ')[0] if buyer else 'the member'} to approve it in their member app "
+                    "(or scan their app's live code in Grow → Balances owed). It goes on their balance once they do.")
     if res.get("day_passes") and not member_id and phone:
         summary += " They're in Prospects for a follow-up."
     st.session_state["shop_last"] = (res.get("sale_id"), summary, time.time())

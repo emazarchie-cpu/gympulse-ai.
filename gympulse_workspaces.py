@@ -5544,6 +5544,8 @@ def render_checkin(supabase, gym_id):
         import gympulse_door as _gdoor
         _gdoor.render_door_alerts(supabase, gym_id)
         _gdoor.render_offline_cash(supabase, gym_id)
+        import gympulse_charges as _gch                # balance charges waiting for the member's OK
+        _gch.render_staff(supabase, gym_id, compact=True)
     except Exception:
         pass
 
