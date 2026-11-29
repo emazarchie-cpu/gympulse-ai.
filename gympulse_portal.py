@@ -1078,6 +1078,11 @@ def _rewards(sc, m, prof, at):
 def _class_list(sc, m, days_ahead=14, limit=None, title=None, prefix="c"):
     """Upcoming classes as rows: time, name and day, and a Book / Booked button."""
     now = datetime.now(gw.APP_TZ).replace(tzinfo=None)
+    try:                                           # the weekly timetable fills in the coming weeks
+        import gympulse_timetable as _gtt
+        _gtt.ensure_classes(sc, m["gym_id"])
+    except Exception:
+        pass
     # upcoming classes, plus ones that finished in the last 24 hours (shown as ended, no booking)
     classes = [c for c in gw._fetch_classes(sc, m["gym_id"])
                if now - timedelta(hours=24) <= c["_start"] <= now + timedelta(days=days_ahead)]
@@ -1118,8 +1123,10 @@ def _class_list(sc, m, days_ahead=14, limit=None, title=None, prefix="c"):
             cap = int(c["capacity"]) if c.get("capacity") else None
             full = bool(cap and booked >= cap)
             places = (f" · {booked} of {cap} booked" if cap else (f" · {booked} booked" if booked else ""))
+            span = (_gtt.time_range(c["_start"].time(), c["minutes"]) + " · ") if c.get("minutes") else ""
+            note = f" · {gw._esc(c['note'])}" if c.get("note") else ""
             b.markdown(f'<div class="mp2-cn"><b>{gw._esc(c.get("name") or "Class")}</b>'
-                       f'<span>{c["_start"]:%a %d %b}{places}</span></div>', unsafe_allow_html=True)
+                       f'<span>{span}{c["_start"]:%a %d %b}{places}{note}</span></div>', unsafe_allow_html=True)
             if not ready:
                 continue
             if c["_start"] < now:                  # already started or finished: no booking or cancelling

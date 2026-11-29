@@ -5732,9 +5732,14 @@ def render_checkin(supabase, gym_id):
                           args=(supabase, gym_id, r["id"]), use_container_width=True)
 
     with tab_cls:
-        st.caption("Add your classes here. When a member checks in during a class, "
-                   "it is counted as attendance, and absent members are invited to "
-                   "similar classes.")
+        try:                                   # weekly classes, the public link and the poster
+            import gympulse_timetable as _gtt
+            _gtt.render_staff(supabase, gym_id)
+        except Exception as _e:
+            st.caption(f"Weekly timetable unavailable: {_e}")
+        st.markdown('<div class="section-label">A one-off class</div>', unsafe_allow_html=True)
+        st.caption("For a class that happens once. When a member checks in during a class, it is counted as "
+                   "attendance, and absent members are invited to similar classes.")
         with st.form("add_class", clear_on_submit=True):
             cn = st.text_input("Class name", placeholder="e.g. Saturday Morning Yoga")
             c1, c2 = st.columns(2)
