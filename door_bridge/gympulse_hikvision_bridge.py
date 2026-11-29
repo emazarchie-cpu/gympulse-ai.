@@ -300,7 +300,7 @@ def queue_event(term, ev):
         return
     minor = int(ev.get("subEventType") or ev.get("minor") or 0)
     allowed = minor in set(CFG.get("pass_minors") or PASS_MINORS)
-    at = ev.get("dateTime") or time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    at = ev.get("dateTime") or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     with PENDING_LOCK:
         pending = _read_json(PENDING_FILE, [])
         pending.append({"code": code, "door": term.get("door", "Main door"), "allowed": allowed, "at": at})
@@ -376,7 +376,7 @@ def open_door(term, staff_name, member=None, record=True):
     if ok:
         LAST_OPEN[door] = (time.time(), staff_name, (member or {}).get("name"))
         if record:
-            at = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+            at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             event = ({"code": member["code"], "door": door, "allowed": True, "at": at, "by": staff_name}
                      if member else {"staff": staff_name, "door": door, "at": at})
             with PENDING_LOCK:
@@ -776,7 +776,7 @@ def scan_check(code):
             mem = re.sub(r"[^A-Z0-9]", "", code.upper())[1:9]
             opened = bool(doors and open_door(doors[0], "Scan Station", record=False))
             queue_local({"code": mem, "door": "Scan Station", "allowed": True,       # their check-in, sent later
-                         "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
+                         "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
     log.info("Scan Station: %s -> %s%s", name or "unknown", "allowed" if allow else "refused",
              "" if online is not None else " (offline)")
     return {"allow": allow, "name": name, "reason": reason, "opened": opened, "offline": online is None}
@@ -866,7 +866,7 @@ class Handler(BaseHTTPRequestHandler):
                 amt = 0
             if not m or not 0 < amt <= 10_000_000:
                 return self._html(door_page(who, "Type the amount in naira.", err=True))
-            queue_local({"code": m["code"], "cash": amt, "by": who, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
+            queue_local({"code": m["code"], "cash": amt, "by": who, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
             return self._html(door_page(who, f"₦{amt:,} cash from {m.get('name') or m['code']} saved. Confirm it in "
                                              "GymPulse AI (Check-in) when the internet is back."))
         if self.path.startswith("/open/member"):
@@ -877,7 +877,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._go("/open")
             if (form.get("a") or ["in"])[0] == "ck":          # check in only: the visit, no door
                 queue_local({"code": m["code"], "door": "Front desk", "allowed": True, "by": who,
-                             "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
+                             "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
                 return self._html(door_page(who, f"{m.get('name') or m['code']} checked in."))
             if open_door(doors[0], who, {"code": m["code"], "name": m.get("name") or m["code"]}):
                 return self._go("/open")

@@ -12,6 +12,9 @@ paid-until date onto the terminal, so the terminal decides by itself. Entries ma
 down are saved on the gym computer and sent to GymPulse AI when it's back.
 When a member renews, the terminal knows within a few minutes, once the internet is up.
 
+> The full step-by-step install manual (Windows, starting by itself, firewall, Scan Station tablet) is
+> `docs/HIKVISION_INSTALL_GUIDE.md` in the GymPulse AI repository.
+
 ## What you need
 1. **A Hikvision face terminal**, for example the DS-K1T343, DS-K1T341, DS-K1T670 or DS-K1T673 series.
 2. **An electric lock** wired to the terminal, plus an exit button inside. Your installer does this.
