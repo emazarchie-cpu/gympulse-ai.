@@ -54,6 +54,11 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 .frame{position:absolute;inset:18%;border:3px solid rgba(183,243,74,.9);border-radius:18px}
 .res{border-radius:18px;padding:22px;text-align:center;font-size:30px;font-weight:600;min-height:44px;background:#141D33}
 .res.ok{background:#B7F34A;color:#0A0F1E} .res.no{background:#E5484D;color:#fff} .res small{display:block;font-size:17px;font-weight:500;margin-top:6px}
+.pop{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+  padding:30px;z-index:5;gap:14px} .pop.show{display:flex}
+.pop.ok{background:#B7F34A;color:#0A0F1E} .pop.no{background:#E5484D;color:#fff}
+.pop svg{width:120px;height:120px} .pop .n{font-size:44px;font-weight:600;line-height:1.1}
+.pop .m{font-size:22px;font-weight:500;max-width:90%} .pop .t{font-size:18px;opacity:.75}
 .setup{padding:30px;text-align:center} input{font-size:18px;padding:12px;border-radius:12px;border:1px solid #333;width:80%;background:#10172A;color:#fff}
 button{font-size:18px;padding:12px 20px;border-radius:12px;border:0;background:#B7F34A;color:#0A0F1E;font-weight:600;margin-top:12px}
 </style></head><body><div class="wrap" id="app"></div>
@@ -68,6 +73,16 @@ if (!key) {
 } else {
   app.innerHTML = '<div><h1>Check in here</h1><p>Hold the QR code in your member app up to the camera.</p></div>' +
     '<div class="cam"><video id="v" playsinline muted></video><div class="frame"></div></div><div class="res" id="r">Ready</div>';
+  const pop = document.createElement('div'); pop.className = 'pop'; document.body.appendChild(pop);
+  const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>';
+  const CROSS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M9 9l6 6M15 9l-6 6"/></svg>';
+  function popup(ok, big, msg) {
+    const t = new Date().toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+    pop.className = 'pop show ' + (ok ? 'ok' : 'no');
+    pop.innerHTML = (ok ? TICK : CROSS) + '<div class="n">' + big + '</div><div class="m">' + msg + '</div><div class="t">' + t + '</div>';
+    try { navigator.vibrate && navigator.vibrate(ok ? 120 : [80, 60, 80]); } catch (e) {}
+    setTimeout(() => { pop.className = 'pop'; }, 3200);
+  }
   const v = document.getElementById('v'), r = document.getElementById('r');
   const cv = document.createElement('canvas'), cx = cv.getContext('2d', {willReadFrequently: true});
   let busy = false, last = '', lastAt = 0;
@@ -77,9 +92,14 @@ if (!key) {
     try {
       const u = C.url + '?key=' + encodeURIComponent(key) + '&code=' + encodeURIComponent(code) + '&door=' + encodeURIComponent('Scan Station');
       const j = await (await fetch(u)).json();
-      if (j.allow) show('ok', 'Welcome' + (j.name ? ', ' + String(j.name).split(' ')[0] : '') + '!',
-          (j.opened ? 'Door open. ' : '') + 'You\\'re checked in.' + (j.reason && j.reason !== 'Membership active' ? ' ' + j.reason : ''));
-      else show('no', 'Please see the front desk', j.reason || j.error || 'Not recognised');
+      const first = j.name ? String(j.name).split(' ')[0] : '';
+      if (j.allow) {
+        const msg = (j.opened ? 'Door open. ' : '') + 'You\\'re checked in.' + (j.reason && j.reason !== 'Membership active' ? ' ' + j.reason : '');
+        show('ok', 'Welcome' + (first ? ', ' + first : '') + '!', msg); popup(true, 'Welcome' + (first ? ', ' + first : '') + '!', msg);
+      } else {
+        const why = j.reason || j.error || 'Not recognised';
+        show('no', 'Please see the front desk', why); popup(false, 'Please see the front desk', why);
+      }
     } catch (e) { show('no', 'No connection', 'Please check in at the front desk.'); }
     setTimeout(() => { busy = false; show('', 'Ready'); }, 3500);
   }
