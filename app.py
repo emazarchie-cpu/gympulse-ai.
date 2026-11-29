@@ -1121,6 +1121,17 @@ if st.query_params.get("guide"):
     gtr.render_guide(supabase, st.query_params.get("guide"))
     st.stop()
 
+# The gym's public class timetable (?timetable=<gym code>): no login, book in the member app
+if st.query_params.get("timetable"):
+    import gympulse_timetable as gtt
+    gonb.hold()
+    gd.apply()
+    try:
+        gtt.render_public(st.query_params.get("timetable"))
+    finally:
+        gonb.done()
+    st.stop()
+
 # Order and pay by QR code at the gym's shop (?shop=<code>); Paystack sends them back to ?shop_done=1
 if st.query_params.get("shop") or st.query_params.get("shop_done"):
     import gympulse_shopqr as gsq
