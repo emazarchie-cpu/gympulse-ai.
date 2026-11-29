@@ -2849,6 +2849,11 @@ def render_member_profile(supabase, gym_id, member_id, assess_fn):
                     st.rerun()
         try:                                   # pay in parts, and who pays (a parent or spouse)
             import gympulse_parts as _gpp
+            try:
+                import gympulse_plans as _gpl
+                _gpl.render_profile(supabase, gym_id, member_id, name)
+            except Exception:
+                pass
             _gpp.render_profile(supabase, gym_id, member_id, name, fee,
                                 plan_name(act.get("membership_type")) if act else "Monthly", df)
         except Exception as error:
@@ -5671,6 +5676,24 @@ def render_checkin(supabase, gym_id):
                     _do_checkin(supabase, gym_id, hit["id"], _text(hit["full_name"]), True,
                                 source="scan")
                 st.rerun()
+            try:                                   # a member of another branch on an all-branches plan
+                res = supabase.rpc("branch_checkin", {"p_gym": gym_id, "p_code": needle}).execute().data
+                res = res[0] if isinstance(res, list) and res else res
+            except Exception:
+                res = None
+            if isinstance(res, dict) and res.get("ok"):
+                first = (_text(res.get("name")).split() or ["Member"])[0]
+                if res.get("action") == "stop":
+                    st.session_state["ck_stop"] = None
+                    st.session_state["ck_flash_warn"] = (f"Don't let {first} in yet ({_text(res.get('home'))} member): "
+                                                         f"{_text(res.get('reason'))}.")
+                else:
+                    st.session_state["ck_flash"] = (f"Welcome, {first}! Checked in here as a member of "
+                                                    f"{_text(res.get('home'))}.")
+                    if res.get("action") == "warn":
+                        st.session_state["ck_flash_warn"] = f"{first}: {_text(res.get('reason'))}"
+                st.session_state["ck_n"] = n + 1
+                st.rerun()
 
         if not needle:
             st.caption("Members can type their name or phone number. Scanners, RFID "
@@ -5883,7 +5906,7 @@ def render_settings(supabase, owner_id, gym_id, log_out):
         st.session_state["settings_flash"] = message
         st.rerun()
 
-    SECTIONS = ["Personal info", "Photo", "Gym", "Email & branding", "Trainers", "Team & automation",
+    SECTIONS = ["Personal info", "Photo", "Gym", "Plans", "Email & branding", "Trainers", "Team & automation",
                 "Check-in devices", "Preferences", "Account"]
     st.session_state.setdefault("settings_section", "Personal info")
     section = st.segmented_control("Settings section", SECTIONS, key="settings_section",
@@ -5937,6 +5960,10 @@ def render_settings(supabase, owner_id, gym_id, log_out):
 
     if section == "Trainers":
         render_trainers_editor(supabase, gym_id)
+
+    if section == "Plans":
+        import gympulse_plans as gpl
+        gpl.render_settings(supabase, gym_id)
 
     if section == "Email & branding":
         import gympulse_campaigns as gcamp  # local import: gympulse_campaigns imports this module

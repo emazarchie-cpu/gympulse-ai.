@@ -169,6 +169,11 @@ def record_payment(supabase, gym_id, member_id, name, amount, plan, start, metho
     if not first:      # a joining payment is not a renewal, so it doesn't count in the renewal rate
         member_update["last_renewed_on"] = paid_on.isoformat()
     supabase.table("members").update(member_update).eq("id", member_id).execute()
+    try:                                     # a class pack is topped up each time they pay (gympulse_plans)
+        import gympulse_plans as gpl
+        gpl.refill_credits(supabase, member_id)
+    except Exception:
+        pass
     if act:
         changes = {"membership_type": plan,
                    "renewal_due_days": int(min(max((new_end - paid_on).days, 0), 730))}
