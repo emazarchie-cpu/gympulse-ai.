@@ -23,13 +23,158 @@ EVERY = {"week": "Every week", "month": "Every month"}
 
 
 # ------------------------------------------------------------------ data
-def active_plan(client, member_id):
+def active_plan(client, member_id, kind="membership"):
+    """The member's active payment plan of this kind ('membership' or 'pt'), or None."""
     try:
         rows = (client.table("payment_plans").select("*").eq("member_id", member_id).eq("status", "active")
-                .limit(1).execute().data or [])
+                .eq("kind", kind).limit(1).execute().data or [])
         return rows[0] if rows else None
     except Exception:
+        if kind != "membership":
+            return None
+        try:                                          # before sql/phase66_pt_parts.sql
+            rows = (client.table("payment_plans").select("*").eq("member_id", member_id).eq("status", "active")
+                    .limit(1).execute().data or [])
+            return rows[0] if rows else None
+        except Exception:
+            return None
+
+
+# ------------------------------------------------------------------ personal training in parts (pay before you train)
+def pt_unlocked(p):
+    """Sessions paid for so far: each part unlocks its share (12 sessions in 4 parts: 3, 6, 9, 12)."""
+    total, parts, paid = int(p.get("sessions") or 0), int(p["parts"]), int(p["paid_parts"])
+    return total if paid >= parts else (total * paid) // parts
+
+
+def pt_used(client, p):
+    """Sessions booked, done or missed since the package started (cancelled ones don't count)."""
+    try:
+        rows = (client.table("pt_sessions").select("id").eq("member_id", p["member_id"])
+                .in_("status", ["booked", "done", "missed"]).gte("created_at", p["created_at"])
+                .execute().data or [])
+        return len(rows)
+    except Exception:
+        return 0
+
+
+def pt_check(client, member_id):
+    """None when the member may book another PT session, else the reason they can't (pay first)."""
+    p = active_plan(client, member_id, "pt")
+    if not p:
         return None
+    used, unlocked = pt_used(client, p), pt_unlocked(p)
+    if used < unlocked:
+        return None
+    if int(p["paid_parts"]) >= int(p["parts"]):
+        return "Their PT package is used up. Start a new one on their profile."
+    return (f"They've used the {unlocked} session{'s' if unlocked != 1 else ''} paid for so far. "
+            f"The next part (₦{next_amount(p):,.0f}) unlocks more: record it on their profile, or they pay in "
+            "their member app.")
+
+
+def create_pt(client, gym_id, member_id, total, sessions, parts, every, trainer_id=None, by=""):
+    row = {"gym_id": gym_id, "member_id": member_id, "plan": "PT package", "kind": "pt",
+           "total": round(float(total), 2), "parts": int(parts), "every": every,
+           "part_amount": round(float(total) / int(parts), 0), "days_each": 7 if every == "week" else 30,
+           "paid_parts": 0, "next_due": gw.today_local().isoformat(), "sessions": int(sessions),
+           "trainer_id": trainer_id, "created_by": by or None}
+    return (client.table("payment_plans").insert(row).execute().data or [row])[0]
+
+
+def pay_pt_part(client, gym_id, p, amount, method, note=""):
+    """Record one PT part: payment saved, more sessions unlocked. Returns sessions unlocked now."""
+    n = int(p["paid_parts"]) + 1
+    try:
+        client.table("payments").insert({"gym_id": gym_id, "member_id": p["member_id"], "amount": float(amount),
+                                         "paid_on": gw.today_local().isoformat(), "kind": "other", "method": method,
+                                         "note": ((note + " ") if note else "") + f"PT part {n} of {p['parts']}"}).execute()
+    except Exception:
+        pass
+    done = n >= int(p["parts"])
+    client.table("payment_plans").update({
+        "paid_parts": n, "status": "done" if done else "active",
+        "next_due": _add(date.fromisoformat(str(p["next_due"])[:10]), p["every"]).isoformat()}).eq("id", p["id"]).execute()
+    return pt_unlocked({**p, "paid_parts": n})
+
+
+def render_pt(supabase, gym_id, member_id, name):
+    """Member profile → Membership: PT paid in parts."""
+    st.markdown('<div class="section-label">Personal training in parts</div>', unsafe_allow_html=True)
+    p = active_plan(supabase, member_id, "pt")
+    if p:
+        used, unlocked, nxt = pt_used(supabase, p), pt_unlocked(p), next_amount(p)
+        due = date.fromisoformat(str(p["next_due"])[:10])
+        st.markdown(f"**{p['sessions']} sessions, ₦{float(p['total']):,.0f} in {p['parts']} parts** "
+                    f"({EVERY[p['every']].lower()}). Paid {p['paid_parts']} of {p['parts']}.")
+        st.caption(f"Sessions paid for: {unlocked} of {p['sessions']}. Used: {used}. "
+                   + (f"They can book {unlocked - used} more." if used < unlocked else
+                      "Nothing left to book until the next part is paid.")
+                   + f" Next part ₦{nxt:,.0f}, due {due:%A %-d %B}. Trainers can't book sessions that haven't been "
+                     "paid for, so the gym is never owed for training already given.")
+        c1, c2 = st.columns([1.3, 1.3], vertical_alignment="bottom")
+        how = c1.selectbox("Paid by", ["Cash", "Bank transfer", "POS card"], key=f"ptp_how_{member_id}")
+        if c2.button(f"Record ₦{nxt:,.0f} paid", type="primary", key=f"ptp_pay_{member_id}", use_container_width=True):
+            now = pay_pt_part(supabase, gym_id, p, nxt, how)
+            gw.bump_data_version()
+            st.session_state["profile_flash"] = f"PT part recorded. {now} of {p['sessions']} sessions now paid for."
+            st.rerun()
+        if st.button("Stop the PT plan", type="tertiary", key=f"ptp_stop_{member_id}"):
+            supabase.table("payment_plans").update({"status": "cancelled"}).eq("id", p["id"]).execute()
+            st.session_state["profile_flash"] = "PT plan stopped. Sessions already paid for can still be used."
+            st.rerun()
+        return
+    with st.expander("Sell personal training in parts"):
+        st.caption("For members who can't pay for a PT package at once. They pay before they train: each part "
+                   "unlocks its share of sessions, so if they stop paying, they've only had what they paid for.")
+        c1, c2 = st.columns(2)
+        sessions = c1.number_input("Sessions in the package", min_value=2, max_value=200, value=12, step=1,
+                                   key=f"ptn_s_{member_id}")
+        total = c2.number_input("Package price (₦)", min_value=0.0, step=5000.0, value=0.0, format="%.0f",
+                                key=f"ptn_t_{member_id}")
+        c3, c4 = st.columns(2)
+        every = c3.radio("Parts paid", list(EVERY), format_func=EVERY.get, horizontal=True, key=f"ptn_e_{member_id}")
+        parts = c4.number_input("How many parts", min_value=2, max_value=52, value=4, key=f"ptn_p_{member_id}")
+        if total > 0:
+            st.caption(f"{int(parts)} parts of about ₦{total / parts:,.0f}. Each unlocks about "
+                       f"{sessions / parts:.0f} session{'s' if round(sessions / parts) != 1 else ''}.")
+        first = st.checkbox("They're paying the first part now", value=True, key=f"ptn_f_{member_id}")
+        how = st.selectbox("First part paid by", ["Cash", "Bank transfer", "POS card"], key=f"ptn_h_{member_id}",
+                           disabled=not first)
+        if st.button("Start PT in parts", type="primary", key=f"ptn_go_{member_id}", disabled=total <= 0):
+            import gympulse_door as gdoor
+            new = create_pt(supabase, gym_id, member_id, total, sessions, parts, every, by=gdoor._who())
+            msg = f"PT plan started: {int(parts)} parts of ₦{float(new['part_amount']):,.0f}."
+            if first:
+                now = pay_pt_part(supabase, gym_id, new, next_amount(new), how)
+                msg += f" First part recorded: {now} session{'s' if now != 1 else ''} can be booked."
+            gw.bump_data_version()
+            st.session_state["profile_flash"] = msg
+            st.rerun()
+
+
+def render_member_pt(sc, m):
+    """Member app: PT sessions paid for and left, and paying the next part online."""
+    p = active_plan(sc, m["id"], "pt")
+    if not p:
+        return
+    used, unlocked, nxt = pt_used(sc, p), pt_unlocked(p), next_amount(p)
+    left = max(0, unlocked - used)
+    gw._md(f'<div class="mp2-cap">Personal training · {left} session{"s" if left != 1 else ""} ready to book</div>')
+    st.caption(f"Paid {p['paid_parts']} of {p['parts']} parts: {unlocked} of {p['sessions']} sessions. "
+               f"Used {used}. Next part ₦{nxt:,.0f} unlocks more.")
+    try:
+        import gympulse_memberpay as gmp
+        if gmp.gym_account(sc, m["gym_id"]) and st.button(f"Pay the next part, ₦{nxt:,.0f}", key="pt_pay",
+                                                          type="primary" if left == 0 else "secondary",
+                                                          use_container_width=True):
+            url, msg = gmp.start_pt(sc, m, p)
+            if url:
+                st.link_button("Continue to Paystack", url, type="primary", use_container_width=True)
+            else:
+                st.info(msg)
+    except Exception:
+        pass
 
 
 def next_amount(p):
@@ -158,6 +303,8 @@ def render_profile(supabase, gym_id, member_id, name, fee, plan_now, members):
                 gw.bump_data_version()
                 st.session_state["profile_flash"] = msg
                 st.rerun()
+
+    render_pt(supabase, gym_id, member_id, name)
 
     # one payer for a family
     st.markdown('<div class="section-label">Who pays</div>', unsafe_allow_html=True)

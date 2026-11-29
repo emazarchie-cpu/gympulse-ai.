@@ -1028,6 +1028,13 @@ def reconcile_paystack(sc, days=3, log=print):
                 log(f"  balance {t.get('reference')}: {msg}")
                 n += ok
             continue
+        if md.get("source") == "gympulse_pt":              # a PT part paid in the member app (gympulse_parts)
+            if f"pt:{t.get('reference')}" not in done:
+                import gympulse_memberpay as gmp
+                ok, msg, _ = gmp.apply(t.get("reference"), sc)
+                log(f"  pt {t.get('reference')}: {msg}")
+                n += ok
+            continue
         if md.get("source") == "gympulse_shop":            # a QR shop order (gympulse_shopqr): recorded once
             if t.get("reference") in shop_done:
                 continue

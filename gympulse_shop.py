@@ -18,7 +18,7 @@ import gympulse_workspaces as gw
 SQL_HINT = "The shop needs a one-time setup: run sql/phase50_shop.sql in Supabase."
 CATEGORIES = {"drink": "Drink", "supplement": "Supplement", "food": "Snack", "merch": "Merchandise",
               "day_pass": "Day pass", "other": "Other"}
-METHODS = {"cash": "Cash", "transfer": "Transfer", "pos": "POS card", "account": "Add to their balance",
+METHODS = {"qr": "Pay by QR", "cash": "Cash", "transfer": "Transfer", "pos": "POS card", "account": "On their balance",
            "online": "Paid online (QR)"}
 
 
@@ -160,7 +160,8 @@ def _record(supabase, gym_id, cart, by_id, method, member_id=None, buyer="", pho
     lines = [f"{q} × {by_id[pid]['name']}" for pid, q in cart.items() if pid in by_id]
     summary = f"Sold {', '.join(lines)}: {_naira(res.get('total'))}, {METHODS[method].lower()}."
     if method == "account":
-        summary += " Added to their balance."
+        summary += (f" Waiting for {buyer.split(' ')[0] if buyer else 'the member'} to approve it in their member app "
+                    "(or scan their app's live code in Grow → Balances owed). It goes on their balance once they do.")
     if res.get("day_passes") and not member_id and phone:
         summary += " They're in Prospects for a follow-up."
     st.session_state["shop_last"] = (res.get("sale_id"), summary, time.time())
@@ -244,7 +245,7 @@ def _render_sell(supabase, gym_id, members, products):
     member_id, buyer, phone = None, "", ""
     with st.expander("More options: a member, or a walk-in's name and phone"):
         opts = {r["id"]: f'{r["full_name"]} ({gw.member_code(r["id"])})' for _, r in members.iterrows()}
-        member_id = st.selectbox("Member (to add it to their balance or send a receipt)", list(opts),
+        member_id = st.selectbox("Member (to send a receipt)", list(opts),
                                  format_func=lambda i: opts[i], index=None, placeholder="Type a name or member code",
                                  key=f"shop_member_{gen}")
         if member_id:
@@ -256,15 +257,72 @@ def _render_sell(supabase, gym_id, members, products):
             phone = c2.text_input("Walk-in phone", key=f"shop_phone_{gen}",
                                   help="With a day pass, we add them to Prospects so someone follows up.")
 
+    qr = st.session_state.get("shop_qr")
+    if qr:
+        _render_qr_wait(supabase, gym_id, qr)
+        return
     with st.container(key="shop_pay"):
-        methods = ["cash", "transfer", "pos"] + (["account"] if member_id else [])
+        methods = ["qr", "cash", "transfer", "pos"]
         cols = st.columns(len(methods))
         for col, m in zip(cols, methods):
-            label = f"Cash {_naira(total)}" if m == "cash" else METHODS[m]
-            if col.button(label, key=f"pay_{m}", type="primary" if m == "cash" else "secondary",
+            label = f"Pay by QR {_naira(total)}" if m == "qr" else METHODS[m]
+            if col.button(label, key=f"pay_{m}", type="primary" if m == "qr" else "secondary",
                           use_container_width=True):
-                _record(supabase, gym_id, cart, by_id, m, member_id, buyer, phone)
+                if m == "qr":
+                    import gympulse_shopqr as gsq
+                    items = [{"product_id": pid, "qty": int(q)} for pid, q in cart.items() if q > 0]
+                    ref, url = gsq.start_desk(gym_id, items, total, buyer, phone)
+                    if ref:
+                        st.session_state["shop_qr"] = {
+                            "ref": ref, "url": url, "total": total, "t": time.time(),
+                            "lines": [f"{q} × {by_id[pid]['name']}" for pid, q in cart.items() if pid in by_id]}
+                    else:
+                        _flash(url, "error")
+                else:
+                    _record(supabase, gym_id, cart, by_id, m, member_id, buyer, phone)
                 st.rerun()
+    st.caption("Everything is paid on the spot: members can't owe. Pay by QR records the sale by itself once "
+               "the customer pays on their phone.")
+
+
+def _render_qr_wait(supabase, gym_id, qr):
+    """The QR for this sale on screen; the sale records itself as soon as Paystack confirms the payment."""
+    import gympulse_shopqr as gsq
+    with st.container(border=True, key="shop_qr_box"):
+        c1, c2 = st.columns([1, 1.4], vertical_alignment="center")
+        uri = gw.qr_data_uri(qr["url"])
+        if uri:
+            c1.markdown(f'<img src="{uri}" alt="Pay by QR" style="width:100%;max-width:240px;background:#fff;'
+                        'padding:10px;border-radius:12px">', unsafe_allow_html=True)
+        c2.markdown(f"**Scan to pay {_naira(qr['total'])}**  \n{gw._esc(', '.join(qr['lines']))}")
+        c2.caption("The customer scans with their phone camera and pays by card, transfer or USSD. This updates "
+                   "by itself when the money arrives.")
+
+        @st.fragment(run_every=4)
+        def _wait():
+            ok, _msg, res = gsq.apply(qr["ref"])
+            if ok:
+                try:
+                    from datetime import datetime, timezone
+                    supabase.table("shop_sales").update({"handed_over_at": datetime.now(timezone.utc).isoformat()}) \
+                        .eq("gym_id", gym_id).eq("pay_ref", qr["ref"]).execute()
+                except Exception:
+                    pass
+                st.session_state.pop("shop_qr", None)
+                st.session_state["shop_cart"] = {}
+                st.session_state["shop_gen"] = st.session_state.get("shop_gen", 0) + 1
+                _flash(f"Paid {_naira(qr['total'])} by QR: {', '.join(qr['lines'])}.", "success")
+                gw.bump_data_version(gym_id)
+                st.rerun(scope="app")
+            elif time.time() - qr["t"] > 900:
+                st.warning("No payment after 15 minutes. Cancel and try again, or take another way to pay.")
+            else:
+                st.caption("Waiting for payment…")
+        with c2:
+            _wait()
+        if c2.button("Cancel", key="shop_qr_x", type="tertiary"):
+            st.session_state.pop("shop_qr", None)
+            st.rerun()
 
 
 def _render_today(sales):

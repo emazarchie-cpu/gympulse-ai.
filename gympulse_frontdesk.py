@@ -342,27 +342,14 @@ def render_balances(supabase, gym_id):
     total = sum(float(r["balance_owed"]) for r in owing)
     gw.kpi_row([("Owed to you", _naira(total), "amber", f"{len(owing)} member{'s' if len(owing) != 1 else ''}")])
     members, _ = gw.fetch_members(supabase, gym_id, archived=False, include_photo=False)
-    with st.expander("Add a balance owed", expanded=not owing, icon=":material/add_card:"):
-        if members.empty:
-            st.caption("Add members first.")
-        else:
-            names = dict(zip(members["id"], members["full_name"]))
-            with st.form("bal_add", border=False):
-                mid = st.selectbox("Member", list(names), index=None, format_func=lambda i: names.get(i, ""),
-                                   placeholder="Choose a member")
-                c1, c2 = st.columns(2)
-                amount = c1.number_input("Amount they still owe (₦)", min_value=0, step=1000)
-                note = c2.text_input("Note (optional)", placeholder="e.g. rest of December fee")
-                if st.form_submit_button("Add balance", type="primary"):
-                    if not mid or amount <= 0:
-                        st.error("Choose the member and the amount.")
-                    else:
-                        cur = next((float(r.get("balance_owed") or 0) for r in owing if r["id"] == mid), 0.0)
-                        supabase.table("members").update({"balance_owed": cur + float(amount),
-                                                          "balance_note": note.strip() or None}).eq("id", mid).execute()
-                        gw.bump_data_version()
-                        st.session_state["bal_flash"] = f"{names.get(mid)} now owes {_naira(cur + amount)}."
-                        st.rerun()
+    st.caption("Members can't owe in GymPulse AI: everything is paid on the spot, by QR, cash, transfer or POS. "
+               "Balances here were brought over from your old software. Members clear them by scanning the "
+               "Pay balance QR, or record a payment below.")
+    try:                                          # charges waiting for the member's OK, and disputed ones
+        import gympulse_charges as gch
+        gch.render_staff(supabase, gym_id, dict(zip(members["id"], members["full_name"])) if not members.empty else None)
+    except Exception:
+        pass
     for r in sorted(owing, key=lambda x: -float(x["balance_owed"])):
         first = (gw._text(r["full_name"]).split() or ["there"])[0]
         with st.container(border=True, key=f"bal_card_{r['id']}"):

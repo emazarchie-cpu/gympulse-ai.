@@ -985,6 +985,20 @@ def _home(sc, m, gym_name, prof):
             if pay.get("perk"):
                 st.caption(f"Renew early and get {pay['perk']}.")
 
+    # 3a · personal training paid in parts (gympulse_parts)
+    try:
+        import gympulse_parts as _gpp
+        _gpp.render_member_pt(sc, m)
+    except Exception:
+        pass
+
+    # 3b · charges the gym wants to add to their balance: only with their OK (gympulse_charges)
+    try:
+        import gympulse_charges as _gch
+        _gch.render_member(sc, m)
+    except Exception:
+        pass
+
     # 4 · numbers
     if left is None:
         left_txt, left_sub = "–", "no plan yet"
@@ -1434,8 +1448,12 @@ def render_owner(supabase, gym_id):
         st.caption("No members yet.")
         return
     by_id = {r["id"]: r for r in rows}
-    a, b = st.columns([3, 1], vertical_alignment="bottom")
+    a, b, c = st.columns([3, 1, 1.1], vertical_alignment="bottom")
     pick = a.selectbox("Member", list(by_id), format_func=lambda i: by_id[i]["full_name"], key="mp_pick")
+    if by_id[pick].get("portal_token"):
+        c.link_button("Open their app", portal_url(by_id[pick]["portal_token"]), use_container_width=True,
+                      help="See exactly what this member sees: live door code, buddies, charges to approve. "
+                           "Opens in a new tab. Keep the link private: it opens their app without a password.")
     if b.button("Send link", type="primary", use_container_width=True, key="mp_send"):
         r = by_id[pick]
         if not r.get("portal_token"):

@@ -83,7 +83,15 @@ def availability(supabase, tid):
 
 
 def book(supabase, gym_id, tid, member_id, when, minutes, notes, existing):
-    """Book a session. Returns an error message, or "" when booked. Stops double-booking."""
+    """Book a session. Returns an error message, or "" when booked. Stops double-booking, and booking a session
+    a member paying for PT in parts hasn't paid for yet (gympulse_parts.pt_check)."""
+    try:
+        import gympulse_parts as gpp
+        why = gpp.pt_check(supabase, member_id)
+    except Exception:
+        why = None
+    if why:
+        return why
     end = when + timedelta(minutes=minutes)
     for r in existing:
         if r.get("status") == "cancelled":

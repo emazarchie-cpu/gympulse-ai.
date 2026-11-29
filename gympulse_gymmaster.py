@@ -483,12 +483,15 @@ def run_import(supabase, gym_id, rows, update_existing=True, progress=None, hist
                     problems.append(f"{r['name']}: {str(error)[:120]}")
         tick(f"Creating members… {min(start + BATCH, len(new))} of {len(new)}")
 
+    balances = []
     for i, r in enumerate(old):
         if not update_existing:
             skipped += 1
             continue
         fields = {k: v for k, v in (("email", r["email"]), ("phone", r["phone"])) if v}
         fields.update(_member_fields(r, today))
+        if "balance_owed" in fields:                  # balances only go up through balance_import (sql/phase64)
+            balances.append({"id": r["member_id"], "amount": fields.pop("balance_owed")})
         try:
             _update_member(supabase, gym_id, r["member_id"], fields)
             updated += 1
@@ -498,6 +501,12 @@ def run_import(supabase, gym_id, rows, update_existing=True, progress=None, hist
             problems.append(f"{r['name']}: {str(error)[:120]}")
         if i % 50 == 49:
             tick(f"Updating members… {i + 1} of {len(old)}")
+
+    for k in range(0, len(balances), 500):           # balances from the old software (owner's import only)
+        try:
+            supabase.rpc("balance_import", {"p_gym_id": gym_id, "p_rows": balances[k:k + 500]}).execute()
+        except Exception as error:
+            problems.append(f"Balances owed not updated: {str(error)[:120]}")
 
     # Past visits: match each visit to a member, so attendance continues from the old software
     per_member = {}
