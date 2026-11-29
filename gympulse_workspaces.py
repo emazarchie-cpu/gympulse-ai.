@@ -5738,7 +5738,7 @@ def render_checkin(supabase, gym_id):
         with st.form("add_class", clear_on_submit=True):
             cn = st.text_input("Class name", placeholder="e.g. Saturday Morning Yoga")
             c1, c2 = st.columns(2)
-            cd = c1.date_input("Date", value=date.today())
+            cd = c1.date_input("Date", value=today_local() + timedelta(days=1), min_value=today_local())
             ct = c2.time_input("Start time", value=datetime.strptime("09:00", "%H:%M").time())
             ccap = st.number_input("Places (0 = no limit)", min_value=0, max_value=500, value=0, step=1,
                                    help="When it's full, members can join a waitlist in their app. The first person "
@@ -5747,6 +5747,9 @@ def render_checkin(supabase, gym_id):
         if ok:
             if not cn.strip():
                 st.error("Please enter the class name.")
+            elif datetime.combine(cd, ct).replace(tzinfo=APP_TZ) <= datetime.now(APP_TZ):
+                st.error(f"{cd:%A %-d %B} at {ct:%H:%M} has already passed, so members wouldn't see it. "
+                         "Pick a later date or time.")
             else:
                 try:
                     row = {"gym_id": gym_id, "name": cn.strip(),
