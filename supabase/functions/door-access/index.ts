@@ -44,7 +44,7 @@ async function params(req: Request, url: URL): Promise<Record<string, string>> {
 }
 
 const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...CORS } });
 
 async function roster(key: string) {
   const { data, error } = await sb.rpc("door_roster", { p_device_key: key });
@@ -83,13 +83,18 @@ async function record(key: string) {
   return json({ ok: true, received: logged });
 }
 
+// the Scan Station (a tablet in the gym's browser) calls this from usegympulseai.com
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type",
+               "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
+
 Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const url = new URL(req.url);
   const p = await params(req, url);
   const text = (p.format ?? "").toLowerCase() === "text";
   const send = (body: Record<string, unknown>, status = 200) =>
     text ? new Response(body.allow ? "OPEN" : "DENY", { status, headers: { "Content-Type": "text/plain" } })
-         : new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+         : new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...CORS } });
   const key = p.key ?? "";
   const code = p.code ?? p.card ?? p.member ?? p.id ?? "";
   if (key.length < 16) return send({ ok: false, allow: false, error: "bad link" }, 401);

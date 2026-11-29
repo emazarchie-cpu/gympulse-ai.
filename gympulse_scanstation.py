@@ -1,0 +1,120 @@
+"""GymPulse AI · Scan Station: a cheap tablet or old phone at the desk becomes the check-in point.
+
+The owner opens Settings → Check-in devices → Scan Station on the tablet once. Its front camera reads the QR in
+each member's app (the live code, or a door pass); the check goes to the same door-access edge function as door
+terminals (door_check), so door rules, plans and branch access all apply, and the visit is recorded. The screen
+shows a big green welcome or a red reason. No scanner, turnstile or app install needed.
+
+The gym's door link key reaches the tablet in the page address after '#' (never sent to the server) and is kept in
+the tablet's browser storage, like the key in a door terminal.
+"""
+import json
+import os
+
+import streamlit as st
+
+import gympulse_workspaces as gw
+
+_JS = None
+
+
+def _jsqr():
+    global _JS
+    if _JS is None:
+        try:
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "js", "jsQR.js"),
+                      encoding="utf-8") as f:
+                _JS = f.read()
+        except OSError:
+            _JS = ""
+    return _JS
+
+
+def endpoint():
+    url = os.environ.get("SUPABASE_URL", "") or str(st.secrets.get("SUPABASE_URL", "") if hasattr(st, "secrets") else "")
+    return url.rstrip("/") + "/functions/v1/door-access"
+
+
+def station_link(device_key):
+    return f"{gw.APP_URL}/?scan=1#k={device_key}"
+
+
+def render():
+    """The full-screen station (?scan=1)."""
+    import streamlit.components.v1 as components
+    st.markdown("<style>header,footer,[data-testid='stSidebar'],[data-testid='stToolbar']{display:none!important}"
+                ".block-container{padding:0!important;max-width:100%!important}</style>", unsafe_allow_html=True)
+    cfg = json.dumps({"url": endpoint()})
+    html = """<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;height:100%;background:#0B1020;color:#F4F7FB;font-family:'Instrument Sans',system-ui,sans-serif}
+.wrap{display:grid;grid-template-rows:auto 1fr auto;height:100vh;padding:18px;box-sizing:border-box;gap:14px}
+h1{margin:0;font-size:22px;font-weight:600} p{margin:4px 0 0;color:#93A1B8;font-size:15px}
+.cam{position:relative;border-radius:20px;overflow:hidden;background:#000}
+video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.frame{position:absolute;inset:18%;border:3px solid rgba(183,243,74,.9);border-radius:18px}
+.res{border-radius:18px;padding:22px;text-align:center;font-size:30px;font-weight:600;min-height:44px;background:#141D33}
+.res.ok{background:#B7F34A;color:#0A0F1E} .res.no{background:#E5484D;color:#fff} .res small{display:block;font-size:17px;font-weight:500;margin-top:6px}
+.setup{padding:30px;text-align:center} input{font-size:18px;padding:12px;border-radius:12px;border:1px solid #333;width:80%;background:#10172A;color:#fff}
+button{font-size:18px;padding:12px 20px;border-radius:12px;border:0;background:#B7F34A;color:#0A0F1E;font-weight:600;margin-top:12px}
+</style></head><body><div class="wrap" id="app"></div>
+<script>__GP_JSQR__</script><script>
+const C = __GP_CFG__, app = document.getElementById('app');
+let key = null;
+try { const h = window.parent.location.hash.match(/k=([A-Za-z0-9_-]+)/); if (h) { localStorage.setItem('gp_scan_key', h[1]);
+      window.parent.history.replaceState(null, '', window.parent.location.pathname + window.parent.location.search); } } catch (e) {}
+try { key = localStorage.getItem('gp_scan_key'); } catch (e) {}
+if (!key) {
+  app.innerHTML = '<div class="setup"><h1>Set up this Scan Station</h1><p>Open it from GymPulse AI: Settings, Check-in devices, Scan Station, on this tablet.</p></div>';
+} else {
+  app.innerHTML = '<div><h1>Check in here</h1><p>Hold the QR code in your member app up to the camera.</p></div>' +
+    '<div class="cam"><video id="v" playsinline muted></video><div class="frame"></div></div><div class="res" id="r">Ready</div>';
+  const v = document.getElementById('v'), r = document.getElementById('r');
+  const cv = document.createElement('canvas'), cx = cv.getContext('2d', {willReadFrequently: true});
+  let busy = false, last = '', lastAt = 0;
+  function show(cls, big, small) { r.className = 'res ' + cls; r.innerHTML = big + (small ? '<small>' + small + '</small>' : ''); }
+  async function check(code) {
+    busy = true; show('', 'Checking…');
+    try {
+      const u = C.url + '?key=' + encodeURIComponent(key) + '&code=' + encodeURIComponent(code) + '&door=' + encodeURIComponent('Scan Station');
+      const j = await (await fetch(u)).json();
+      if (j.allow) show('ok', 'Welcome' + (j.name ? ', ' + String(j.name).split(' ')[0] : '') + '!', j.reason && j.reason !== 'Membership active' ? j.reason : 'You\\'re checked in.');
+      else show('no', 'Please see the front desk', j.reason || j.error || 'Not recognised');
+    } catch (e) { show('no', 'No connection', 'Please check in at the front desk.'); }
+    setTimeout(() => { busy = false; show('', 'Ready'); }, 3500);
+  }
+  function tick() {
+    if (!busy && v.readyState === v.HAVE_ENOUGH_DATA) {
+      cv.width = v.videoWidth; cv.height = v.videoHeight; cx.drawImage(v, 0, 0);
+      const d = cx.getImageData(0, 0, cv.width, cv.height), q = jsQR(d.data, d.width, d.height, {inversionAttempts: 'dontInvert'});
+      if (q && q.data && (q.data !== last || Date.now() - lastAt > 8000)) { last = q.data; lastAt = Date.now(); check(q.data); }
+    }
+    requestAnimationFrame(tick);
+  }
+  navigator.mediaDevices.getUserMedia({video: {facingMode: 'user', width: {ideal: 1280}}, audio: false})
+    .then(s => { v.srcObject = s; v.play(); requestAnimationFrame(tick); })
+    .catch(() => show('no', 'Camera blocked', 'Allow the camera for this page in the browser settings.'));
+}
+</script></body></html>""".replace("__GP_CFG__", cfg).replace("__GP_JSQR__", _jsqr())
+    components.html(html, height=900, scrolling=False)
+
+
+def render_setup(supabase, gym_id):
+    """Settings → Check-in devices: open the station on a tablet."""
+    st.markdown("**Scan Station: a tablet or old phone as your check-in point**")
+    st.caption("No scanner or turnstile needed. Put a tablet or spare phone on a stand at the desk, facing the door. "
+               "Members hold up the QR in their member app; the screen shows a green welcome or a red reason, and the "
+               "visit is recorded. Door rules, plans and branch access all apply.")
+    if st.session_state.get("role") == "staff":
+        st.caption("Ask the owner to set it up: the link contains your gym's door key.")
+        return
+    try:
+        key = (supabase.table("gyms").select("device_key").eq("id", gym_id).limit(1).execute().data or [{}])[0].get("device_key")
+    except Exception:
+        key = None
+    if not key:
+        st.caption("Switch on door access first (Door access, below), then come back here.")
+        return
+    with st.popover("Open the Scan Station link", icon=":material/qr_code_scanner:"):
+        st.caption("Open this link on the tablet itself, once, and allow the camera. Keep it private: it lets a device "
+                   "check members in for your gym.")
+        st.code(station_link(key), language=None)

@@ -40,6 +40,32 @@ def is_trainer():
     return st.session_state.get("role") == "trainer"
 
 
+# Access levels for front-desk staff (gym_staff.access, sql/phase74). Managers see what staff always saw.
+ACCESS = {"manager": "Manager", "receptionist": "Receptionist", "accountant": "Accountant"}
+ACCESS_HELP = {"manager": "Runs the gym day to day: everything except the Owner page, billing and gym settings.",
+               "receptionist": "Check-in and the shop, members, and taking payments. No reports or follow-ups.",
+               "accountant": "Payments and renewals, with members. No check-in, messages or Grow tools."}
+ACCESS_PAGES = {"receptionist": {"Check-in", "Member Management", "Member Profile", "Payments & Renewals",
+                                 "Settings", "FAQs"},
+                "accountant": {"Payments & Renewals", "Member Management", "Member Profile", "Settings", "FAQs"}}
+
+
+def staff_access():
+    """'manager', 'receptionist' or 'accountant' for staff logins; None for owners and trainers."""
+    if st.session_state.get("role") != "staff":
+        return None
+    return (st.session_state.get("staff") or {}).get("access") or "manager"
+
+
+def page_allowed(page):
+    pages = ACCESS_PAGES.get(staff_access() or "")
+    return pages is None or page in pages
+
+
+def home_page():
+    return {"receptionist": "Check-in", "accountant": "Payments & Renewals"}.get(staff_access() or "", "Dashboard")
+
+
 def trainer_id():
     return (st.session_state.get("staff") or {}).get("trainer_id")
 
@@ -129,7 +155,7 @@ def _send_invite(name, email, password, gym_name, owner_name, role="staff"):
         return False
 
 
-def add_staff(gym_id, name, email, gym_name, owner_name, role="staff", trainer=None):
+def add_staff(gym_id, name, email, gym_name, owner_name, role="staff", trainer=None, access="manager"):
     """Create the staff login and email it to them. Returns (ok, message, password or None).
     role "trainer": a personal trainer's own login, linked to their trainer profile (trainer id)."""
     sc = _service()
@@ -151,6 +177,8 @@ def add_staff(gym_id, name, email, gym_name, owner_name, role="staff", trainer=N
         row = {"gym_id": gym_id, "user_id": str(user.id), "email": email, "full_name": name.strip()}
         if role == "trainer":
             row.update({"role": "trainer", "trainer_id": trainer})
+        elif access in ACCESS and access != "manager":
+            row["access"] = access
         sc.table("gym_staff").insert(row).execute()
     except Exception as error:
         try:
@@ -228,11 +256,12 @@ def render_team(supabase, gym_id):
 
     st.markdown('<div class="section-label">Your team</div>', unsafe_allow_html=True)
     gw.table([{"Name": r.get("full_name") or "–", "Email": r.get("email"),
-               "Role": "Personal trainer" if r.get("role") == "trainer" else "Staff",
+               "Role": "Personal trainer" if r.get("role") == "trainer" else ACCESS.get(r.get("access") or "manager", "Staff"),
                "Access": "Active" if r.get("status") == "active" else "Off",
                "Added": str(r.get("created_at"))[:10],
                "Last seen": str(r.get("last_seen_at") or "")[:16].replace("T", " ") or "Not yet"} for r in rows],
-             pills={"Access": {"Active": "lime", "Off": "grey"}, "Role": {"Personal trainer": "cyan", "Staff": "grey"}},
+             pills={"Access": {"Active": "lime", "Off": "grey"}, "Role": {"Personal trainer": "cyan", "Manager": "grey",
+                                                                  "Receptionist": "grey", "Accountant": "grey"}},
              empty="No staff yet. Add your first team member below.")
 
     new_pw = st.session_state.pop("team_new_pw", None)
@@ -245,9 +274,10 @@ def render_team(supabase, gym_id):
         trainers = gw.load_trainers(supabase, gym_id)
         tmap = {t["id"]: t for t in trainers}
         with st.form("team_add", clear_on_submit=True):
-            kind = st.radio("Role", ["Front desk / staff", "Personal trainer"], horizontal=True,
-                            help="A personal trainer gets their own workspace: today's sessions, timetable, "
-                                 "availability, their clients and weekly reports. Nothing else.")
+            kind = st.radio("Role", ["Manager", "Receptionist", "Accountant", "Personal trainer"], horizontal=True,
+                            help="Manager: " + ACCESS_HELP["manager"] + " Receptionist: " + ACCESS_HELP["receptionist"]
+                                 + " Accountant: " + ACCESS_HELP["accountant"] + " A personal trainer gets their own "
+                                 "workspace: today's sessions, timetable, availability, their clients and weekly reports.")
             a1, a2 = st.columns(2)
             name = a1.text_input("Full name", placeholder="e.g. Ada Obi")
             email = a2.text_input("Email", placeholder="ada@example.com")
@@ -275,7 +305,8 @@ def render_team(supabase, gym_id):
         if go:
             ok, msg, pw = add_staff(gym_id, name, email, profile.get("business_name") or "your gym",
                                     profile.get("full_name"),
-                                    role="trainer" if kind == "Personal trainer" else "staff", trainer=trainer)
+                                    role="trainer" if kind == "Personal trainer" else "staff", trainer=trainer,
+                                    access={"Receptionist": "receptionist", "Accountant": "accountant"}.get(kind, "manager"))
             if ok:
                 st.session_state["team_new_pw"] = (msg, email.strip().lower(), pw)
                 st.rerun()
