@@ -859,6 +859,17 @@ def render_freeze(supabase, gym_id):
                 ("Back within 7 days", str(len(ending)), "lime", "Send a welcome back"),
                 ("Saved by freezing", str(len(rows)), "amber", "All-time freezes instead of cancelling")])
 
+    with st.expander("Members can freeze themselves", icon=":material/smartphone:"):
+        import gympulse_memberapp as gma
+        fr = gma.freeze_rules(st.session_state.get("user_profile") or {})
+        on = st.toggle("Let members freeze in their member app", value=fr["on"], key="sf_own_on")
+        mx = st.number_input("Freeze days each member can use a year", 7, 120, fr["max_days"], 7, key="sf_own_max")
+        st.caption("They choose 1 to 4 weeks at a time. Their plan end moves forward by the days frozen, and you "
+                   "get a message in the Inbox.")
+        if st.button("Save", key="sf_own_save") and st.session_state.get("role") != "staff":
+            prof = st.session_state.get("user_profile") or {}
+            _save_settings(supabase, (st.session_state.get("auth_user") or {}).get("id") or prof.get("id"), {"self_freeze": {"on": bool(on), "max_days": int(mx)}},
+                           "Saved.")
     with st.expander("Freeze a membership", expanded=not live):
         with st.form("grow_freeze"):
             ids = list(names)

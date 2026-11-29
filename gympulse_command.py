@@ -299,6 +299,11 @@ def render_command_centre(supabase, gym_id, assess_fn, greeting, user_name, busi
             _gg.ensure_new_member_calls(supabase, gym_id)
     except Exception:
         pass
+    try:                                          # "How was your workout?" answers of 1 or 2 this week
+        import gympulse_memberapp as _gma
+        _gma.render_low_ratings(supabase, gym_id)
+    except Exception:
+        pass
     try:                                          # today at a glance: visits, new, prospects, leaving, owed
         import gympulse_frontdesk as gfd
         gfd.render_today(supabase, gym_id)

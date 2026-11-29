@@ -5619,7 +5619,7 @@ def render_checkin(supabase, gym_id):
         q = st.text_input("Find a member, or scan a code", key=f"ck_search_{n}",
                           placeholder="Type a name or phone, or scan a QR, barcode or fob")
         needle = q.strip().lower()
-        live = re.fullmatch(r"l([0-9a-f]{8})\d{8}[0-9a-f]{6}", re.sub(r"[^0-9a-z]", "", needle))
+        live = re.fullmatch(r"[lp]([0-9a-f]{8})\d{8}[0-9a-f]{6}", re.sub(r"[^0-9a-z]", "", needle))
         if live:                                   # the member app's live code: the member code is inside it
             needle = live.group(1)
         digits = re.sub(r"\D", "", needle)
@@ -5740,16 +5740,20 @@ def render_checkin(supabase, gym_id):
             c1, c2 = st.columns(2)
             cd = c1.date_input("Date", value=date.today())
             ct = c2.time_input("Start time", value=datetime.strptime("09:00", "%H:%M").time())
+            ccap = st.number_input("Places (0 = no limit)", min_value=0, max_value=500, value=0, step=1,
+                                   help="When it's full, members can join a waitlist in their app. The first person "
+                                        "waiting gets the place when someone cancels.")
             ok = st.form_submit_button("Add class", type="primary", use_container_width=True)
         if ok:
             if not cn.strip():
                 st.error("Please enter the class name.")
             else:
                 try:
-                    supabase.table("classes").insert({
-                        "gym_id": gym_id, "name": cn.strip(),
-                        "starts_at": datetime.combine(cd, ct).replace(tzinfo=APP_TZ).isoformat(),
-                    }).execute()
+                    row = {"gym_id": gym_id, "name": cn.strip(),
+                           "starts_at": datetime.combine(cd, ct).replace(tzinfo=APP_TZ).isoformat()}
+                    if ccap:
+                        row["capacity"] = int(ccap)
+                    supabase.table("classes").insert(row).execute()
                     st.session_state["ck_flash"] = "Class added."
                     st.rerun()
                 except Exception as error:
@@ -5952,6 +5956,10 @@ def render_settings(supabase, owner_id, gym_id, log_out):
         if jc and len(digits) >= 10:
             st.caption(f"For ads and flyers, use this link so new enquiries reach your Inbox as leads: "
                        f"wa.me/{digits}?text=Hi%20({jc}). The code in brackets tells GymPulse which gym it is.")
+        wsum = st.toggle("Sunday summary to members", value=bool(dict(s.get("weekly_summary") or {}).get("on")),
+                         help="Every Sunday evening, members get one short email about their week: a well done "
+                              "with their visits, or a gentle nudge if they didn't come. Unsubscribed members are "
+                              "skipped.")
         if st.button("Save preferences", key="settings_prefs", type="primary"):
             if wa_on and len(wa_facts.strip()) < 20:
                 st.error("Write a few lines for the assistant first: your hours, prices and where you are.")
@@ -5970,7 +5978,8 @@ def render_settings(supabase, owner_id, gym_id, log_out):
                                "owner_weekly": {"on": bool(weekly), "phone": weekly_phone.strip()},
                                "morning_brief": {"on": bool(brief_on), "whatsapp": bool(brief_on and brief_wa),
                                                  "phone": weekly_phone.strip()},
-                               "wa_assistant": {"on": bool(wa_on), "facts": wa_facts.strip()[:3000]}}},
+                               "wa_assistant": {"on": bool(wa_on), "facts": wa_facts.strip()[:3000]},
+                               "weekly_summary": {"on": bool(wsum)}}},
                  "Preferences saved.")
 
     if section == "Check-in devices":
