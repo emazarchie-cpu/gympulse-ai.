@@ -267,34 +267,40 @@ def fill_design(design, values):
     return d
 
 
-PALETTE = [("Lime", "#B7F34A"), ("Sky", "#38BDF8"), ("Coral", "#FF6B5B"), ("Amber", "#FFB020"),
-           ("Violet", "#8B7CF6"), ("Green", "#22C55E"), ("Red", "#E5484D"), ("Navy", "#1E3A8A"),
-           ("Charcoal", "#1F2937")]
+HEX = re.compile(r"^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
+
+
+def norm_hex(text):
+    """'1f2a44', '#1F2A44' or '#1fa' -> '#1F2A44' / '#11FFAA'; None when it isn't a colour code."""
+    m = HEX.match(str(text or "").strip())
+    if not m:
+        return None
+    h = m.group(1)
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    return "#" + h.upper()
 
 
 def _accent_picker(k, current, gym_color):
-    """Colour swatches to pick from (the gym's own colour first), or Custom for any colour."""
-    gym_color = str(gym_color or "#B7F34A")
-    opts = [("Gym colour", gym_color)] + [p for p in PALETTE if p[1].upper() != gym_color.upper()]
-    opts.append(("Custom", None))
-    names = [n for n, _ in opts]
-    hexes = dict(opts)
-    cur = str(current or gym_color).upper()
-    default = next((n for n, c in opts if c and c.upper() == cur), "Custom")
-    css = "".join(
-        f'div[class*="st-key-{k}_sw"] div[role="radiogroup"] > div:nth-of-type({i + 1}) label p::before {{ content: ""; display: inline-block; '
-        f'width: 14px; height: 14px; border-radius: 50%; margin-right: 7px; vertical-align: -2px; '
-        + (f"background: {c}; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }}" if c else
-           "border: 1.5px dashed rgba(255,255,255,.55); box-sizing: border-box; }")
-        for i, (_n, c) in enumerate(opts))
-    st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
-    with st.container(key=f"{k}_sw"):
-        pick = st.radio("Accent colour", names, index=names.index(default), horizontal=True, key=f"{k}_acc_pick",
-                        help="Used for the button, lines and headline marks. Gym colour comes from email branding.")
-    pick = pick or default
-    if pick == "Custom":
-        return st.color_picker("Custom colour", value=current or gym_color, key=f"{k}_accent")
-    return hexes[pick]
+    """Type the gym's colour code (as in Canva, e.g. #1F2A44) and see the colour beside it."""
+    gym_color = norm_hex(gym_color) or "#B7F34A"
+    start = norm_hex(current) or gym_color
+    st.session_state.setdefault(f"{k}_hex", start)
+    typed = st.session_state[f"{k}_hex"]
+    good = norm_hex(typed)
+    shown = good or start
+    c1, c2 = st.columns([0.18, 1], vertical_alignment="bottom")
+    c1.markdown(f'<div title="{shown}" style="width:46px;height:46px;border-radius:10px;background:{shown};'
+                'box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);margin-bottom:2px"></div>', unsafe_allow_html=True)
+    c2.text_input("Accent colour code", key=f"{k}_hex", max_chars=7, placeholder="#1F2A44",
+                  help="Type your gym's colour code, the 6-character code from Canva, your logo file or your "
+                       "designer, for example #1F2A44. Your gym colour from email branding is filled in to start.")
+    if not good:
+        st.caption(f"\"{typed}\" isn't a colour code. Use # and 6 letters or numbers, for example #1F2A44.")
+    elif shown != gym_color:
+        st.button("Use my gym colour", key=f"{k}_hex_reset", type="tertiary",
+                  on_click=lambda: st.session_state.__setitem__(f"{k}_hex", gym_color))
+    return shown
 
 
 def _design_controls(k, design, b):
@@ -302,9 +308,7 @@ def _design_controls(k, design, b):
     d = _clean(design)
     st.session_state.setdefault(f"{k}_style", d["style"])
     gw._md('<div class="tpl-rule" style="margin:16px 0 12px"></div><div class="tpl-h">Design</div>')
-    _pk = st.session_state.get(f"{k}_acc_pick")
-    accent = (dict(PALETTE).get(_pk) or (b["color"] if _pk == "Gym colour" else None)
-              or st.session_state.get(f"{k}_accent") or d.get("accent") or b["color"])
+    accent = (norm_hex(st.session_state.get(f"{k}_hex")) or norm_hex(d.get("accent")) or b["color"])
     cols = st.container(key="tpl_styles").columns(4)
     for i, (key, (label, hint)) in enumerate(STYLES.items()):
         with cols[i]:
