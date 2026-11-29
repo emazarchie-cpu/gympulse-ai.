@@ -180,6 +180,8 @@ def render_setup(supabase, gym_id):
     st.caption("The door: with a Hikvision terminal and the door bridge running, the bridge opens it within about 2 "
                "seconds of a green scan, alongside face, fingerprint and card. Without one, add a smart relay's link as "
                "the Door opener link below.")
+    st.caption("No internet? With the door bridge, an Android tablet on the gym's Wi-Fi can use the bridge's own "
+               "Scan Station page. It follows the same rules offline and opens the door. See Door access, Hikvision.")
     if st.session_state.get("role") == "staff":
         st.caption("Ask the owner to set it up: the link contains your gym's door key.")
         return

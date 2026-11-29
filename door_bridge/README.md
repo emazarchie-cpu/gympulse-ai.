@@ -88,12 +88,40 @@ person's name (sent when the internet is up).
 
 If you can, put members on a separate guest Wi-Fi, so only staff phones can reach this page.
 
+## Step 8: Scan Station on a tablet (works with no internet)
+Members check in by holding the live QR code in their member app up to a tablet. The door opens for members
+with an active plan, even when the internet is down.
+
+1. Use an **Android tablet or phone** with Chrome, on the **gym's Wi-Fi** (the same network as this computer).
+2. The tablet needs a one-time setting so Chrome lets this page use the camera:
+   open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, type `http://<the computer's IP>:8099`
+   (for example `http://192.168.1.20:8099`), set it to **Enabled**, and tap **Relaunch**.
+3. Open `http://<the computer's IP>:8099/scan` and allow the camera. Add it to the home screen.
+4. Give this computer a fixed IP address on the router, so the link doesn't change.
+5. Start the bridge once with internet: it downloads the QR reader (`jsQR.js`) and the member list.
+
+How it decides:
+- **With internet**, GymPulse AI decides, exactly like the Scan Station link in Settings.
+- **Without internet**, this computer decides with the same rules, from the member list it saved:
+  the code must be the live 30-second code from the member app (screenshots and saved codes are refused),
+  the member must have an active plan (paid until today or later, not frozen, not stopped by your door rules),
+  and a weekday, weekend or off-peak plan only works on its days and hours.
+- When it's allowed, the door opens and the tablet shows a green welcome. The check-in is sent to GymPulse AI
+  when the internet is back.
+- Changes made in GymPulse AI while the internet is down (a renewal, a freeze) reach this computer when the
+  internet returns. The list refreshes every few minutes while online.
+
+iPads: Safari only allows the camera on secure pages, so an iPad can't use this offline page. An iPad can
+still use the Scan Station link from Settings while the internet is up.
+
 ## Check it works
 1. Ask a paid member to try the door. It should open.
 2. Ask a member whose plan has expired to try. It should stay shut.
 3. In GymPulse AI, **Door access → At the door today** shows both, within a minute.
 4. Unplug the internet and try again. The door still opens for the paid member, and **Open door** on a staff
    phone still works. Plug it back in: both appear in GymPulse AI within a minute.
+5. With the internet still unplugged, scan a paid member's live code at the Scan Station tablet. The door
+   opens. Then try a screenshot of the code a minute later: it's refused.
 
 ## Good to know
 - **The computer must stay on** to send new dates and entries. If it's off, the terminal keeps using the

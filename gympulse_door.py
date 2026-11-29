@@ -287,6 +287,11 @@ def _render_hikvision(key):
         st.markdown("**Staff open the door from their phone, even with no internet.** Set staff PINs in the "
                     "config file. On the gym's Wi-Fi, staff open the computer's address with `:8099/open`, "
                     "enter their PIN, then tap Open door, or find a member and tap Let in.")
+        st.markdown("**Scan Station that works with no internet.** Put an Android tablet on the gym's Wi-Fi and "
+                    "open the computer's address with `:8099/scan`. Members hold up the live code in their member "
+                    "app. With internet, GymPulse AI decides. Without it, the bridge checks the same rules from "
+                    "its saved member list (a fresh code, an active plan, the plan's days and hours), opens the "
+                    "door, and sends the check-ins when the internet is back. Setup steps are in the guide.")
         c1, c2, c3 = st.columns(3)
         try:
             code = open(os.path.join(BRIDGE_DIR, "gympulse_hikvision_bridge.py"), encoding="utf-8").read()
