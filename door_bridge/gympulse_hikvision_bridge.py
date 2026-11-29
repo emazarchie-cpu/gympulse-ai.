@@ -39,6 +39,7 @@ Setup: see door_bridge/README.md. Settings live in bridge_config.json next to th
 }
 The terminal passwords stay on this computer. They are never sent to GymPulse AI.
 """
+import hashlib
 import hmac
 import html
 import json
@@ -261,6 +262,16 @@ def sync_terminal(term, members, state):
         state[code] = [name, end, card]
         changed += 1
     return changed
+
+
+def roster_loop():
+    """Remote mode: the terminals ask on every tap, but the member list is still saved here for the
+    Scan Station and the staff page, so both keep working when the internet is down."""
+    while True:
+        members = fetch_roster()
+        if members is not None:
+            _write_json(ROSTER_FILE, {"saved": time.strftime("%d %b, %H:%M"), "members": members})
+        time.sleep(max(1, float(CFG["sync_minutes"])) * 60)
 
 
 def sync_loop():
@@ -669,6 +680,143 @@ def handle(term, ev):
              "" if ok else " [terminal not answered]")
 
 
+
+# ------------------------------------------------------------------ Scan Station on the gym's Wi-Fi (works offline)
+# A tablet opens http://<this computer>:<port>/scan. It reads the live QR code in the member app and sends it here.
+# With internet, GymPulse AI decides (door_check: live codes only, door rules, plans). Without internet, this
+# computer decides with the same rules from its saved member list: a fresh, correctly signed 30-second code and an
+# active membership (paid-until on or after today, not stopped by the door rules). Then it opens the door, and the
+# check-in is sent to GymPulse AI once the internet is back.
+JSQR_FILE = os.path.join(HERE, "jsQR.js")
+JSQR_URL = "https://usegympulseai.com/app/static/jsQR.js"
+SCAN_SEEN = {}
+
+
+def ensure_jsqr():
+    """The QR reader for the tablet page: downloaded once from GymPulse AI and kept on this computer."""
+    if os.path.exists(JSQR_FILE) and os.path.getsize(JSQR_FILE) > 10000:
+        return True
+    try:
+        with urllib.request.urlopen(JSQR_URL, timeout=20) as r:
+            data = r.read()
+        if len(data) > 10000:
+            with open(JSQR_FILE, "wb") as f:
+                f.write(data)
+            return True
+    except Exception as e:
+        log.warning("Couldn't download the QR reader for the Scan Station yet (%s). It retries when online.", e)
+    return False
+
+
+def _lagos_today():
+    return time.strftime("%Y-%m-%d", time.gmtime(time.time() + 3600))
+
+
+def scan_offline(raw):
+    """(allow, name, reason) from this computer's saved member list, with the same rules as GymPulse AI."""
+    c = re.sub(r"[^A-Z0-9]", "", str(raw).upper())
+    if not (len(c) == 23 and c[0] in "LP" and c[9:17].isdigit()):
+        return False, None, "Use the live code in your member app"
+    mem, win = c[1:9], c[9:17]
+    if abs(int(win) - int(time.time() // 30)) > 2:
+        return False, None, "Old or copied code: open the member app for a fresh one"
+    key = device_key()
+    mk = hmac.new(key.encode(), ("P" + mem).encode(), hashlib.sha256).hexdigest() if c[0] == "P" else key
+    sig = hmac.new(mk.encode(), (mem + win).encode(), hashlib.sha256).hexdigest()[:6].upper()
+    if not hmac.compare_digest(sig, c[17:]):
+        return False, None, "Old or copied code: open the member app for a fresh one"
+    m = next((x for x in (_read_json(ROSTER_FILE, {}) or {}).get("members") or [] if x.get("code") == mem), None)
+    if not m:
+        return False, None, "Not on this gym's member list"
+    until = m.get("scan_until") if "scan_until" in m else (None if m.get("rule") == "stop" else m.get("until"))
+    if not until or str(until)[:10] < _lagos_today():
+        return False, m.get("name"), m.get("scan_reason") or m.get("reason") or "No active membership"
+    why = plan_hours_block(m)
+    if why:
+        return False, m.get("name"), why
+    return True, m.get("name"), "Offline: sent to GymPulse AI when the internet is back"
+
+
+def plan_hours_block(m, now=None):
+    """The plan's days and hours (weekdays, weekends, off-peak), checked at the moment of the scan, Lagos time."""
+    t = time.gmtime((now or time.time()) + 3600)
+    access, plan = m.get("access") or "any", m.get("plan") or "Their plan"
+    if access == "weekdays" and t.tm_wday >= 5:
+        return plan + ": weekdays only"
+    if access == "weekends" and t.tm_wday < 5:
+        return plan + ": weekends only"
+    if access == "offpeak" and m.get("off_from") and m.get("off_to"):
+        hm = "%02d:%02d" % (t.tm_hour, t.tm_min)
+        if not m["off_from"] <= hm <= m["off_to"]:
+            return "%s: %s to %s" % (plan, m["off_from"], m["off_to"])
+    return None
+
+
+def scan_check(code):
+    """Decide, open the door when allowed, and return what the tablet shows."""
+    now = time.time()
+    if code in SCAN_SEEN and now - SCAN_SEEN[code] < 6:        # the same code read twice in a row
+        return {"allow": None}
+    SCAN_SEEN[code] = now
+    online = None
+    try:
+        url = CFG["gympulse_link"] + "&code=" + urllib.parse.quote(code) + "&door=" + urllib.parse.quote("Scan Station")
+        with urllib.request.urlopen(url, timeout=4) as r:
+            online = json.loads(r.read().decode("utf-8"))
+    except Exception:
+        online = None
+    doors = entry_doors()
+    if online is not None and online.get("ok") is not False:
+        allow, name, reason = bool(online.get("allow")), online.get("name"), online.get("reason")
+        opened = bool(allow and doors and open_door(doors[0], "Scan Station", record=False))
+    else:
+        allow, name, reason = scan_offline(code)
+        opened = False
+        if allow:
+            mem = re.sub(r"[^A-Z0-9]", "", code.upper())[1:9]
+            opened = bool(doors and open_door(doors[0], "Scan Station", record=False))
+            queue_local({"code": mem, "door": "Scan Station", "allowed": True,       # their check-in, sent later
+                         "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
+    log.info("Scan Station: %s -> %s%s", name or "unknown", "allowed" if allow else "refused",
+             "" if online is not None else " (offline)")
+    return {"allow": allow, "name": name, "reason": reason, "opened": opened, "offline": online is None}
+
+
+SCAN_PAGE = """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scan Station</title><style>
+html,body{margin:0;height:100%;background:#0B1020;color:#F4F7FB;font-family:system-ui,sans-serif}
+.wrap{display:grid;grid-template-rows:auto 1fr auto;height:100vh;padding:18px;box-sizing:border-box;gap:14px}
+h1{margin:0;font-size:22px;font-weight:600} p{margin:4px 0 0;color:#93A1B8;font-size:15px}
+.cam{position:relative;border-radius:20px;overflow:hidden;background:#000} video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.frame{position:absolute;inset:18%;border:3px solid rgba(183,243,74,.9);border-radius:18px}
+.res{border-radius:18px;padding:22px;text-align:center;font-size:28px;font-weight:600;background:#141D33}
+.pop{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px;gap:14px}
+.pop.show{display:flex} .pop.ok{background:#B7F34A;color:#0A0F1E} .pop.no{background:#E5484D;color:#fff}
+.pop .n{font-size:44px;font-weight:600} .pop .m{font-size:22px;max-width:90%} .pop .t{font-size:18px;opacity:.75}
+</style></head><body><div class="wrap"><div><h1>Check in here</h1><p>Open your member app and hold the live QR code up to the camera.</p></div>
+<div class="cam"><video id="v" playsinline muted></video><div class="frame"></div></div><div class="res" id="r">Ready</div></div>
+<div class="pop" id="pop"></div><script src="/scan/jsqr.js"></script><script>
+const v=document.getElementById('v'),r=document.getElementById('r'),pop=document.getElementById('pop');
+const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});let busy=false;
+function popup(ok,big,msg){const t=new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+ pop.className='pop show '+(ok?'ok':'no');pop.innerHTML='<div class="n">'+big+'</div><div class="m">'+msg+'</div><div class="t">'+t+'</div>';
+ try{navigator.vibrate&&navigator.vibrate(ok?120:[80,60,80])}catch(e){}setTimeout(()=>{pop.className='pop'},3200);}
+async function check(code){busy=true;r.textContent='Checking…';
+ try{const j=await (await fetch('/scan/check',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code})})).json();
+  if(j.allow===null){busy=false;r.textContent='Ready';return;}
+  const first=j.name?String(j.name).split(' ')[0]:'';
+  if(j.allow)popup(true,'Welcome'+(first?', '+first:'')+'!',(j.opened?'Door open. ':'')+'You\\'re checked in.');
+  else popup(false,'Please see the front desk',j.reason||'Not recognised');}
+ catch(e){popup(false,'Please see the front desk','The door computer is not answering.');}
+ setTimeout(()=>{busy=false;r.textContent='Ready'},3500);}
+function tick(){if(!busy&&v.readyState===v.HAVE_ENOUGH_DATA){cv.width=v.videoWidth;cv.height=v.videoHeight;cx.drawImage(v,0,0);
+ const d=cx.getImageData(0,0,cv.width,cv.height),q=jsQR(d.data,d.width,d.height,{inversionAttempts:'attemptBoth'});if(q&&q.data)check(q.data);}
+ requestAnimationFrame(tick);}
+if(!navigator.mediaDevices){r.textContent='Camera blocked: see the setup guide (Scan Station on the gym Wi-Fi).';}
+else navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false}).then(s=>{v.srcObject=s;v.play();requestAnimationFrame(tick);})
+ .catch(()=>{r.textContent='Camera blocked: allow the camera for this page.'});
+</script></body></html>"""
+
 class Handler(BaseHTTPRequestHandler):
     def _term(self):
         ip = self.client_address[0]
@@ -748,6 +896,18 @@ class Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         if self.path.startswith("/open/"):
             return self._staff_post(body)
+        if self.path.startswith("/scan/check"):                 # the Scan Station tablet on the gym Wi-Fi
+            try:
+                code = str((json.loads(body.decode("utf-8") or "{}") or {}).get("code") or "")[:64]
+            except ValueError:
+                code = ""
+            out = json.dumps(scan_check(code) if code else {"allow": False, "reason": "No code"}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(out)
+            return
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
@@ -772,6 +932,16 @@ class Handler(BaseHTTPRequestHandler):
             queue_event(term, ev)
 
     def do_GET(self):
+        if self.path.startswith("/scan/jsqr.js"):
+            ensure_jsqr()
+            data = open(JSQR_FILE, "rb").read() if os.path.exists(JSQR_FILE) else b"alert('Connect this computer to the internet once to finish setting up the Scan Station.')"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/javascript")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if self.path.startswith("/scan"):
+            return self._html(SCAN_PAGE.encode("utf-8"))
         if self.path.startswith("/open/lock"):
             m = re.search(r"gp_staff=([A-Za-z0-9_\-]+)", self.headers.get("Cookie") or "")
             if m:
@@ -796,8 +966,7 @@ def main():
     if "door-access?key=" not in CFG.get("gympulse_link", ""):
         sys.exit("Put your GymPulse door link in bridge_config.json (Settings -> Check-in devices -> Door access).")
     port = int(CFG["listen_port"])
-    if CFG["mode"] != "remote":
-        threading.Thread(target=sync_loop, daemon=True).start()
+    threading.Thread(target=sync_loop if CFG["mode"] != "remote" else roster_loop, daemon=True).start()
     threading.Thread(target=send_loop, daemon=True).start()        # entries and staff openings
     if CFG.get("public_key"):
         threading.Thread(target=command_loop, daemon=True).start()  # "Open door and check in" from GymPulse AI
@@ -805,6 +974,8 @@ def main():
         log.info("Staff can open the door at http://<this computer's IP>:%s/open on the gym's Wi-Fi", port)
     log.info("GymPulse AI door bridge (%s mode) listening on port %s for %d terminal(s)", CFG["mode"], port,
              len(CFG["terminals"]))
+    threading.Thread(target=ensure_jsqr, daemon=True).start()   # the Scan Station's QR reader, kept here
+    log.info("Scan Station for a tablet on the gym's Wi-Fi: http://<this computer's IP>:%s/scan", port)
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
 
 
