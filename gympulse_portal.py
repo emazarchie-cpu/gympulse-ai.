@@ -959,6 +959,7 @@ def _home(sc, m, gym_name, prof):
         when = "ended" if left < 0 else "ends today" if left == 0 else f"ends {end:%a %d %b}"
         gw._md(f'<div class="mp2-alert"><span>Your {gw._esc(gw.plan_phrase(plan))} plan <b>{when}</b></span>'
                + (f'<b>₦{amount:,.0f}</b>' if amount else "") + '</div>')
+    gw._md('<div id="mp-renew"></div>')
     if left is None or left <= 14 or pay.get("paystack_link"):
         with st.container(key="mp2_renew"), st.expander(f"Renew · {gw.plan_phrase(plan).capitalize()} plan" + (f" · ₦{amount:,.0f}" if amount else ""),
                          expanded=left is not None and left <= 7, icon=":material/autorenew:"):
@@ -976,6 +977,19 @@ def _home(sc, m, gym_name, prof):
                 st.caption("Paid by transfer? Send the receipt in Inbox and the gym will confirm it.")
             if pay.get("perk"):
                 st.caption(f"Renew early and get {pay['perk']}.")
+
+    # 2a · one-tap shortcuts, and keeping the app on the home screen
+    gw._md('<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:2px 0 10px">'
+           '<a href="#mp-classes" style="text-align:center;padding:13px 10px;border-radius:14px;background:#B7F34A;'
+           'color:#0A0F1E;font-weight:600;text-decoration:none">Book a class</a>'
+           '<a href="#mp-renew" style="text-align:center;padding:13px 10px;border-radius:14px;border:1px solid '
+           'rgba(255,255,255,.16);color:#F4F7FB;font-weight:600;text-decoration:none">Renew</a></div>')
+    with st.expander("Add this app to your home screen", icon=":material/add_to_home_screen:"):
+        st.markdown("Then it opens in one tap, already signed in, like any other app.\n\n"
+                    "**iPhone (Safari):** tap the Share button, then **Add to Home Screen**, then **Add**.\n\n"
+                    "**Android (Chrome):** tap the **⋮** menu, then **Add to Home screen** (or **Install app**).\n\n"
+                    "Open it once with signal before you walk in, and the door code keeps working inside the gym "
+                    "even if the network drops. Keep this link to yourself: it opens your app without a password.")
 
     # 2b · how was your workout? (after a visit today), and freeze it yourself (gympulse_memberapp)
     try:
@@ -1032,11 +1046,10 @@ def _home(sc, m, gym_name, prof):
         pass
 
     # 6 · classes in the next 7 days
+    gw._md('<div id="mp-classes"></div>')
     _class_list(sc, m, days_ahead=7, limit=4, title="Classes this week", prefix="h")
 
     _rewards(sc, m, prof, at)
-    st.caption("Tip: on your phone, open the share menu and choose **Add to Home Screen** to keep this page like an "
-               "app. Keep the link to yourself.")
 
 
 def _rewards(sc, m, prof, at):

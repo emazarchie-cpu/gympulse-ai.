@@ -21,7 +21,7 @@ import streamlit as st
 
 import gympulse_workspaces as gw
 
-CHANNEL = {"email": "Email", "whatsapp": "WhatsApp", "portal": "Member app"}
+CHANNEL = {"email": "Email", "whatsapp": "WhatsApp", "portal": "Member app", "sms": "SMS"}
 FILTERS = ["All", "Unread", "Email", "WhatsApp", "App"]
 
 CSS = """<style>
