@@ -25,10 +25,10 @@ GROUPS = {
     "Engagement": ["Happiness", "Celebrate", "Loyalty", "Challenges", "Gym buddies", "Progress", "Class invites"],
     "New & leaving": ["Prospects", "New members", "Cancellations", "Freeze", "Why they left"],
     "Growth": ["Referrals", "HMO", "Corporate", "Season planner"],
-    "Team & reports": ["Team", "Monthly report"],
+    "Team & reports": ["Team", "Trainer results", "Monthly report"],
 }
 SECTIONS = ["Collect renewals", "Balances owed", "Prospects", "Cancellations", "Automatic messages", "Gym updates", "Happiness", "Celebrate", "Loyalty", "New members", "Class invites", "Freeze", "Why they left", "Progress",
-            "Referrals", "HMO", "Challenges", "Gym buddies", "Corporate", "Team", "Season planner", "Monthly report"]
+            "Referrals", "HMO", "Challenges", "Gym buddies", "Corporate", "Team", "Trainer results", "Season planner", "Monthly report"]
 
 
 # ================================================================== helpers
@@ -2100,6 +2100,9 @@ def render_grow(supabase, gym_id, assess_fn, owner_id):
         ghmo.render_owner(supabase, gym_id)
     elif section == "Corporate":
         render_corporate(supabase, gym_id)
+    elif section == "Trainer results":
+        import gympulse_trainerpay as gtp
+        gtp.render(supabase, gym_id)
     elif section == "Team":
         render_team(supabase, gym_id, assess_fn)
     elif section == "Season planner":

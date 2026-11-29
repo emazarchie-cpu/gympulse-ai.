@@ -382,7 +382,26 @@ def apply(reference, sc=None):
                                              "exp": f"{auth.get('exp_month')}/{auth.get('exp_year')}", "on": True,
                                              "since": today.isoformat()})
         info["auto"] = True
+    send_receipt(sc, m, paid, plan, info.get("until"))
     return True, f"Payment received. Your membership is active until {info['until']:%d %B %Y}.", info
+
+
+def send_receipt(sc, m, paid, plan, until):
+    """A WhatsApp receipt after an online payment, once Meta has approved gp_payment_receipt.
+    Until then Meta refuses the send and nothing happens (email receipts are unaffected)."""
+    try:
+        import gympulse_whatsapp as gwa
+        digits = gwa.to_digits(m.get("phone"))
+        if not (gwa.ready() and digits and until) or m.get("whatsapp_opt_out"):
+            return
+        first = (gw._text(m.get("full_name")).split() or ["there"])[0]
+        wamid = gwa.send_template(digits, "gp_payment_receipt",
+                                  [first, _gym_name(sc, m["gym_id"]), f"₦{float(paid):,.0f}",
+                                   f"your {gw.plan_phrase(plan)} plan", f"{until:%-d %B %Y}"])
+        gwa.log(sc, m["gym_id"], m["id"], f"Receipt: ₦{float(paid):,.0f}, plan to {until:%-d %B %Y}", wamid, digits,
+                {"kind": "receipt", "template": "gp_payment_receipt"})
+    except Exception:
+        pass
 
 
 # ------------------------------------------------------------------ paying off a balance owed (counter QR)

@@ -1104,6 +1104,13 @@ def _class_list(sc, m, days_ahead=14, limit=None, title=None, prefix="c"):
     if not classes:
         st.caption("No classes coming up yet. Check back soon.")
         return
+    try:
+        import gympulse_plans as _gpl
+        _pack = _gpl.credits_left(sc, m["id"])
+        if _pack is not None:
+            st.caption(f"Class pack: {_pack} class{'es' if _pack != 1 else ''} left.")
+    except Exception:
+        pass
     shown = classes[:limit] if limit else classes
     ids = [str(c["id"]) for c in shown]
     try:
@@ -1154,6 +1161,8 @@ def _class_list(sc, m, days_ahead=14, limit=None, title=None, prefix="c"):
                         .eq("member_id", m["id"]).execute()
                     if cid in mine:
                         _gma.promote_waitlist(sc, m["gym_id"], cid, c.get("name") or "the class", c["_start"])
+                        import gympulse_plans as _gpl
+                        _gpl.use_credit(sc, m["id"], +1)          # a class pack gets the class back
                     st.session_state["mp_flash"] = "Cancelled."
                     st.rerun()
                 if cid in mine:
@@ -1161,11 +1170,18 @@ def _class_list(sc, m, days_ahead=14, limit=None, title=None, prefix="c"):
                                 'style="font-size:13px;color:#93A1B8">Add to calendar</a>', unsafe_allow_html=True)
             elif d.button("Join waitlist" if full else "Book", key=f"mp_bk_{prefix}_{cid}",
                           type="secondary" if full else "primary", use_container_width=True):
+                import gympulse_plans as _gpl
+                pack = _gpl.credits_left(sc, m["id"])
+                if pack is not None and pack <= 0 and not full:
+                    st.session_state["mp_flash"] = "No classes left on your pack. Renew to top it up."
+                    st.rerun()
                 try:
                     row = {"gym_id": m["gym_id"], "class_id": cid, "member_id": m["id"]}
                     if full:
                         row["waitlist"] = True
                     sc.table("class_bookings").insert(row).execute()
+                    if pack is not None and not full:
+                        _gpl.use_credit(sc, m["id"], -1)
                     st.session_state["mp_flash"] = (
                         "You're on the waitlist. If a place opens up, it's yours and we'll message you."
                         if full else f"You're booked for {c.get('name') or 'the class'}. See you there!")

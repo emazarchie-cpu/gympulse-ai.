@@ -80,6 +80,13 @@ TEMPLATES = {
         "url_button": {"text": "Open my membership", "base": "https://usegympulseai.com/?me=",
                        "example": "https://usegympulseai.com/?me=3f6c1d2e-8a4b-4c1f-9d2e-5b7a8c9d0e1f"},
     },
+    "gp_payment_receipt": {                  # receipt after a member pays (submit in Admin; used once approved)
+        "category": "UTILITY",
+        "body": "Hi {{1}}, thank you. {{2}} has received your payment of {{3}} for {{4}}. Your membership now runs "
+                "to {{5}}. Keep this message as your receipt.",
+        "example": ["Ada", "Demo Fitness Lagos", "₦25,000", "your Monthly plan", "28 December 2026"],
+        "buttons": [],
+    },
     "gp_owner_morning": {                    # the 7am brief to owners who switched it on (gympulse_brief.py)
         "category": "UTILITY",
         "body": "Good morning {{1}}. {{2}} today: {{3}}. Open usegympulseai.com/?go=brief to review the messages "
