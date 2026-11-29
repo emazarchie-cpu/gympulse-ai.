@@ -87,11 +87,62 @@ if (!key) {
   const cv = document.createElement('canvas'), cx = cv.getContext('2d', {willReadFrequently: true});
   let busy = false, last = '', lastAt = 0;
   function show(cls, big, small) { r.className = 'res ' + cls; r.innerHTML = big + (small ? '<small>' + small + '</small>' : ''); }
+  // ---- offline: a copy of the member list (code, name, paid-until with the door rules applied), every 5 minutes
+  const enc = new TextEncoder();
+  async function hmacHex(k, msg) {
+    const ck = await crypto.subtle.importKey('raw', enc.encode(k), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
+    const sig = await crypto.subtle.sign('HMAC', ck, enc.encode(msg));
+    return Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  async function syncRoster() {
+    try {
+      const j = await (await fetch(C.url + '?key=' + encodeURIComponent(key) + '&action=roster', {signal: AbortSignal.timeout(15000)})).json();
+      if (j && j.ok && j.members) {
+        const map = {}; j.members.forEach(x => { map[x.code] = [x.name, x.until, x.reason]; });
+        localStorage.setItem('gp_roster', JSON.stringify({at: Date.now(), m: map}));
+      }
+    } catch (e) {}
+  }
+  function lagosToday() { return new Date(Date.now() + 3600e3).toISOString().slice(0, 10); }
+  async function offlineCheck(raw) {
+    const c = String(raw).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!(c.length === 23 && 'LP'.includes(c[0]) && /^[0-9]{8}$/.test(c.slice(9, 17))))
+      return {allow: false, reason: 'Use the live code in your member app'};
+    const mem = c.slice(1, 9), win = c.slice(9, 17);
+    if (Math.abs(parseInt(win, 10) - Math.floor(Date.now() / 30000)) > 2)
+      return {allow: false, reason: 'Old or copied code: open the member app for a fresh one'};
+    const k = c[0] === 'P' ? await hmacHex(key, 'P' + mem) : key;
+    if ((await hmacHex(k, mem + win)).slice(0, 6).toUpperCase() !== c.slice(17))
+      return {allow: false, reason: 'Old or copied code: open the member app for a fresh one'};
+    let ro = null; try { ro = JSON.parse(localStorage.getItem('gp_roster') || 'null'); } catch (e) {}
+    const row = ro && ro.m && ro.m[mem];
+    if (!row) return {allow: false, reason: 'Not on the member list on this tablet'};
+    if (!row[1] || row[1] < lagosToday()) return {allow: false, reason: row[2] || 'No active membership', name: row[0]};
+    queue({code: mem, door: 'Scan Station', allowed: true, at: new Date().toISOString()});
+    return {allow: true, name: row[0], reason: 'Offline: will sync when the internet is back'};
+  }
+  function queue(ev) {
+    let q = []; try { q = JSON.parse(localStorage.getItem('gp_queue') || '[]'); } catch (e) {}
+    q.push(ev); localStorage.setItem('gp_queue', JSON.stringify(q.slice(-5000)));
+  }
+  async function flush() {
+    let q = []; try { q = JSON.parse(localStorage.getItem('gp_queue') || '[]'); } catch (e) {}
+    if (!q.length) return;
+    try {
+      const r = await fetch(C.url + '?key=' + encodeURIComponent(key) + '&action=record', {method: 'POST',
+        headers: {'content-type': 'application/json'}, body: JSON.stringify({events: q}), signal: AbortSignal.timeout(15000)});
+      if (r.ok) localStorage.setItem('gp_queue', '[]');
+    } catch (e) {}
+  }
+  syncRoster(); setInterval(syncRoster, 300000); setInterval(flush, 30000);
+
   async function check(code) {
     busy = true; show('', 'Checking…');
     try {
       const u = C.url + '?key=' + encodeURIComponent(key) + '&code=' + encodeURIComponent(code) + '&door=' + encodeURIComponent('Scan Station');
-      const j = await (await fetch(u)).json();
+      let j;
+      try { j = await (await fetch(u, {signal: AbortSignal.timeout(5000)})).json(); }
+      catch (netErr) { j = await offlineCheck(code); }      // no internet: decide on the tablet
       const first = j.name ? String(j.name).split(' ')[0] : '';
       if (j.allow) {
         const msg = (j.opened ? 'Door open. ' : j.bridge ? 'Door opening. ' : '') + 'You\\'re checked in.' + (j.reason && j.reason !== 'Membership active' ? ' ' + j.reason : '');
