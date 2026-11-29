@@ -1078,7 +1078,9 @@ def _rewards(sc, m, prof, at):
 def _class_list(sc, m, days_ahead=14, limit=None, title=None, prefix="c"):
     """Upcoming classes as rows: time, name and day, and a Book / Booked button."""
     now = datetime.now(gw.APP_TZ).replace(tzinfo=None)
-    classes = [c for c in gw._fetch_classes(sc, m["gym_id"]) if now <= c["_start"] <= now + timedelta(days=days_ahead)]
+    # upcoming classes, plus ones that finished in the last 24 hours (shown as ended, no booking)
+    classes = [c for c in gw._fetch_classes(sc, m["gym_id"])
+               if now - timedelta(hours=24) <= c["_start"] <= now + timedelta(days=days_ahead)]
     if title:
         gw._md(f'<div class="mp2-cap">{gw._esc(title)}</div>')
     if not classes:
@@ -1119,6 +1121,10 @@ def _class_list(sc, m, days_ahead=14, limit=None, title=None, prefix="c"):
             b.markdown(f'<div class="mp2-cn"><b>{gw._esc(c.get("name") or "Class")}</b>'
                        f'<span>{c["_start"]:%a %d %b}{places}</span></div>', unsafe_allow_html=True)
             if not ready:
+                continue
+            if c["_start"] < now:                  # already started or finished: no booking or cancelling
+                d.markdown('<span style="color:#93A1B8;font-size:13px">'
+                           + ("You were booked" if cid in mine else "Ended") + '</span>', unsafe_allow_html=True)
                 continue
             if cid in mine or cid in waiting:
                 label = "Booked ✓" if cid in mine else "On waitlist"
