@@ -342,32 +342,9 @@ def render_balances(supabase, gym_id):
     total = sum(float(r["balance_owed"]) for r in owing)
     gw.kpi_row([("Owed to you", _naira(total), "amber", f"{len(owing)} member{'s' if len(owing) != 1 else ''}")])
     members, _ = gw.fetch_members(supabase, gym_id, archived=False, include_photo=False)
-    with st.expander("Add a balance owed", expanded=not owing, icon=":material/add_card:"):
-        if members.empty:
-            st.caption("Add members first.")
-        else:
-            names = dict(zip(members["id"], members["full_name"]))
-            with st.form("bal_add", border=False):
-                mid = st.selectbox("Member", list(names), index=None, format_func=lambda i: names.get(i, ""),
-                                   placeholder="Choose a member")
-                c1, c2 = st.columns(2)
-                amount = c1.number_input("Amount they owe (₦)", min_value=0, step=1000)
-                note = c2.text_input("Note (optional)", placeholder="e.g. rest of December fee")
-                if st.form_submit_button("Add balance", type="primary"):
-                    if not mid or amount <= 0:
-                        st.error("Choose the member and the amount.")
-                    else:
-                        import gympulse_charges as gch
-                        import gympulse_door as gdoor
-                        ok, err = gch.request(supabase, gym_id, mid, amount, note.strip() or "Balance added by staff",
-                                              gdoor._who())
-                        if not ok:
-                            st.error(err or "Could not add it.")
-                        else:
-                            st.session_state["bal_flash"] = (
-                                f"{_naira(amount)} is waiting for {names.get(mid)} to approve it in their member app. "
-                                "It goes on their balance once they do.")
-                            st.rerun()
+    st.caption("Members can't owe in GymPulse AI: everything is paid on the spot, by QR, cash, transfer or POS. "
+               "Balances here were brought over from your old software. Members clear them by scanning the "
+               "Pay balance QR, or record a payment below.")
     try:                                          # charges waiting for the member's OK, and disputed ones
         import gympulse_charges as gch
         gch.render_staff(supabase, gym_id, dict(zip(members["id"], members["full_name"])) if not members.empty else None)

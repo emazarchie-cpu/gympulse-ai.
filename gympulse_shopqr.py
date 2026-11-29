@@ -253,6 +253,26 @@ def _render_buy(sc, g, gmp, kind="all"):
         _go(url)
 
 
+def start_desk(gym_id, items, total, buyer="", phone=""):
+    """A Paystack payment for a sale rung up at the front desk, paid by the customer scanning the QR on screen.
+    Recorded like a QR shop order once paid (apply). Returns (reference, url) or (None, message)."""
+    import gympulse_memberpay as gmp
+    sc = gmp._service()
+    acc = gmp.gym_account(sc, gym_id) if sc is not None else None
+    if not acc:
+        return None, "Online payments aren't set up for this gym yet (Grow → Collect renewals)."
+    ref = f"gs-{str(gym_id)[:8]}-{uuid.uuid4().hex[:12]}"
+    r = gmp._paystack("POST", "/transaction/initialize", json={
+        "email": f"shop{uuid.uuid4().hex[:10]}@members.usegympulseai.com",
+        "amount": int(round(float(total) * 100)), "currency": "NGN", "reference": ref,
+        "subaccount": acc["subaccount"], "bearer": "subaccount",
+        "callback_url": f"{gw.APP_URL}/?{DONE_PARAM}=1",
+        "metadata": {"source": "gympulse_shop", "gym_id": gym_id, "items": items, "desk": True,
+                     "buyer": (buyer or "").strip()[:80], "phone": (phone or "").strip()[:30]}})
+    url = (r.get("data") or {}).get("authorization_url") if r.get("status") else None
+    return (ref, url) if url else (None, "We couldn't open a payment. Try again, or take cash, transfer or POS.")
+
+
 def apply(reference, sc=None):
     """Check a shop payment with Paystack and record the order (once). Returns (ok, message, details)."""
     import gympulse_memberpay as gmp
