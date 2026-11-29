@@ -71,7 +71,7 @@ try { key = localStorage.getItem('gp_scan_key'); } catch (e) {}
 if (!key) {
   app.innerHTML = '<div class="setup"><h1>Set up this Scan Station</h1><p>Open it from GymPulse AI: Settings, Check-in devices, Scan Station, on this tablet.</p></div>';
 } else {
-  app.innerHTML = '<div><h1>Check in here</h1><p>Hold the QR code in your member app up to the camera.</p></div>' +
+  app.innerHTML = '<div><h1>Check in here</h1><p>Open your member app and hold the live QR code up to the camera.</p></div>' +
     '<div class="cam"><video id="v" playsinline muted></video><div class="frame"></div></div><div class="res" id="r">Ready</div>';
   const pop = document.createElement('div'); pop.className = 'pop'; document.body.appendChild(pop);
   const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>';
@@ -94,7 +94,7 @@ if (!key) {
       const j = await (await fetch(u)).json();
       const first = j.name ? String(j.name).split(' ')[0] : '';
       if (j.allow) {
-        const msg = (j.opened ? 'Door open. ' : '') + 'You\\'re checked in.' + (j.reason && j.reason !== 'Membership active' ? ' ' + j.reason : '');
+        const msg = (j.opened ? 'Door open. ' : j.bridge ? 'Door opening. ' : '') + 'You\\'re checked in.' + (j.reason && j.reason !== 'Membership active' ? ' ' + j.reason : '');
         show('ok', 'Welcome' + (first ? ', ' + first : '') + '!', msg); popup(true, 'Welcome' + (first ? ', ' + first : '') + '!', msg);
       } else {
         const why = j.reason || j.error || 'Not recognised';
@@ -123,8 +123,12 @@ def render_setup(supabase, gym_id):
     """Settings → Check-in devices: open the station on a tablet."""
     st.markdown("**Scan Station: a tablet or old phone as your check-in point**")
     st.caption("No scanner or turnstile needed. Put a tablet or spare phone on a stand at the desk, facing the door. "
-               "Members hold up the QR in their member app; the screen shows a green welcome or a red reason, and the "
-               "visit is recorded. Door rules, plans and branch access all apply.")
+               "Members hold up the live QR in their member app (it changes every 30 seconds, so saved pictures and "
+               "screenshots are refused). Only members with an active membership get the green welcome; door rules, "
+               "plans and branch access all apply, and the visit is recorded.")
+    st.caption("The door: with a Hikvision terminal and the door bridge running, the bridge opens it within about 2 "
+               "seconds of a green scan, alongside face, fingerprint and card. Without one, add a smart relay's link as "
+               "the Door opener link below.")
     if st.session_state.get("role") == "staff":
         st.caption("Ask the owner to set it up: the link contains your gym's door key.")
         return
