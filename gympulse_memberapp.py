@@ -67,12 +67,12 @@ body{margin:0;font-family:'Instrument Sans',system-ui,sans-serif;background:tran
   border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:14px 16px}
 .t b{display:block;font-size:16px;font-weight:600} .t span{display:block;color:#93A1B8;font-size:13px;margin-top:4px;line-height:1.4}
 .code{font-variant-numeric:tabular-nums;color:#B7F34A;font-weight:600;font-size:13px;margin-top:8px;letter-spacing:.5px}
-.q{background:#fff;border-radius:12px;padding:8px;width:132px;height:132px;flex:none}
+.q{background:#fff;border-radius:12px;padding:6px;width:184px;height:184px;flex:none}
 .q img,.q svg{width:100%;height:100%;display:block}
 .bar{height:3px;background:rgba(255,255,255,.1);border-radius:2px;margin-top:10px;overflow:hidden}
 .bar i{display:block;height:100%;background:#B7F34A;width:100%}
 </style></head><body><div class="c"><div class="t"><b>Door and check-in</b>
-<span>Hold this to the reader. It changes every 30 seconds and keeps working with no signal.</span>
+<span>Hold this to the reader, with your screen brightness up. It changes every 30 seconds and works with no signal.</span>
 <div class="code" id="cd">MEMBER</div><div class="bar"><i id="br"></i></div></div><div class="q" id="q"></div></div>
 <script>QRJS</script><script>
 const C = CFG; const enc = new TextEncoder();
@@ -86,11 +86,11 @@ async function tick(){
   const sig = await crypto.subtle.sign('HMAC', await keyP, enc.encode(C.m + win));
   const hex = Array.from(new Uint8Array(sig)).map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,6).toUpperCase();
   const qr = qrcode(0, 'M'); qr.addData('P' + C.m + win + hex); qr.make();
-  document.getElementById('q').innerHTML = qr.createSvgTag({cellSize:4, margin:0, scalable:true});
+  document.getElementById('q').innerHTML = qr.createSvgTag({cellSize:4, margin:3, scalable:true});
 }
 tick(); setInterval(tick, 500);
 </script></body></html>""".replace("QRJS", _qr_js()).replace("CFG", cfg)
-    components.html(html, height=176)
+    components.html(html, height=236)
 
 
 # ------------------------------------------------------------------ 2 · freeze it yourself

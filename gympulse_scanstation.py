@@ -85,7 +85,7 @@ if (!key) {
   function tick() {
     if (!busy && v.readyState === v.HAVE_ENOUGH_DATA) {
       cv.width = v.videoWidth; cv.height = v.videoHeight; cx.drawImage(v, 0, 0);
-      const d = cx.getImageData(0, 0, cv.width, cv.height), q = jsQR(d.data, d.width, d.height, {inversionAttempts: 'dontInvert'});
+      const d = cx.getImageData(0, 0, cv.width, cv.height), q = jsQR(d.data, d.width, d.height, {inversionAttempts: 'attemptBoth'});
       if (q && q.data && (q.data !== last || Date.now() - lastAt > 8000)) { last = q.data; lastAt = Date.now(); check(q.data); }
     }
     requestAnimationFrame(tick);
