@@ -267,12 +267,123 @@ def fill_design(design, values):
     return d
 
 
+HEX = re.compile(r"^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
+
+
+def norm_hex(text):
+    """'1f2a44', '#1F2A44' or '#1fa' -> '#1F2A44' / '#11FFAA'; None when it isn't a colour code."""
+    m = HEX.match(str(text or "").strip())
+    if not m:
+        return None
+    h = m.group(1)
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    return "#" + h.upper()
+
+
+def colours_from_image(data, n=5):
+    """The main colours of a logo or photo, strongest first, as colour codes. Transparent pixels and
+    near-white / near-black backgrounds are skipped unless the logo has nothing else."""
+    if not data:
+        return []
+    try:
+        import io
+        from PIL import Image
+        im = Image.open(io.BytesIO(data))
+        im.draft("RGB", (300, 300))
+        im.thumbnail((160, 160))
+        im = im.convert("RGBA")
+        px = [(r, g, b_) for r, g, b_, a in im.getdata() if a > 128]
+        if not px:
+            return []
+
+        def vivid(c):
+            mx, mn = max(c), min(c)
+            return mx - mn > 28 and 30 < mx and mn < 235
+        keep = [c for c in px if vivid(c)] or px
+        pal = Image.new("RGB", (len(keep), 1))
+        pal.putdata(keep)
+        q = pal.quantize(colors=min(8, max(1, len(set(keep)))), method=Image.Quantize.MEDIANCUT)
+        counts = sorted(q.getcolors() or [], reverse=True)
+        p = q.getpalette()
+        out = []
+        for _cnt, idx in counts:
+            r, g, b_ = p[idx * 3: idx * 3 + 3]
+            h = f"#{r:02X}{g:02X}{b_:02X}"
+            if all(sum(abs(int(h[i:i + 2], 16) - int(o[i:i + 2], 16)) for i in (1, 3, 5)) > 60 for o in out):
+                out.append(h)
+            if len(out) >= n:
+                break
+        return out
+    except Exception:
+        return []
+
+
+def _ink(hexcode):
+    r, g, b_ = (int(hexcode[i:i + 2], 16) for i in (1, 3, 5))
+    return "#0A0F1E" if 0.2126 * r + 0.7152 * g + 0.0722 * b_ > 150 else "#FFFFFF"
+
+
+def _logo_colours(url):
+    cache = st.session_state.setdefault("_logo_cols", {})
+    if url and url not in cache:
+        import gympulse_campaigns as gcamp
+        cache[url] = colours_from_image(gcamp._fetch_image(url))
+    return cache.get(url, []) if url else []
+
+
+def _accent_picker(k, current, gym_color, logo_url=""):
+    """Type the gym's colour code (as in Canva, e.g. #1F2A44) and see the colour beside it."""
+    gym_color = norm_hex(gym_color) or "#B7F34A"
+    start = norm_hex(current) or gym_color
+    st.session_state.setdefault(f"{k}_hex", start)
+    typed = st.session_state[f"{k}_hex"]
+    good = norm_hex(typed)
+    shown = good or start
+    # 1 · from the logo: tap a colour (no code needed)
+    up = st.session_state.get(f"{k}_logo_up")
+    found = colours_from_image(up.getvalue()) if up is not None else _logo_colours(logo_url)
+    if found:
+        st.markdown("<div style='color:#93A1B8;font-size:13.5px;margin:4px 0 6px'>Colours in your logo: tap one</div>",
+                    unsafe_allow_html=True)
+        st.markdown("<style>" + "".join(
+            f'html body .stApp.stApp.stApp div.stElementContainer[class*="st-key-{k}_lc{i}"] div button[kind] {{ background: {c} !important; background-color: {c} !important; color: {_ink(c)} !important; '
+            f'border: 1px solid rgba(255,255,255,.18) !important; font-variant-numeric: tabular-nums; }}'
+            for i, c in enumerate(found)) + "</style>", unsafe_allow_html=True)
+        cols = st.columns(len(found))
+        for i, c in enumerate(found):
+            cols[i].button(c, key=f"{k}_lc{i}", use_container_width=True,
+                           on_click=lambda c=c: st.session_state.__setitem__(f"{k}_hex", c))
+    # 2 · type the code (as in Canva)
+    c1, c2 = st.columns([0.18, 1], vertical_alignment="bottom")
+    c1.markdown(f'<div title="{shown}" style="width:46px;height:46px;border-radius:10px;background:{shown};'
+                'box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);margin-bottom:2px"></div>', unsafe_allow_html=True)
+    c2.text_input("Accent colour code", key=f"{k}_hex", max_chars=7, placeholder="#1F2A44",
+                  help="Type your gym's colour code, the 6-character code from Canva, your logo file or your "
+                       "designer, for example #1F2A44. Your gym colour from email branding is filled in to start.")
+    # 3 · don't know it? pick by eye, or find it from the logo
+    with st.expander("Don't know your colour code?"):
+        st.caption("Pick the colour by eye, or add your logo and tap one of its colours above.")
+        st.color_picker("Pick by eye", value=shown, key=f"{k}_wheel",
+                        on_change=lambda: st.session_state.__setitem__(f"{k}_hex",
+                                                                       str(st.session_state[f"{k}_wheel"]).upper()))
+        if not logo_url:
+            st.file_uploader("Your logo (PNG or JPG)", type=["png", "jpg", "jpeg", "webp"], key=f"{k}_logo_up",
+                             help="Only used to find its colours here. Add it for good in Settings, Email branding.")
+    if not good:
+        st.caption(f"\"{typed}\" isn't a colour code. Use # and 6 letters or numbers, for example #1F2A44.")
+    elif shown != gym_color:
+        st.button("Use my gym colour", key=f"{k}_hex_reset", type="tertiary",
+                  on_click=lambda: st.session_state.__setitem__(f"{k}_hex", gym_color))
+    return shown
+
+
 def _design_controls(k, design, b):
     """Style (by picture), background, accent colour, headline and sign-off. Returns the chosen design."""
     d = _clean(design)
     st.session_state.setdefault(f"{k}_style", d["style"])
     gw._md('<div class="tpl-rule" style="margin:16px 0 12px"></div><div class="tpl-h">Design</div>')
-    accent = st.session_state.get(f"{k}_accent") or d.get("accent") or b["color"]
+    accent = (norm_hex(st.session_state.get(f"{k}_hex")) or norm_hex(d.get("accent")) or b["color"])
     cols = st.container(key="tpl_styles").columns(4)
     for i, (key, (label, hint)) in enumerate(STYLES.items()):
         with cols[i]:
@@ -281,11 +392,9 @@ def _design_controls(k, design, b):
                 st.session_state[f"{k}_style"] = key
                 st.rerun()
     style = st.session_state[f"{k}_style"]
-    c1, c2 = st.columns([1.3, 1])
-    theme = c1.radio("Background", ["light", "dark"], format_func={"light": "White", "dark": "Black"}.get,
+    theme = st.radio("Background", ["light", "dark"], format_func={"light": "White", "dark": "Black"}.get,
                      index=1 if d["theme"] == "dark" else 0, horizontal=True, key=f"{k}_theme")
-    picked = c2.color_picker("Accent colour", value=d.get("accent") or b["color"], key=f"{k}_accent",
-                             help="Starts as your gym colour from email branding.")
+    picked = _accent_picker(k, d.get("accent") or b["color"], b["color"], b.get("logo_url", ""))
     out = {"style": style, "theme": theme}
     if picked and picked.lower() != str(b["color"]).lower():
         out["accent"] = picked

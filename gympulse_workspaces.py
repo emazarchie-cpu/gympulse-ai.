@@ -2912,6 +2912,10 @@ def render_member_profile(supabase, gym_id, member_id, assess_fn):
                      "reader that types the code checks the member in automatically.")
             st.button("Check in now", key="prof_checkin", on_click=_do_checkin,
                       args=(supabase, gym_id, member_id, name))
+            if st.session_state.get("ck_stop") or st.session_state.get("ck_flash_warn"):
+                render_stop_box(supabase, gym_id, profile=True)
+            elif st.session_state.get("ck_flash"):
+                st.success(st.session_state.pop("ck_flash"))
             if mine.empty:
                 st.caption("No check-ins yet.")
             else:
@@ -5308,9 +5312,56 @@ def _recently_checked_in(supabase, gym_id, member_id, minutes=DUPLICATE_WINDOW_M
         return False
 
 
-def _do_checkin(supabase, gym_id, member_id, name, use_class=False, source="front_desk"):
+def door_verdict(member_id):
+    """The door rules' answer for one member today: {action: allow|warn|stop, reason}, or None when unknown."""
+    try:
+        import gympulse_admin as gadm
+        sc = gadm.service_client()
+        if sc is None:
+            return None
+        data = sc.rpc("door_verdict", {"p_member": member_id, "p_day": today_local().isoformat()}).execute().data
+        row = data[0] if isinstance(data, list) and data else data if isinstance(data, dict) else None
+        return row if row and row.get("action") else None
+    except Exception:
+        return None
+
+
+def render_stop_box(supabase, gym_id, profile=False):
+    """The door rules' answer after a front-desk check-in: a warning, or a stop with what staff can do."""
+    warn = st.session_state.pop("ck_flash_warn", None)
+    if warn:
+        st.warning(warn, icon=":material/warning:")
+    stop = st.session_state.get("ck_stop")
+    if stop:
+        first = (stop["name"] or "").split(" ")[0] or "This member"
+        with st.container(border=True):
+            st.error(f"**Don't let {first} in yet.** {stop['reason']}.", icon=":material/block:")
+            c1, c2, c3 = st.columns(3)
+            if not profile and c1.button("Open their profile", key="ck_stop_prof", type="primary",
+                                         use_container_width=True):
+                st.session_state.pop("ck_stop", None)
+                open_profile(stop["id"], back_page="Check-in")
+                st.rerun()
+            if c2.button("Let them in anyway", key="ck_stop_ok", use_container_width=True):
+                _do_checkin(supabase, gym_id, stop["id"], stop["name"], stop["use_class"], stop["source"],
+                            override=True)
+                st.rerun()
+            if c3.button("Cancel", key="ck_stop_x", type="tertiary", use_container_width=True):
+                st.session_state.pop("ck_stop", None)
+                st.rerun()
+
+
+def _do_checkin(supabase, gym_id, member_id, name, use_class=False, source="front_desk", override=False):
     cid = st.session_state.get("ck_class_sel") if use_class else None
     first = (name or "").split(" ")[0] or "there"
+    st.session_state.pop("ck_stop", None)
+    v = None if override else door_verdict(member_id)
+    if v and v.get("action") == "stop":
+        # The door rules say no: don't check them in; staff can take payment or let them in anyway
+        st.session_state["ck_stop"] = {"id": member_id, "name": name, "reason": _text(v.get("reason")),
+                                       "use_class": use_class, "source": source}
+        st.session_state["ck_n"] = st.session_state.get("ck_n", 0) + 1
+        return
     if _recently_checked_in(supabase, gym_id, member_id):
         st.session_state["ck_flash"] = f"{first} is already checked in."
     else:
@@ -5318,6 +5369,10 @@ def _do_checkin(supabase, gym_id, member_id, name, use_class=False, source="fron
             result = record_checkin(supabase, gym_id, member_id, source, class_id=cid)
             st.session_state["ck_flash"] = (f"{first} is already checked in." if result == "duplicate"
                                             else f"Welcome, {first}! You're checked in.")
+            if v and v.get("action") == "warn" and result != "duplicate":
+                st.session_state["ck_flash_warn"] = f"{first}: {_text(v.get('reason'))}"
+            if override:
+                st.session_state["ck_flash_warn"] = f"{first} was let in by staff despite the door rules."
         except Exception as error:
             st.session_state["ck_flash"] = f"Could not check in: {error}"
     bump_data_version()
@@ -5484,6 +5539,7 @@ def render_checkin(supabase, gym_id):
     flash = st.session_state.pop("ck_flash", None)
     if flash:
         st.success(flash)
+    render_stop_box(supabase, gym_id)
     try:                                   # members warned or stopped at the door in the last 30 minutes
         import gympulse_door as _gdoor
         _gdoor.render_door_alerts(supabase, gym_id)
