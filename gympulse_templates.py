@@ -267,12 +267,44 @@ def fill_design(design, values):
     return d
 
 
+PALETTE = [("Lime", "#B7F34A"), ("Sky", "#38BDF8"), ("Coral", "#FF6B5B"), ("Amber", "#FFB020"),
+           ("Violet", "#8B7CF6"), ("Green", "#22C55E"), ("Red", "#E5484D"), ("Navy", "#1E3A8A"),
+           ("Charcoal", "#1F2937")]
+
+
+def _accent_picker(k, current, gym_color):
+    """Colour swatches to pick from (the gym's own colour first), or Custom for any colour."""
+    gym_color = str(gym_color or "#B7F34A")
+    opts = [("Gym colour", gym_color)] + [p for p in PALETTE if p[1].upper() != gym_color.upper()]
+    opts.append(("Custom", None))
+    names = [n for n, _ in opts]
+    hexes = dict(opts)
+    cur = str(current or gym_color).upper()
+    default = next((n for n, c in opts if c and c.upper() == cur), "Custom")
+    css = "".join(
+        f'div[class*="st-key-{k}_sw"] div[role="radiogroup"] > div:nth-of-type({i + 1}) label p::before {{ content: ""; display: inline-block; '
+        f'width: 14px; height: 14px; border-radius: 50%; margin-right: 7px; vertical-align: -2px; '
+        + (f"background: {c}; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }}" if c else
+           "border: 1.5px dashed rgba(255,255,255,.55); box-sizing: border-box; }")
+        for i, (_n, c) in enumerate(opts))
+    st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
+    with st.container(key=f"{k}_sw"):
+        pick = st.radio("Accent colour", names, index=names.index(default), horizontal=True, key=f"{k}_acc_pick",
+                        help="Used for the button, lines and headline marks. Gym colour comes from email branding.")
+    pick = pick or default
+    if pick == "Custom":
+        return st.color_picker("Custom colour", value=current or gym_color, key=f"{k}_accent")
+    return hexes[pick]
+
+
 def _design_controls(k, design, b):
     """Style (by picture), background, accent colour, headline and sign-off. Returns the chosen design."""
     d = _clean(design)
     st.session_state.setdefault(f"{k}_style", d["style"])
     gw._md('<div class="tpl-rule" style="margin:16px 0 12px"></div><div class="tpl-h">Design</div>')
-    accent = st.session_state.get(f"{k}_accent") or d.get("accent") or b["color"]
+    _pk = st.session_state.get(f"{k}_acc_pick")
+    accent = (dict(PALETTE).get(_pk) or (b["color"] if _pk == "Gym colour" else None)
+              or st.session_state.get(f"{k}_accent") or d.get("accent") or b["color"])
     cols = st.container(key="tpl_styles").columns(4)
     for i, (key, (label, hint)) in enumerate(STYLES.items()):
         with cols[i]:
@@ -281,11 +313,9 @@ def _design_controls(k, design, b):
                 st.session_state[f"{k}_style"] = key
                 st.rerun()
     style = st.session_state[f"{k}_style"]
-    c1, c2 = st.columns([1.3, 1])
-    theme = c1.radio("Background", ["light", "dark"], format_func={"light": "White", "dark": "Black"}.get,
+    theme = st.radio("Background", ["light", "dark"], format_func={"light": "White", "dark": "Black"}.get,
                      index=1 if d["theme"] == "dark" else 0, horizontal=True, key=f"{k}_theme")
-    picked = c2.color_picker("Accent colour", value=d.get("accent") or b["color"], key=f"{k}_accent",
-                             help="Starts as your gym colour from email branding.")
+    picked = _accent_picker(k, d.get("accent") or b["color"], b["color"])
     out = {"style": style, "theme": theme}
     if picked and picked.lower() != str(b["color"]).lower():
         out["accent"] = picked
