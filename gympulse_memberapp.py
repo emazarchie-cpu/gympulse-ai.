@@ -251,3 +251,33 @@ def promote_waitlist(sc, gym_id, class_id, class_name, when):
                                      "direction": "out", "status": "sent", "is_read": True, "body": text}).execute()
     except Exception:
         pass
+
+
+# ------------------------------------------------------------------ "You're checked in" on the member's phone
+def watch_checkin(m, gym_name):
+    """While the app is open, a pop-up the moment a check-in is recorded (Scan Station, door or front desk)."""
+    import gympulse_admin as gadm
+    raw = gadm.service_client()
+    if raw is None:
+        return
+    key = f"ck_seen_{m['id']}"
+
+    @st.fragment(run_every=5)
+    def _poll():
+        try:
+            row = (raw.table("checkins").select("id, checked_in_at").eq("member_id", m["id"])
+                   .order("checked_in_at", desc=True).limit(1).execute().data or [None])[0]
+        except Exception:
+            return
+        if not row:
+            return
+        if key not in st.session_state:                    # first look: remember, don't announce old visits
+            st.session_state[key] = row["id"]
+            return
+        if row["id"] != st.session_state[key]:
+            st.session_state[key] = row["id"]
+            at = pd.to_datetime(row["checked_in_at"], utc=True).tz_convert(gw.APP_TZ)
+            first = (gw._text(m.get("full_name")).split() or [""])[0]
+            st.toast(f"You're checked in at {gym_name}, {first}. {at:%-I:%M%p}. Have a good session!".replace("AM", "am")
+                     .replace("PM", "pm"), icon=":material/check_circle:")
+    _poll()
