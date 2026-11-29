@@ -1121,6 +1121,13 @@ if st.query_params.get("guide"):
     gtr.render_guide(supabase, st.query_params.get("guide"))
     st.stop()
 
+# Scan Station (?scan=1): a tablet at the desk checks members in with its camera (gympulse_scanstation)
+if st.query_params.get("scan"):
+    import gympulse_scanstation as gscan
+    gd.apply()
+    gscan.render()
+    st.stop()
+
 # The gym's public class timetable (?timetable=<gym code>): no login, book in the member app
 if st.query_params.get("timetable"):
     import gympulse_timetable as gtt
@@ -1794,8 +1801,8 @@ if gteam.is_trainer():                     # a personal trainer's own login: the
     MAIN_PAGES = ["My workspace", "Check-in"]
     MORE_PAGES = ["FAQs"]
 elif gteam.is_staff():
-    MAIN_PAGES = [p for p in MAIN_PAGES if p not in gteam.OWNER_ONLY]
-    MORE_PAGES = [p for p in MORE_PAGES if p not in gteam.OWNER_ONLY]
+    MAIN_PAGES = [p for p in MAIN_PAGES if p not in gteam.OWNER_ONLY and gteam.page_allowed(p)]
+    MORE_PAGES = [p for p in MORE_PAGES if p not in gteam.OWNER_ONLY and gteam.page_allowed(p)]
 else:
     MAIN_PAGES = ["Owner" if p == "Business Insights" else p for p in MAIN_PAGES]
     MORE_PAGES.insert(0, "Branches")             # a chain's HQ view, and where new branches are added
@@ -2464,8 +2471,8 @@ with st.container(key="top_nav"):
     page = st.session_state["current_page"]
     if gteam.is_trainer() and page not in gteam.TRAINER_PAGES:
         page = st.session_state["current_page"] = "My workspace"
-    elif gteam.is_staff() and page in gteam.OWNER_ONLY:
-        page = st.session_state["current_page"] = "Dashboard"
+    elif gteam.is_staff() and (page in gteam.OWNER_ONLY or not gteam.page_allowed(page)):
+        page = st.session_state["current_page"] = gteam.home_page()
     st.session_state["_rendered_page"] = page
 
     if page in MAIN_PAGES + MORE_PAGES and st.query_params.get("p") != page:

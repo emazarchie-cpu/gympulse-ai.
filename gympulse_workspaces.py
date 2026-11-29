@@ -6059,6 +6059,11 @@ def render_settings(supabase, owner_id, gym_id, log_out):
             "- **Self-service kiosk:** open the Check-in page on a tablet by the entrance.\n"
             "- **Doors, face and fingerprint terminals, and any device that calls a web address:** "
             "see Door access below. With door access off, the same link just records the visit.")
+        try:                                   # a tablet's camera as the check-in point
+            import gympulse_scanstation as _gscan
+            _gscan.render_setup(supabase, gym_id)
+        except Exception:
+            pass
         st.divider()
         import gympulse_door as _gdoor
         _gdoor.render_settings(supabase, gym_id)
