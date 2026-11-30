@@ -1,0 +1,5 @@
+rules:
+  - "You are strictly optimizing code performance, execution speed, and reducing slowness."
+  - "Do not make unauthorized edits to any visual elements, styles, templates, or HTML structures."
+  - "Never modify or rewrite frontend UI layout files (e.g., block edits in `src/components/`, `public/`, or any `.css`/`.tsx`/`.jsx` files)."
+  - "Focus your optimizations purely on backend endpoints, database queries, caching logic, data algorithms, and middleware bottlenecks."
