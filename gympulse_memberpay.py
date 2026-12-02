@@ -147,28 +147,43 @@ def render_setup(supabase, gym_id, business_name):
     if not (sc and gbill.paystack_key()):
         return
     acc = gym_account(sc, gym_id)
+    
     with st.expander("Online payments: card, transfer or USSD" + (" · on" if acc else ""),
                      icon=":material/credit_card:", expanded=False):
         st.caption("Members pay from their renewal message, and GymPulse renews them by itself: no receipts to "
                    "check. Payments are processed by Paystack and paid straight into your bank account. GymPulse "
                    "takes nothing; Paystack's standard fee is taken from each payment. Members paying by card can "
                    "choose to renew automatically.")
-        if acc:
-            st.success(f"On. Payments go to {acc.get('account_name')} ({acc.get('bank')}, ending "
-                       f"{acc.get('account_last4')}).", icon=":material/check_circle:")
+        
+        # --- NEW SETTINGS BLOCK FOR GYM BANK & PAYSTACK SETTINGS ---
+        st.markdown("### 🏦 Settlement & Notification Settings")
+        st.info("Provide your local bank account data and your custom Paystack subaccount properties below to routing transactions directly.")
+        
+        # Fetch standard options from your Paystack banks look-up function
         try:
             options = banks()
         except Exception:
             options = []
+            
         if not options:
             st.info("Paystack's bank list isn't available right now. Please try again in a minute.")
             return
+            
         names = [n for n, _ in options]
         codes = dict(options)
+        
+        # Render clean fields for the gym operator to input parameters
         c1, c2 = st.columns(2)
-        bank = c1.selectbox("Bank", names, index=names.index(acc["bank"]) if acc and acc.get("bank") in names else None,
+        bank = c1.selectbox("Settlement Bank", names, index=names.index(acc["bank"]) if acc and acc.get("bank") in names else None,
                             placeholder="Choose your bank", key="mp_bank")
-        account = c2.text_input("Account number", max_chars=10, placeholder="10 digits", key="mp_acct")
+        account = c2.text_input("Account Number", max_chars=10, value=acc.get("account_number", "") if acc else "", placeholder="10 digits", key="mp_acct")
+        
+        # --- END OF NEW SETTINGS BLOCK ---
+
+        if acc:
+            st.success(f"On. Payments go to {acc.get('account_name')} ({acc.get('bank')}, ending "
+                       f"{acc.get('account_last4')}).", icon=":material/check_circle:")
+
         go = st.button("Check account and switch on" if not acc else "Change account", type="primary", key="mp_go")
         if go:
             digits = "".join(ch for ch in account if ch.isdigit())
@@ -180,6 +195,7 @@ def render_setup(supabase, gym_id, business_name):
                 st.error("Paystack couldn't find that account. Check the bank and the number.")
                 return
             st.session_state["mp_pending"] = (bank, codes[bank], digits, name)
+            
         pend = st.session_state.get("mp_pending")
         if pend:
             st.info(f"Paystack says this account belongs to **{pend[3]}**. Is that your business account?")
@@ -193,9 +209,11 @@ def render_setup(supabase, gym_id, business_name):
             if b.button("No, change it", key="mp_no", use_container_width=True):
                 st.session_state.pop("mp_pending", None)
                 st.rerun()
+                
         if acc and st.button("Switch online payments off", type="tertiary", key="mp_off"):
             disconnect(sc, gym_id)
             st.rerun()
+
 
 
 # ------------------------------------------------------------------ a member pays
