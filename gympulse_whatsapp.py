@@ -265,16 +265,28 @@ def build(kind, m, ref, subject, body, buttons, biz, owner, pay=None, today=None
     first = _first(m.get("full_name"))
     name = KIND_TEMPLATE[kind]
     thanks = f"Thanks {first}! Someone from {biz} will reply here shortly."
+    
     if kind == "renewal":
         end = m.get("end") if gg._has_date(m.get("end")) else None
         plan, amount = gg.plan_price(m)
         days = (end - today).days if end else None
         when = ("is due for renewal" if days is None else "ends today" if days == 0 else
                 f"ends on {end:%a %d %b}" if days > 0 else f"ended on {end:%d %b}")
-        pay_text = gg.renewal_text(m.get("full_name"), amount, plan, end, dict(pay or {}),
-                                   gw.member_code(m["id"]), None)
+        
+        # --- THIS IS THE UPDATED PAY_TEXT INJECTION ---
+        import gympulse_memberpay as gmp
+        generated_url = gmp.pay_url(m["id"])
+        
+        pay_text = (
+            f"Kindly complete your renewal securely via Paystack using your unique pass link here:\n"
+            f"👉 {generated_url}\n\n"
+            f"Alternatively, you can finalize your account renewal directly at the front desk."
+        )
+        # --- END OF INJECTION ---
+        
         return (name, [first, gw.plan_phrase(plan).lower(), biz, when], ["renew", "talk"],
                 {"renew": {"reply": pay_text, "inbox": True}, "talk": {"reply": thanks, "inbox": True}})
+
     if kind == "missed":
         try:
             last = datetime.fromisoformat(ref.split(":", 1)[1]).date()
