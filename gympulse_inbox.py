@@ -269,7 +269,17 @@ def _bubble(r, last_day):
         note += ", answered by the assistant"
     if side == "in" and meta.get("handoff"):
         note += ", for staff" + (f": {meta.get('reason')}" if meta.get("reason") else "")
-    if side == "out" and status in ("failed", "manual"):
+    if side == "out" and r.get("channel") == "email":
+        email_status_labels = {
+            "sent": "Sent", "delivered": "Delivered", "delayed": "Delivery delayed",
+            "opened": "Opened", "clicked": "Clicked", "bounced": "Bounced",
+            "complained": "Marked as spam", "failed": "Failed",
+            "suppressed": "Suppressed", "manual": "Sent manually",
+        }
+        label = email_status_labels.get(status.lower())
+        if label:
+            note += ", " + label
+    elif side == "out" and status in ("failed", "manual"):
         note += ", not delivered" if status == "failed" else ", sent from your phone"
     return (pre + f'<div class="ibx-b {side}">'
             + (f'<span class="subj">{gw._esc(subj)}</span>' if subj and r.get("channel") == "email" else "")
