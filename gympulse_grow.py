@@ -461,7 +461,13 @@ def render_collect(supabase, gym_id, owner_id):
         successful_paystack = sum(1 for r in pay_rows if "paystack" in str(r.get("method") or "").lower())
     except Exception:
         successful_paystack = sum(1 for r in attempt_rows if r.get("status") == "succeeded")
-    failed_attempts = sum(1 for r in attempt_rows if r.get("status") == "failed")
+    successful_renewal_keys = {(str(r.get("member_id")), str(r.get("renewal_date")))
+                               for r in attempt_rows if r.get("status") == "succeeded"}
+    failed_attempts = sum(
+        1 for r in attempt_rows
+        if r.get("status") == "failed"
+        and (str(r.get("member_id")), str(r.get("renewal_date"))) not in successful_renewal_keys
+    )
     upcoming_count = int((due["days_left"] >= 0).sum())
     due_ids = {str(r["id"]) for _, r in due.iterrows()}
     automatic_due = len(due_ids.intersection(auto_ids))
