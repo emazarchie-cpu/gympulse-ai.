@@ -585,6 +585,10 @@ def charge_due(sc, dry_run=False, log=print, today=None):
                 continue
             if any(x.get("status") in ("succeeded", "processing", "needs_review") for x in rows):
                 continue
+            # Never make more than one attempt for the same member in one
+            # local calendar day, even if the workflow is manually rerun.
+            if any(str(x.get("created_at") or "")[:10] == today.isoformat() for x in rows):
+                continue
             attempt_no = max([int(x.get("attempt_number") or 0) for x in rows] or [0]) + 1
             if attempt_no > 3:
                 continue
