@@ -286,11 +286,20 @@ async def resend_webhook(request: Request):
     try:
         sb.table("resend_webhook_events").insert({"event_id": event_id, "event": event, "email_id": email_id, "payload": payload, "status": "processing", "received_at": datetime.now(timezone.utc).isoformat()}).execute()
     except Exception:
-        existing = (sb.table("resend_webhook_events").select("status").eq("event_id", event_id).limit(1).execute().data or [])
+        existing = (sb.table("resend_webhook_events").select("status,received_at").eq("event_id", event_id).limit(1).execute().data or [])
         if existing and existing[0].get("status") == "processed":
             return {"received": True, "duplicate": True}
         if not existing:
             return Response(status_code=500, content="Could not persist Resend event")
+        prior = existing[0]
+        if prior.get("status") == "processing":
+            try:
+                claimed_at = datetime.fromisoformat(str(prior.get("received_at")).replace("Z", "+00:00"))
+                age_seconds = (datetime.now(timezone.utc) - claimed_at).total_seconds()
+            except (TypeError, ValueError):
+                age_seconds = 0
+            if age_seconds < 600:
+                return {"received": True, "duplicate": True, "processing": True}
         sb.table("resend_webhook_events").update({"status": "processing", "received_at": datetime.now(timezone.utc).isoformat(), "payload": payload, "error": None}).eq("event_id", event_id).execute()
     try:
         matched = (sb.table("messages").select("id,member_id").eq("provider_id", email_id).eq("channel", "email").eq("direction", "out").limit(1).execute().data or [])
