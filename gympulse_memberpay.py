@@ -400,6 +400,17 @@ def apply(reference, sc=None):
                                              "exp": f"{auth.get('exp_month')}/{auth.get('exp_year')}", "on": True,
                                              "since": today.isoformat()})
         info["auto"] = True
+        try:
+            sc.table("renewal_preferences").upsert({
+                "member_id": m["id"], "gym_id": m["gym_id"], "automatic_enabled": True,
+                "consent_at": datetime.now(timezone.utc).isoformat(), "consent_source": "Paystack checkout",
+                "authorization_last4": auth.get("last4"),
+                "authorization_brand": gw._text(auth.get("card_type")).strip().title(),
+                "next_renewal_date": info.get("until").isoformat() if info.get("until") else None,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }, on_conflict="member_id").execute()
+        except Exception:
+            pass
     send_receipt(sc, m, paid, plan, info.get("until"))
     return True, f"Payment received. Your membership is active until {info['until']:%d %B %Y}.", info
 
@@ -508,7 +519,9 @@ def _apply_balance(sc, d, md, reference):
 
 # ------------------------------------------------------------------ automatic card renewals (daily job)
 def charge_due(sc, dry_run=False, log=print, today=None):
-    """Charge saved cards for memberships ending today (or up to 3 days ago). One try per renewal date.
+    """Charge explicitly authorised reusable cards on the membership end date.
+    Up to three distinct attempts are allowed; a processing/ambiguous attempt is
+    never blindly repeated. The unique reference is persisted before Paystack is called.
     Returns (charged, failed)."""
     today = today or gw.today_local()
     accounts = _load(sc, SUB_KEY)
@@ -521,40 +534,91 @@ def charge_due(sc, dry_run=False, log=print, today=None):
             if not card.get("on") or not card.get("auth"):
                 continue
             try:
-                m, (plan, amount) = _member(sc, member_id)
+                m, price = _member(sc, member_id)
+                if not m or not price:
+                    continue
+                plan, amount = price
             except Exception:
                 continue
-            if not m or m.get("archived") or amount <= 0 or not m.get("membership_end"):
+            if m.get("archived") or amount <= 0 or not m.get("membership_end"):
                 continue
             end = date.fromisoformat(str(m["membership_end"])[:10])
+            # Do not charge early. The worker may catch up after downtime, but
+            # only within the defined three-day recovery window.
             if not (0 <= (today - end).days <= AUTO_CHARGE_GRACE):
                 continue
-            key = f"auto:{member_id}:{end.isoformat()}"
             try:
-                tried = sc.table("billing_events").select("ref").eq("ref", key).limit(1).execute().data
-            except Exception:
-                tried = []
-            if tried:
+                rows = (sc.table("renewal_attempts").select("*").eq("member_id", member_id)
+                        .eq("renewal_date", end.isoformat()).order("attempt_number", desc=True).execute().data or [])
+            except Exception as error:
+                log(f"    renewal tracking unavailable for {member_id}: {error}")
+                failed += 1
                 continue
-            log(f"  {m.get('full_name')}: NGN {amount:,.0f} by saved card" + (" (dry run)" if dry_run else ""))
+            if any(x.get("status") in ("succeeded", "processing", "needs_review") for x in rows):
+                continue
+            attempt_no = max([int(x.get("attempt_number") or 0) for x in rows] or [0]) + 1
+            if attempt_no > 3:
+                continue
+            ref = f"ga-{str(member_id).replace('-', '')[:8]}-{end:%y%m%d}-{attempt_no}"
+            log(f"  {m.get('full_name')}: NGN {amount:,.0f by authorised card, attempt {attempt_no}/3"
+                + (" (dry run)" if dry_run else ""))
             if dry_run:
                 continue
-            sc.table("billing_events").insert({"gym_id": gym_id, "kind": "paystack", "ref": key}).execute()
-            ref = f"ga-{str(member_id)[:8]}-{uuid.uuid4().hex[:12]}"
-            r = _paystack("POST", "/transaction/charge_authorization", json={
-                "email": card.get("email") or _email_for(m), "amount": int(round(amount * 100)),
-                "authorization_code": card["auth"], "reference": ref, "subaccount": acc["subaccount"],
-                "bearer": "subaccount",
-                "metadata": {"source": "gympulse_member", "gym_id": gym_id, "member_id": member_id, "plan": plan,
-                             "auto_renew": True, "email": card.get("email")}})
-            if r.get("status") and (r.get("data") or {}).get("status") == "success":
-                ok, msg, _ = apply(ref, sc)
-                charged += ok
-                log(f"    {msg}")
-            else:
-                failed += 1
-                log(f"    card charge didn't go through: {(r.get('data') or {}).get('gateway_response') or r.get('message')}")
+            try:
+                sc.table("renewal_attempts").insert({
+                    "gym_id": gym_id, "member_id": member_id, "renewal_date": end.isoformat(),
+                    "attempt_number": attempt_no, "amount": float(amount), "currency": "NGN",
+                    "paystack_reference": ref, "status": "processing",
+                }).execute()
+            except Exception:
+                # A concurrent worker or previous invocation already claimed it.
+                continue
+            try:
+                r = _paystack("POST", "/transaction/charge_authorization", json={
+                    "email": card.get("email") or _email_for(m), "amount": int(round(amount * 100)),
+                    "authorization_code": card["auth"], "reference": ref, "subaccount": acc["subaccount"],
+                    "bearer": "subaccount",
+                    "metadata": {"source": "gympulse_member", "gym_id": gym_id, "member_id": member_id,
+                                 "plan": plan, "auto_renew": True, "email": card.get("email"),
+                                 "renewal_date": end.isoformat(), "attempt": attempt_no}})
+                data = r.get("data") or {}
+                if r.get("status") and data.get("status") == "success":
+                    ok, msg, _ = apply(ref, sc)
+                    status = "succeeded" if ok else "needs_review"
+                    sc.table("renewal_attempts").update({"status": status, "gateway_message": msg,
+                        "updated_at": datetime.now(timezone.utc).isoformat()}).eq("paystack_reference", ref).execute()
+                    charged += int(bool(ok))
+                    failed += int(not ok)
+                    log(f"    {msg}")
+                elif data.get("status") in ("pending", "processing"):
+                    # Keep processing: do not issue a second charge while Paystack
+                    # may still complete the first one. The webhook will settle it.
+                    log("    Paystack is still processing; waiting for webhook confirmation.")
+                else:
+                    reason = data.get("gateway_response") or r.get("message") or "Payment declined"
+                    sc.table("renewal_attempts").update({"status": "failed", "gateway_message": str(reason)[:500],
+                        "updated_at": datetime.now(timezone.utc).isoformat()}).eq("paystack_reference", ref).execute()
+                    failed += 1
+                    _notify_renewal_failure(sc, m, reason)
+                    log(f"    card charge failed: {reason}")
+            except Exception as error:
+                # Ambiguous network errors remain processing until verified by
+                # Paystack/webhook; never risk a duplicate debit.
+                log(f"    charge result uncertain for {ref}; awaiting webhook/reconciliation: {error}")
     return charged, failed
+
+
+def _notify_renewal_failure(sc, member, reason):
+    """Send an approved utility template after a failed automatic renewal."""
+    try:
+        import gympulse_whatsapp as gwa
+        number = gwa.to_digits(member.get("phone"))
+        if not (number and gwa.ready() and not member.get("whatsapp_opt_out")):
+            return
+        first = (gw._text(member.get("full_name")).split() or ["there"])[0]
+        gwa.send_template(number, "gp_renewal_payment_failed", [first, str(reason)[:120]])
+    except Exception:
+        pass
 
 
 # ------------------------------------------------------------------ public pages
