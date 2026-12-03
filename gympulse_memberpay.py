@@ -347,18 +347,20 @@ def apply(reference, sc=None):
     except ValueError:
         end_now = None
     info = {"gym": _gym_name(sc, m["gym_id"]), "first": (gw._text(m.get("full_name")).split() or ["there"])[0]}
-    try:
-        sc.table("billing_events").insert({"gym_id": m["gym_id"], "kind": "paystack",
-                                           "ref": f"member:{reference}"}).execute()
-    except Exception:
-        info["until"] = end_now
-        return True, "Payment received. Your membership is renewed.", info          # already applied
     if paid + 0.5 < expected:
         import gympulse_billing as gbill
         gbill._email_founder(f"Member payment to check: {reference}",
                              f"A member paid NGN {paid:,.0f} for a {plan} plan that costs NGN {expected:,.0f} "
                              f"(gym {m['gym_id']}, member {m['id']}). Not applied automatically.")
         return False, "We've received your payment and the gym will confirm it shortly.", info
+    # Claim the verified, correctly-priced transaction only after validation.
+    # This keeps an underpayment from consuming the idempotency key.
+    try:
+        sc.table("billing_events").insert({"gym_id": m["gym_id"], "kind": "paystack",
+                                           "ref": f"member:{reference}"}).execute()
+    except Exception:
+        info["until"] = end_now
+        return True, "Payment received. Your membership is renewed.", info          # already applied
     today = gw.today_local()
     start_day = end_now if end_now and end_now >= today else today
     own_paid = paid - sum(a for _, _, a in family)
