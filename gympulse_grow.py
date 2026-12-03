@@ -422,33 +422,9 @@ def render_collect(supabase, gym_id, owner_id):
     gw.intro("Collect renewals", ":material/payments:",
              "Everyone renewing in the next 14 days or lapsed in the last 30, with a friendly invitation to renew "
              "by email or WhatsApp, and a board of payments you're waiting for.")
-    s = _settings()
-    pay = dict(s.get("collect") or {})
-    with st.expander("Your payment details" + ("" if pay.get("bank_account") or pay.get("paystack_link")
-                                              else " · set these up first"),
-                     expanded=not (pay.get("bank_account") or pay.get("paystack_link"))):
-        st.caption("Members pay you directly. GymPulse never touches the money.")
-        c1, c2, c3 = st.columns(3)
-        bank = c1.text_input("Bank", pay.get("bank_name", ""), placeholder="e.g. GTBank")
-        acct = c2.text_input("Account number", pay.get("bank_account", ""), placeholder="0123456789")
-        holder = c3.text_input("Account name", pay.get("bank_holder", ""), placeholder="Your business name, as on the bank account")
-        link = st.text_input("Paystack payment page (optional)", pay.get("paystack_link", ""),
-                             placeholder="e.g. https://paystack.com/pay/your-gym",
-                             help="Create a payment page in your Paystack dashboard (Payments → Payment pages) and paste its link.")
-        perk = st.text_input("Perk for renewing in person (optional)", pay.get("perk", ""),
-                             placeholder="e.g. a free smoothie, or a free body-composition scan",
-                             help="Only shown if you type one. GymPulse never invents offers.")
-        in_email = st.toggle("Add my bank details to renewal emails, as a short P.S.",
-                             value=bool(pay.get("bank_in_email")), key="grow_pay_inmail",
-                             help="Shown once, under your name, as an option for members who prefer to transfer. "
-                                  "The email still invites them in first, so it never reads like chasing money.")
-        if st.button("Save payment details", type="primary", key="grow_pay_save"):
-            _save_settings(supabase, owner_id, {"collect": {"bank_name": bank.strip(), "bank_account": acct.strip(),
-                                                           "bank_holder": holder.strip(), "paystack_link": link.strip(),
-                                                           "perk": perk.strip(), "bank_in_email": bool(in_email)}},
-                           "Payment details saved.")
-            st.rerun()
-
+    # Legacy bank-details/payment-page fields are intentionally removed.
+    # The Paystack settlement account below is the single supported online
+    # collection route and keeps settlement credentials out of member views.
     import gympulse_memberpay as gmp
     gmp.render_setup(supabase, gym_id, _biz()[0])
 
@@ -464,6 +440,41 @@ def render_collect(supabase, gym_id, owner_id):
     df = df[df["end"].notna()].copy()
     df["days_left"] = [(e - today).days for e in df["end"]]
     due = df[(df["days_left"] <= 14) & (df["days_left"] >= -30)].sort_values("days_left")
+
+    # Renewal operations overview. Authorisation codes are never queried by
+    # the authenticated dashboard; only the service-side status is counted.
+    try:
+        service = gmp._service()
+        cards = gmp._cards(service, gym_id) if service else {}
+        auto_ids = {str(mid) for mid, card in (cards or {}).items()
+                    if card.get("on") and card.get("auth")}
+    except Exception:
+        auto_ids = set()
+    pref_rows = _rows(supabase, "renewal_preferences", gym_id)
+    if pref_rows:
+        auto_ids.update(str(r["member_id"]) for r in pref_rows if r.get("automatic_enabled"))
+    attempt_rows = _rows(supabase, "renewal_attempts", gym_id, order="created_at", desc=True) or []
+    try:
+        pay_rows = (supabase.table("payments").select("id,method,paid_on").eq("gym_id", gym_id)
+                    .execute().data or [])
+        successful_paystack = sum(1 for r in pay_rows if "paystack" in str(r.get("method") or "").lower())
+    except Exception:
+        successful_paystack = sum(1 for r in attempt_rows if r.get("status") == "succeeded")
+    failed_attempts = sum(1 for r in attempt_rows if r.get("status") == "failed")
+    upcoming_count = int((due["days_left"] >= 0).sum())
+    due_ids = {str(r["id"]) for _, r in due.iterrows()}
+    automatic_due = len(due_ids.intersection(auto_ids))
+    manual_due = max(0, len(due_ids) - automatic_due)
+
+    st.markdown('<div class="section-label">Renewal health</div>', unsafe_allow_html=True)
+    gw.kpi_row([
+        ("Upcoming renewals", str(upcoming_count), "cyan", "Next 14 days"),
+        ("Automatic renewals", str(len(auto_ids)), "lime", "Member-authorised"),
+        ("Manual renewals", str(manual_due), "amber", "Due members without auto-renew"),
+        ("Successful Paystack", str(successful_paystack), "lime", "Recorded payments"),
+        ("Failed attempts", str(failed_attempts), "red", "Needs attention"),
+        ("Outstanding", str(int((due["days_left"] < 0).sum())), "amber", "Lapsed and not yet renewed"),
+    ])
 
     gw.kpi_row([
         ("Due in 14 days", str(int((due["days_left"] >= 0).sum())), "cyan", "Renew before they lapse"),
