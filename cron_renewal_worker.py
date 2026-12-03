@@ -87,6 +87,12 @@ def automate_daily_expiry_payouts(dry_run=False):
                 if profile_rows:
                     profile = profile_rows[0]
             profile["business_name"] = profile.get("business_name") or biz
+            import gympulse_sidebyside as gsbs
+            if gsbs.skips_renewals(profile):
+                skipped += 1
+                logging.info("%s: renewal reminders are handled by the connected gym system",
+                             member.get("full_name"))
+                continue
             activity = (sc.table("member_activity").select("membership_type,monthly_fee")
                         .eq("member_id", mid).limit(1).execute().data or [])
             if activity:
