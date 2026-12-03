@@ -735,10 +735,11 @@ def render_auto(supabase, gym_id, owner_id):
         with g1.container(border=True):
             st.markdown("##### :material/autorenew: Renewals and win-backs")
             c1, c2 = st.columns([1.3, 1])
-            r_on = c1.toggle("Remind them to renew", value=auto["renewal"]["on"],
+            r_on = c1.toggle("Send advance renewal reminders", value=auto["renewal"]["on"],
                              help="HMO members aren't asked to pay. They get a short note that their HMO "
                                   "cover is ending instead. Staff on a corporate plan aren't asked either: "
-                                  "their HR contact gets one reminder a week before the company plan renews.")
+                                  "their HR contact gets one reminder a week before the company plan renews. "
+                                  "The exact-day renewal options are sent automatically from Payments & Renewals.")
             r_days = c2.number_input("Days before it ends", 0, 14, int(auto["renewal"]["days"]),
                                      help="0 sends it on the morning the plan ends (8:30am).")
             c7, c8 = st.columns([1.3, 1])
