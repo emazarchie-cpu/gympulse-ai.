@@ -279,11 +279,8 @@ def due_messages(supabase, gym_id, profile=None, today=None):
             left = (end - today).days
             first_ref = f"end:{end.isoformat()}"
             ref = None
-            if 0 <= left <= int(auto["renewal"]["days"]) and (m["id"], "renewal", first_ref) not in sent:
-                ref = first_ref                                   # the first reminder, N days before
-            elif (left == 0 and auto["renewal"].get("on_day", True)
-                  and (m["id"], "renewal", f"today:{end.isoformat()}") not in sent):
-                ref = f"today:{end.isoformat()}"                   # a second one on the day it ends
+            if 0 < left <= int(auto["renewal"]["days"]) and (m["id"], "renewal", first_ref) not in sent:
+                ref = first_ref                                   # advance reminder; expiry-day prompt is sent by cron_renewal_worker
             elif (auto["renewal"].get("lapsed", True)
                   and -int(auto["renewal"].get("lapsed_days", 3)) - 3 <= left <= -int(auto["renewal"].get("lapsed_days", 3))
                   and (m["id"], "renewal", f"lapsed:{end.isoformat()}") not in sent):
