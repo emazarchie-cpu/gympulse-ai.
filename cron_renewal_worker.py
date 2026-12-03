@@ -52,10 +52,6 @@ def automate_daily_expiry_payouts(dry_run=False):
             skipped += 1
             logging.info("%s: automatic renewal enabled; no manual prompt sent", member.get("full_name"))
             continue
-        if member.get("whatsapp_opt_out"):
-            skipped += 1
-            logging.info("%s: WhatsApp opt-out is active", member.get("full_name"))
-            continue
         ref = f"renewal:{mid}:{today_iso}"
         try:
             prior = (sc.table("messages").select("id").eq("member_id", mid)
@@ -86,6 +82,26 @@ def automate_daily_expiry_payouts(dry_run=False):
             if dry_run:
                 logging.info("DRY RUN: would send renewal options to %s", member.get("full_name"))
                 sent += 1
+                continue
+            if member.get("whatsapp_opt_out"):
+                # Respect STOP while preserving a renewal route by email.
+                try:
+                    import gympulse_campaigns as gcamp
+                    link = gmp.pay_url(mid)
+                    first = (str(member.get("full_name") or "there").split() or ["there"])[0]
+                    body = (f"Hi {first}, your membership at {biz} ends today. To enable automatic renewal, "
+                            f"open the secure link and tick the automatic-renewal option. To renew manually, "
+                            f"leave it unticked and complete the one-time Paystack payment.\\n\\n{link}")
+                    ok, info = gcamp.email_member(sc, gym_id, member,
+                                                  f"Your membership at {biz} renews today", body)
+                    if ok:
+                        sent += 1
+                    else:
+                        failed_messages += 1
+                    logging.info("%s: email renewal fallback: %s", member.get("full_name"), info)
+                except Exception:
+                    failed_messages += 1
+                    logging.exception("Email renewal fallback failed for %s", mid)
                 continue
             ok, info = gwa.send_member(
                 supabase=sc, gym_id=gym_id, m=member, kind="renewal",
