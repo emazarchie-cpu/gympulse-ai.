@@ -14,6 +14,8 @@ on:
       - "requirements.txt"
       - "sql/phase62_secure_renewals.sql"
       - ".github/workflows/renewal-check.yml"
+      - ".github/workflows/membership-renewals.yml"
+      - ".github/workflows/auto-messages.yml"
   workflow_dispatch:
 
 jobs:
@@ -26,6 +28,10 @@ jobs:
           python-version: "3.12"
       - name: Install webhook test dependencies
         run: pip install fastapi supabase
+      - name: Validate workflow YAML
+        run: |
+          pip install pyyaml
+          python -c "import yaml; [yaml.safe_load(open(p)) for p in ['.github/workflows/membership-renewals.yml', '.github/workflows/auto-messages.yml']]"
       - name: Compile renewal and webhook modules
         run: |
           python -m py_compile webhook_receiver.py cron_renewal_worker.py scripts/send_auto_messages.py gympulse_memberpay.py gympulse_whatsapp.py gympulse_grow.py
