@@ -578,7 +578,7 @@ def charge_due(sc, dry_run=False, log=print, today=None):
             if attempt_no > 3:
                 continue
             ref = f"ga-{str(member_id).replace('-', '')[:8]}-{end:%y%m%d}-{attempt_no}"
-            log(f"  {m.get('full_name')}: NGN {amount:,.0f by authorised card, attempt {attempt_no}/3"
+            log(f"  {m.get('full_name')}: NGN {amount:,.0f} by authorised card, attempt {attempt_no}/3"
                 + (" (dry run)" if dry_run else ""))
             if dry_run:
                 continue
