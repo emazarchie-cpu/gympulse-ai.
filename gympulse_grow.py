@@ -450,10 +450,10 @@ def render_collect(supabase, gym_id, owner_id):
                     if card.get("on") and card.get("auth")}
     except Exception:
         auto_ids = set()
-    pref_rows = _rows(supabase, "renewal_preferences", gym_id)
+    pref_rows = _rows(service, "renewal_preferences", gym_id) if service else None
     if pref_rows:
         auto_ids.update(str(r["member_id"]) for r in pref_rows if r.get("automatic_enabled"))
-    attempt_rows = _rows(supabase, "renewal_attempts", gym_id, order="created_at", desc=True) or []
+    attempt_rows = _rows(service, "renewal_attempts", gym_id, order="created_at", desc=True) or [] if service else []
     try:
         pay_rows = (supabase.table("payments").select("id,method,paid_on").eq("gym_id", gym_id)
                     .execute().data or [])
