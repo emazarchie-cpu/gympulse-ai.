@@ -37,6 +37,7 @@ Set these environment variables on that web service:
 - `WHATSAPP_APP_SECRET` (for the existing Meta WhatsApp receiver)
 - `RESEND_API_KEY` and `EMAIL_FROM` (for email fallback receipts/failure notices)
 - `EMAIL_WEBHOOK_SECRET` (only if inbound email webhook authentication is used)
+- `RESEND_WEBHOOK_SECRET` (required to verify Resend delivery callbacks)
 
 Set `PAYSTACK_SECRET_KEY` on both the main Streamlit Render service (for checkout/verification) and this webhook service (for signature verification). Do not use the public/anon Supabase key as the webhook's database credential. Do not paste secrets into GitHub files or chat.
 
@@ -45,6 +46,27 @@ The Paystack callback is:
 `https://<your-webhook-service-domain>/paystack/webhook`
 
 The `/whatsapp` and `/email` routes remain available for deployments already using this FastAPI receiver. If Meta WhatsApp is currently configured to use GymPulse's Supabase `whatsapp-webhook` Edge Function, leave that callback unchanged; the new Paystack route does not replace it.
+
+### Resend delivery-status callback
+
+Configure a Resend webhook in the Resend dashboard (Webhooks) with this endpoint:
+
+`https://<your-webhook-service-domain>/resend/webhook`
+
+Subscribe to these email events:
+- `email.sent`
+- `email.delivered`
+- `email.delivery_delayed`
+- `email.bounced`
+- `email.complained`
+- `email.failed`
+- `email.suppressed`
+- `email.opened`
+- `email.clicked`
+
+Copy the webhook signing secret (starts with `whsec_`) into the Render webhook service as `RESEND_WEBHOOK_SECRET`. This is separate from `RESEND_API_KEY`. The receiver verifies the Svix signature against the raw body and rejects stale or invalid signatures. Events are deduplicated by Resend's `svix-id`; delivery status updates the matching outgoing `messages.provider_id` record. A complaint also opts that member out of future GymPulse email.
+
+Run `sql/phase63_resend_delivery_webhooks.sql` in Supabase before enabling the Resend webhook. The endpoint returns a retryable error if the corresponding outgoing email log has not appeared yet, so Resend can retry a callback that arrives before GymPulse saves its message record.
 
 ## 3. Configure Paystack
 
