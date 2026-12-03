@@ -422,9 +422,9 @@ def render_collect(supabase, gym_id, owner_id):
     gw.intro("Collect renewals", ":material/payments:",
              "Everyone renewing in the next 14 days or lapsed in the last 30, with a friendly invitation to renew "
              "by email or WhatsApp, and a board of payments you're waiting for.")
-    # Legacy bank-details/payment-page fields are intentionally removed.
-    # The Paystack settlement account below is the single supported online
-    # collection route and keeps settlement credentials out of member views.
+    # Retain existing message preferences for renewal communications; the
+    # obsolete bank-details/payment-page form is no longer rendered.
+    pay = dict((_settings().get("collect") or {}))
     import gympulse_memberpay as gmp
     gmp.render_setup(supabase, gym_id, _biz()[0])
 
@@ -512,9 +512,6 @@ def render_collect(supabase, gym_id, owner_id):
     if due.empty:
         st.success("Nobody is due in the next 14 days. 🎉")
         return
-    if not (pay.get("bank_account") or pay.get("paystack_link")):
-        st.info("Tip: add your Paystack link above for a secure pay-online button, and your bank details "
-                "for WhatsApp messages.")
     for _, m in due.iterrows():
         if m["id"] in pending_ids:
             continue
