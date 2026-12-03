@@ -411,6 +411,18 @@ def apply(reference, sc=None):
             }, on_conflict="member_id").execute()
         except Exception:
             pass
+    try:
+        current_card = _cards(sc, m["gym_id"]).get(str(m["id"])) or {}
+        sc.table("renewal_preferences").upsert({
+            "member_id": m["id"], "gym_id": m["gym_id"],
+            "automatic_enabled": bool(current_card.get("on") and current_card.get("auth")),
+            "next_renewal_date": info.get("until").isoformat() if info.get("until") else None,
+            "authorization_last4": current_card.get("last4"),
+            "authorization_brand": current_card.get("brand"),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }, on_conflict="member_id").execute()
+    except Exception:
+        pass
     send_receipt(sc, m, paid, plan, info.get("until"))
     return True, f"Payment received. Your membership is active until {info['until']:%d %B %Y}.", info
 
@@ -547,6 +559,16 @@ def charge_due(sc, dry_run=False, log=print, today=None):
             # only within the defined three-day recovery window.
             if not (0 <= (today - end).days <= AUTO_CHARGE_GRACE):
                 continue
+            # Preserve the legacy one-charge marker during rollout. An old
+            # worker may already have initiated a charge before this migration.
+            legacy_key = f"auto:{member_id}:{end.isoformat()}"
+            try:
+                legacy = (sc.table("billing_events").select("ref").eq("ref", legacy_key)
+                          .limit(1).execute().data or [])
+                if legacy:
+                    continue
+            except Exception:
+                pass
             try:
                 rows = (sc.table("renewal_attempts").select("*").eq("member_id", member_id)
                         .eq("renewal_date", end.isoformat()).order("attempt_number", desc=True).execute().data or [])
