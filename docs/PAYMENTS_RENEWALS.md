@@ -35,6 +35,7 @@ Set these environment variables on that web service:
 - `PAYSTACK_SECRET_KEY`
 - `WHATSAPP_VERIFY_TOKEN`
 - `WHATSAPP_APP_SECRET` (for the existing Meta WhatsApp receiver)
+- `RESEND_API_KEY` and `EMAIL_FROM` (for email fallback receipts/failure notices)
 - `EMAIL_WEBHOOK_SECRET` (only if inbound email webhook authentication is used)
 
 Do not use the public/anon Supabase key as the webhook's database credential. Do not paste secrets into GitHub files or chat.
@@ -71,7 +72,8 @@ The GitHub Actions workflow `.github/workflows/auto-messages.yml` runs the exact
 - `PAYSTACK_SECRET_KEY`
 - `WHATSAPP_TOKEN`
 - `WHATSAPP_PHONE_ID`
-- Existing automatic-message secrets such as `RESEND_API_KEY` and `SENTRY_DSN`
+- `RESEND_API_KEY` and `EMAIL_FROM` (email fallback)
+- Existing automatic-message secrets such as `SENTRY_DSN`
 
 The workflow sends renewal choices on the membership expiry date to members without automatic renewal. It charges only members who explicitly opted in during Paystack checkout/bank mandate. It does not depend on anyone opening the dashboard.
 
