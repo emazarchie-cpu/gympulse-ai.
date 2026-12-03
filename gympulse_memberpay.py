@@ -214,7 +214,7 @@ def render_setup(supabase, gym_id, business_name):
 
 # ------------------------------------------------------------------ a member pays
 def _member(sc, member_id):
-    rows = sc.table("members").select("id, gym_id, full_name, email, membership_end, archived") \
+    rows = sc.table("members").select("id, gym_id, full_name, email, phone, whatsapp_opt_out, membership_end, archived") \
         .eq("id", member_id).limit(1).execute().data or []
     if not rows:
         return None, None
