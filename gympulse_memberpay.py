@@ -652,6 +652,13 @@ def render_pay(token):
                        "We'll charge it on your renewal date.", icon=":material/autorenew:")
             if st.button("Stop automatic renewal", key="mp_stop"):
                 _set_card(sc, m["gym_id"], m["id"], {**card, "on": False})
+                try:
+                    sc.table("renewal_preferences").upsert({
+                        "member_id": m["id"], "gym_id": m["gym_id"], "automatic_enabled": False,
+                        "updated_at": datetime.now(timezone.utc).isoformat(),
+                    }, on_conflict="member_id").execute()
+                except Exception:
+                    pass
                 st.success("Automatic renewal is off. Nothing will be charged.")
                 return
         part = m.get("_part")
@@ -746,6 +753,15 @@ def render_dd_done(params):
                                              "email": gw._text((d.get("customer") or {}).get("email")) or _email_for(m),
                                              "on": True, "active": bool(d.get("active", True)),
                                              "since": gw.today_local().isoformat()})
+        try:
+            sc.table("renewal_preferences").upsert({
+                "member_id": m["id"], "gym_id": m["gym_id"], "automatic_enabled": True,
+                "consent_at": datetime.now(timezone.utc).isoformat(), "consent_source": "Paystack bank mandate",
+                "authorization_last4": last4, "authorization_brand": bank,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }, on_conflict="member_id").execute()
+        except Exception:
+            pass
         gw._md('<div class="bk-title">Bank payments are set up.</div>'
                f'<div class="bk-sub">Your {gw._esc(bank)} account' + (f" ending {gw._esc(last4)}" if last4 else "")
                + " will pay your renewal on its due date. You can stop it any time from your renewal link.</div>")
