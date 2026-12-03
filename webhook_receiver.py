@@ -104,29 +104,27 @@ def _notify_failed(data, metadata):
 
 
 def _prioritize_clicked_followup(gym_id, member_id):
-    """A clicked email link makes the member's existing open play due today.
-    Never sends another message or creates a duplicate retention action."""
-    if not gym_id or not member_id:
+    """Make the member's existing open retention action due today after an email click."""
+    if not member_id:
+        print("Clicked email has no linked member; no retention action updated.")
         return
-    try:
-        rows = (sb.table("retention_actions").select("id,note,archived_at")
-                .eq("gym_id", gym_id).eq("member_id", member_id)
-                .neq("status", "Done").order("created_at", desc=True)
-                .limit(5).execute().data or [])
-        action = next((r for r in rows if not r.get("archived_at")), None)
-        if not action:
-            return
-        today = datetime.now(timezone.utc).date().isoformat()
-        stamp = f"Member clicked an email link; personal follow-up prioritised on {today}."
-        old_note = str(action.get("note") or "").strip()
-        if stamp not in old_note:
-            note = (old_note + "\\n" if old_note else "") + stamp
-            sb.table("retention_actions").update({
-                "due_date": today, "follow_up_on": today, "note": note,
-            }).eq("id", action["id"]).execute()
-    except Exception as exc:
-        # Tracking must still be acknowledged even if an optional action update fails.
-        print("Could not prioritise clicked-email follow-up:", type(exc).__name__)
+    rows = (sb.table("retention_actions").select("id,note,archived_at,status")
+            .eq("member_id", member_id).neq("status", "Done")
+            .order("created_at", desc=True).limit(10).execute().data or [])
+    action = next((r for r in rows if not r.get("archived_at")), None)
+    if not action:
+        print("No open retention action found for clicked-email member:", member_id)
+        return
+    today = datetime.now(timezone.utc).date().isoformat()
+    stamp = f"Member clicked an email link; personal follow-up prioritised on {today}."
+    old_note = str(action.get("note") or "").strip()
+    note = old_note if stamp in old_note else (old_note + "\\n" if old_note else "") + stamp
+    updated = (sb.table("retention_actions").update({
+        "due_date": today, "follow_up_on": today, "note": note,
+    }).eq("id", action["id"]).select("id").execute().data or [])
+    if not updated:
+        raise RuntimeError("Clicked-email follow-up update did not return the retention action.")
+    print("Prioritised clicked-email follow-up:", action["id"], "member:", member_id)
 
 
 @app.get("/")
