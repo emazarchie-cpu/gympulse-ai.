@@ -44,7 +44,7 @@ The Paystack callback is:
 
 `https://<your-webhook-service-domain>/paystack/webhook`
 
-The existing WhatsApp and email paths remain on this same service: `/whatsapp` and `/email`.
+The `/whatsapp` and `/email` routes remain available for deployments already using this FastAPI receiver. If Meta WhatsApp is currently configured to use GymPulse's Supabase `whatsapp-webhook` Edge Function, leave that callback unchanged; the new Paystack route does not replace it.
 
 ## 3. Configure Paystack
 
