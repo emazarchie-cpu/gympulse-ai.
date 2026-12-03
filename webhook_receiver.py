@@ -6,8 +6,9 @@ Run as a dedicated web service (never expose Streamlit or a service-role key):
 Required environment:
     SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, PAYSTACK_SECRET_KEY
     WHATSAPP_VERIFY_TOKEN, WHATSAPP_APP_SECRET (WhatsApp routes)
-    EMAIL_WEBHOOK_SECRET (optional)
+    RESEND_WEBHOOK_SECRET (Resend Svix signing secret)
 """
+import base64
 import hashlib
 import hmac
 import json
@@ -22,6 +23,7 @@ app = FastAPI(title="GymPulse AI Webhooks")
 sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
 VERIFY_TOKEN = os.environ.get("WHATSAPP_VERIFY_TOKEN", "")
 EMAIL_SECRET = os.environ.get("EMAIL_WEBHOOK_SECRET", "")
+RESEND_WEBHOOK_SECRET = os.environ.get("RESEND_WEBHOOK_SECRET", "")
 PAYSTACK_SECRET = os.environ.get("PAYSTACK_SECRET_KEY", "")
 
 
@@ -230,6 +232,79 @@ async def paystack_webhook(request: Request):
         }).eq("event_key", key).execute()
         return Response(status_code=500, content="Webhook processing failed; Paystack may retry")
 
+
+def _resend_signature_valid(raw, headers, now=None):
+    """Verify Resend Svix signatures against the raw request body."""
+    secret = RESEND_WEBHOOK_SECRET
+    msg_id, timestamp, signatures = (headers.get("svix-id", ""), headers.get("svix-timestamp", ""), headers.get("svix-signature", ""))
+    if not secret or not msg_id or not timestamp or not signatures:
+        return False
+    try:
+        sent_at = int(timestamp)
+        current = int(now if now is not None else datetime.now(timezone.utc).timestamp())
+        if abs(current - sent_at) > 300:
+            return False
+        encoded = secret[len("whsec_"):] if secret.startswith("whsec_") else secret
+        key = base64.b64decode(encoded, validate=True)
+    except (ValueError, TypeError):
+        return False
+    signed = msg_id.encode() + b"." + timestamp.encode() + b"." + raw
+    expected = base64.b64encode(hmac.new(key, signed, hashlib.sha256).digest()).decode()
+    for item in signatures.split():
+        version, separator, value = item.partition(",")
+        if version == "v1" and separator and hmac.compare_digest(expected, value):
+            return True
+    return False
+
+
+@app.post("/resend/webhook")
+async def resend_webhook(request: Request):
+    raw = await request.body()
+    headers = {name: request.headers.get(name, "") for name in ("svix-id", "svix-timestamp", "svix-signature")}
+    if not _resend_signature_valid(raw, headers):
+        return Response(status_code=401, content="Invalid Resend webhook signature")
+    try:
+        payload = json.loads(raw)
+    except (ValueError, UnicodeDecodeError):
+        return Response(status_code=400, content="Invalid JSON")
+    event = str(payload.get("type") or "")
+    data = payload.get("data") or {}
+    status_by_event = {
+        "email.sent": "sent", "email.delivered": "delivered",
+        "email.delivery_delayed": "delayed", "email.bounced": "bounced",
+        "email.complained": "complained", "email.failed": "failed",
+        "email.suppressed": "suppressed", "email.opened": "opened",
+        "email.clicked": "clicked",
+    }
+    new_status = status_by_event.get(event)
+    if not new_status:
+        return {"received": True, "ignored": event}
+    event_id = headers["svix-id"]
+    email_id = str(data.get("email_id") or data.get("id") or "")
+    if not email_id:
+        return Response(status_code=400, content="Resend event has no email ID")
+    try:
+        sb.table("resend_webhook_events").insert({"event_id": event_id, "event": event, "email_id": email_id, "payload": payload, "status": "processing", "received_at": datetime.now(timezone.utc).isoformat()}).execute()
+    except Exception:
+        existing = (sb.table("resend_webhook_events").select("status").eq("event_id", event_id).limit(1).execute().data or [])
+        if existing and existing[0].get("status") == "processed":
+            return {"received": True, "duplicate": True}
+        if not existing:
+            return Response(status_code=500, content="Could not persist Resend event")
+        sb.table("resend_webhook_events").update({"status": "processing", "received_at": datetime.now(timezone.utc).isoformat(), "payload": payload, "error": None}).eq("event_id", event_id).execute()
+    try:
+        matched = (sb.table("messages").select("id,member_id").eq("provider_id", email_id).eq("channel", "email").eq("direction", "out").limit(1).execute().data or [])
+        if not matched:
+            raise RuntimeError("No outgoing GymPulse email matches this Resend email ID")
+        message = matched[0]
+        sb.table("messages").update({"status": new_status, "updated_at": datetime.now(timezone.utc).isoformat()}).eq("id", message["id"]).execute()
+        if event == "email.complained" and message.get("member_id"):
+            sb.table("members").update({"email_opt_out": True}).eq("id", message["member_id"]).execute()
+        sb.table("resend_webhook_events").update({"status": "processed", "processed_at": datetime.now(timezone.utc).isoformat(), "error": None}).eq("event_id", event_id).execute()
+        return {"received": True, "event": event, "updated": True}
+    except Exception as exc:
+        sb.table("resend_webhook_events").update({"status": "failed", "error": str(exc)[:1000]}).eq("event_id", event_id).execute()
+        return Response(status_code=500, content="Resend event processing failed; Resend may retry")
 
 @app.get("/whatsapp")
 def whatsapp_verify(request: Request):
