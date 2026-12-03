@@ -104,27 +104,42 @@ def _notify_failed(data, metadata):
 
 
 def _prioritize_clicked_followup(gym_id, member_id):
-    """Make the member's existing open retention action due today after an email click."""
-    if not member_id:
-        print("Clicked email has no linked member; no retention action updated.")
-        return
+    """Prioritise an existing play or create one when an engaged member has only a suggestion."""
+    if not member_id or not gym_id:
+        raise ValueError("Clicked email is missing its gym or member link.")
+
+    # Use Nigeria local date for the gym's follow-up board.
+    today = datetime.now(timezone(timedelta(hours=1))).date().isoformat()
     rows = (sb.table("retention_actions").select("id,note,archived_at,status")
-            .eq("member_id", member_id).neq("status", "Done")
+            .eq("gym_id", gym_id).eq("member_id", member_id).neq("status", "Done")
             .order("created_at", desc=True).limit(10).execute().data or [])
     action = next((r for r in rows if not r.get("archived_at")), None)
-    if not action:
-        print("No open retention action found for clicked-email member:", member_id)
-        return
-    today = datetime.now(timezone.utc).date().isoformat()
     stamp = f"Member clicked an email link; personal follow-up prioritised on {today}."
-    old_note = str(action.get("note") or "").strip()
-    note = old_note if stamp in old_note else (old_note + "\\n" if old_note else "") + stamp
-    updated = (sb.table("retention_actions").update({
-        "due_date": today, "follow_up_on": today, "note": note,
-    }).eq("id", action["id"]).select("id").execute().data or [])
-    if not updated:
-        raise RuntimeError("Clicked-email follow-up update did not return the retention action.")
-    print("Prioritised clicked-email follow-up:", action["id"], "member:", member_id)
+
+    if action:
+        old_note = str(action.get("note") or "").strip()
+        note = old_note if stamp in old_note else (old_note + "\\n" if old_note else "") + stamp
+        updated = (sb.table("retention_actions").update({
+            "due_date": today, "follow_up_on": today, "note": note,
+        }).eq("id", action["id"]).select("id").execute().data or [])
+        if not updated:
+            raise RuntimeError("Clicked-email follow-up update did not return the retention action.")
+        print("Prioritised clicked-email follow-up:", action["id"], "member:", member_id)
+        return
+
+    # Suggested members have no saved play yet. Create one so the click becomes
+    # a visible, actionable item on the Action Centre instead of being ignored.
+    created = (sb.table("retention_actions").insert({
+        "gym_id": gym_id,
+        "member_id": member_id,
+        "action_type": "Personal follow-up after email engagement",
+        "due_date": today,
+        "follow_up_on": today,
+        "note": stamp + " Contact the member personally and discuss their membership needs.",
+    }).select("id").execute().data or [])
+    if not created:
+        raise RuntimeError("Clicked-email follow-up creation did not return a retention action.")
+    print("Created clicked-email follow-up:", created[0]["id"], "member:", member_id)
 
 
 @app.get("/")
