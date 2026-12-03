@@ -138,12 +138,28 @@ async def paystack_webhook(request: Request):
         is_new = True
     except Exception:
         is_new = False
-        existing = (sb.table("paystack_webhook_events").select("status")
+        existing = (sb.table("paystack_webhook_events").select("status,received_at")
                     .eq("event_key", key).limit(1).execute().data or [])
         if existing and existing[0].get("status") == "processed":
             return {"received": True, "duplicate": True}
         if not existing:
             return Response(status_code=500, content="Could not persist webhook event")
+        # A second delivery can arrive while the first request is still running.
+        # Do not run side effects concurrently; stale claims can be recovered
+        # after ten minutes if the original worker crashed.
+        prior = existing[0]
+        if prior.get("status") == "processing":
+            try:
+                claimed_at = datetime.fromisoformat(str(prior.get("received_at")).replace("Z", "+00:00"))
+                age_seconds = (datetime.now(timezone.utc) - claimed_at).total_seconds()
+            except (TypeError, ValueError):
+                age_seconds = 0
+            if age_seconds < 600:
+                return {"received": True, "duplicate": True, "processing": True}
+        sb.table("paystack_webhook_events").update({
+            "status": "processing", "payload": audit_payload,
+            "received_at": datetime.now(timezone.utc).isoformat(), "error": None,
+        }).eq("event_key", key).execute()
 
     try:
         metadata = data.get("metadata") or {}
