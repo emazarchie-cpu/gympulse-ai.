@@ -4231,19 +4231,15 @@ def render_action_centre(supabase, gym_id, assess_fn):
 
 # ------------------------------------------------------ payments
 def render_payments(supabase, gym_id, assess_fn):
+    """Automated Paystack renewal control centre. No manual payment recording or chasing."""
     page_header(
         "Payments & Renewals",
-        "What you are owed, what just renewed, and who is lapsing.",
+        "Renewals, verified Paystack payments and automated member communications.",
         "Revenue"
     )
     flash = st.session_state.pop("pay_flash", None)
     if flash:
         st.success(flash)
-    try:                                       # renewals and balances paid by QR or link today
-        import gympulse_shopqr as gsq
-        gsq.render_paid_online(supabase, gym_id)
-    except Exception:
-        pass
 
     try:
         roster, _ = load_roster(supabase, gym_id, assess_fn)
@@ -4263,87 +4259,182 @@ def render_payments(supabase, gym_id, assess_fn):
     if "monthly_fee" not in roster.columns:
         roster["monthly_fee"] = 0.0
 
-    today = date.today()
-    end = pd.to_datetime(roster["membership_end"], errors="coerce")
+    today = today_local()
+    end_dates = pd.to_datetime(roster["membership_end"], errors="coerce")
     roster = roster.assign(
-        _end=end.dt.date,
-        _days_left=(end.dt.normalize() - pd.Timestamp(today)).dt.days,
+        _end=end_dates.dt.date,
+        _days_left=(end_dates.dt.normalize() - pd.Timestamp(today)).dt.days,
     )
+    active = roster[roster["_days_left"].notna() & (roster["_days_left"] >= 0)]
+    upcoming = active[active["_days_left"] <= 30].sort_values("_days_left")
+    lapsed = roster[roster["_days_left"].notna() & (roster["_days_left"] < 0)]
 
-    active = roster[roster["_days_left"].fillna(-1) >= 0]
-    lapsed = roster[roster["_days_left"].fillna(-1) < 0]
-    renewing = active[active["_days_left"] <= 30]
-    collected_total = pd.to_numeric(
-        roster["last_payment"], errors="coerce").fillna(0).sum()
+    import gympulse_revenue as gr
+    import gympulse_memberpay as gmp
+    import gympulse_loyalty as gl
+    import gympulse_whatsapp as gwa
+    import gympulse_campaigns as gcamp
 
+    # Only Paystack-confirmed payments count as successful renewals here.
+    payments = gr.load_payments(supabase, gym_id)
+    if payments is None:
+        paystack_payments = pd.DataFrame()
+    else:
+        method = payments.get("method", pd.Series("", index=payments.index)).fillna("").astype(str)
+        paystack_payments = payments[method.str.lower().str.contains("paystack", regex=False)].copy()
+
+    service = None
+    attempts = []
+    auto_ids = set()
+    try:
+        service = gmp._service()
+        if service:
+            attempts = (service.table("renewal_attempts").select("*").eq("gym_id", gym_id)
+                        .order("created_at", desc=True).limit(500).execute().data or [])
+            cards = gmp._cards(service, gym_id) or {}
+            auto_ids = {str(mid) for mid, card in cards.items()
+                        if card.get("on") and card.get("auth")}
+            prefs = (service.table("renewal_preferences").select("member_id,automatic_enabled")
+                     .eq("gym_id", gym_id).execute().data or [])
+            auto_ids.update(str(x["member_id"]) for x in prefs if x.get("automatic_enabled"))
+    except Exception:
+        attempts = []
+
+    succeeded_keys = {(str(x.get("member_id")), str(x.get("renewal_date")))
+                      for x in attempts if x.get("status") == "succeeded"}
+    failed_attempts = [x for x in attempts if x.get("status") in ("failed", "needs_review")
+                       and (str(x.get("member_id")), str(x.get("renewal_date"))) not in succeeded_keys]
+
+    # A renewal play assigned to a staff member is surfaced as an assignment, not a manual collection task.
+    try:
+        action_rows = (supabase.table("retention_actions").select("*").eq("gym_id", gym_id)
+                       .order("created_at", desc=True).limit(1000).execute().data or [])
+    except Exception:
+        action_rows = []
+    renewal_actions = [a for a in action_rows
+                       if "renewal" in str(a.get("action_type") or "").lower()
+                       and str(a.get("status") or "").lower() not in ("done", "cancelled", "closed")]
+    assigned_by_member = {}
+    for action in renewal_actions:
+        assigned_by_member.setdefault(str(action.get("member_id")), action)
+
+    st.markdown('<div class="section-label">Overview</div>', unsafe_allow_html=True)
     kpi_row([
-        ("Monthly run-rate", f"{active['monthly_fee'].sum():,.0f}", "cyan", "Active plans"),
-        ("Renewing ≤30 days", len(renewing), "amber", "Time to reach out"),
-        ("Lapsed", len(lapsed), "red", "Membership ended"),
-        ("Last payment (total)", f"{collected_total:,.0f}", "lime",
-         "Recorded on profiles"),
+        ("Upcoming renewals", len(upcoming), "cyan", "Next 30 days"),
+        ("Successful payments", len(paystack_payments), "lime", "Verified through Paystack"),
+        ("Failed payments", len(failed_attempts), "red", "Requires attention"),
+        ("Assigned renewals", sum(1 for a in renewal_actions if a.get("assigned_to")), "amber",
+         "Owned by a team member"),
     ])
 
-    st.markdown('<div class="section-label">Renewal pipeline</div>',
-                unsafe_allow_html=True)
-    buckets = [
-        ("Overdue", lapsed, "red"),
-        ("≤ 7 days", active[active["_days_left"].between(0, 7)], "amber"),
-        ("8–30 days", active[active["_days_left"].between(8, 30)], "cyan"),
-        ("31–90 days", active[active["_days_left"].between(31, 90)], "lime"),
-        ("90+ days", active[active["_days_left"] > 90], "grey"),
-    ]
-    cols = st.columns(len(buckets))
-    for col, (label, sub, tone) in zip(cols, buckets):
-        with col:
-            _md(kpi_card(label, len(sub), tone,
-                         f"{sub['monthly_fee'].sum():,.0f} / mo"))
+    with st.container(border=True):
+        st.markdown("**Renewal pipeline**")
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Due in 7 days", int((upcoming["_days_left"] <= 7).sum()))
+        c2.metric("Due in 8–30 days", int(upcoming["_days_left"].between(8, 30).sum()))
+        c3.metric("Lapsed", len(lapsed))
+        if upcoming.empty:
+            st.caption("No memberships are due in the next 30 days.")
+        else:
+            names = roster.set_index("id")["full_name"].to_dict()
+            rows = []
+            for _, member in upcoming.head(30).iterrows():
+                action = assigned_by_member.get(str(member["id"]), {})
+                days = int(member["_days_left"])
+                rows.append({
+                    "Member": _text(member.get("full_name"), "Member"),
+                    "Renewal date": member["_end"].strftime("%d %b %Y"),
+                    "Due": "Today" if days == 0 else f"In {days} days",
+                    "Assigned to": _text(action.get("assigned_to"), "Unassigned"),
+                    "Status": "Assigned" if action.get("assigned_to") else "Unassigned",
+                })
+            table(rows, pills={"Status": {"Assigned": "lime", "Unassigned": "amber"}},
+                  empty="No upcoming renewals.")
 
-    import gympulse_revenue as gr  # local import: gympulse_revenue imports this module
-    gr.render_record_payment(supabase, gym_id, roster)
-    gr.render_recent_payments(supabase, gym_id, roster)
+    if failed_attempts:
+        with st.container(border=True):
+            st.markdown("**Failed Paystack renewals**")
+            names = roster.set_index("id")["full_name"].to_dict()
+            rows = [{
+                "Member": names.get(x.get("member_id"), "Member"),
+                "Amount": f"₦{float(x.get('amount') or 0):,.0f}",
+                "Date": _text(x.get("renewal_date") or x.get("created_at"))[:10],
+                "Status": "Needs review" if x.get("status") == "needs_review" else "Failed",
+                "Reason": _text(x.get("gateway_message"), "No gateway detail supplied"),
+            } for x in failed_attempts[:10]]
+            table(rows, pills={"Status": {"Failed": "red", "Needs review": "amber"}})
 
-    render_renewal_reminders(supabase, gym_id, roster)
+    overview_tab, automation_tab, payments_tab = st.tabs(
+        ["Overview", "Renewal automation", "Recent payments"]
+    )
+    with overview_tab:
+        st.caption("Membership dates and assignments update as verified payments and team actions are recorded.")
+        if lapsed.empty:
+            st.success("There are no lapsed memberships.")
+        else:
+            st.caption(f"{len(lapsed)} membership(s) are currently lapsed. GymPulse keeps these visible while automated reminders run.")
 
-    st.markdown('<div class="section-label">Who to collect from</div>',
-                unsafe_allow_html=True)
-    focus = pd.concat([lapsed, renewing]).drop_duplicates(subset="id")
-    focus = focus.sort_values(["risk_category", "_days_left"])
-    if focus.empty:
-        st.success("No payments need chasing right now.")
-        return
+    with automation_tab:
+        profile = st.session_state.get("user_profile") or {}
+        renewal_cfg = gl.auto_cfg(profile).get("renewal") or {}
+        wa_cfg = gwa.wa_settings(profile)
+        enabled = bool(renewal_cfg.get("on"))
+        st.markdown("**Automatic renewal reminders**")
+        status_col, timing_col = st.columns(2)
+        status_col.metric("Scheduler", "Active" if enabled else "Off")
+        timing_col.metric("Reminder timing", f"{int(renewal_cfg.get('days', 3))} days before expiry")
+        st.caption("The daily scheduler runs at 08:30 Lagos time. It sends renewal reminders before expiry, an expiry-day payment prompt, and a configured post-expiry follow-up. Members who have authorised automatic charging are not sent a duplicate payment request.")
+        st.markdown("**Communication channels**")
+        c1, c2 = st.columns(2)
+        c1.metric("Email", "Connected" if gcamp.ready() else "Not connected")
+        c2.metric("WhatsApp", "Connected" if gwa.ready() else "Not connected")
+        st.caption("Renewal reminders are sent through both channels when the member has a valid email and WhatsApp number, has not opted out, and the WhatsApp template and monthly allowance permit sending. If WhatsApp cannot be used, email is the fallback. Paystack payment receipts and failure notices are handled separately.")
+        st.markdown("**Recent delivery activity**")
+        try:
+            auto_rows = (supabase.table("auto_messages").select("member_id,kind,ref,status,sent_at")
+                         .eq("gym_id", gym_id).eq("kind", "renewal")
+                         .order("sent_at", desc=True).limit(20).execute().data or [])
+            msg_rows = (supabase.table("messages").select("member_id,channel,direction,status,created_at,meta")
+                        .eq("gym_id", gym_id).eq("direction", "out")
+                        .order("created_at", desc=True).limit(100).execute().data or [])
+        except Exception:
+            auto_rows, msg_rows = [], []
+        names = roster.set_index("id")["full_name"].to_dict()
+        delivery = []
+        for msg in msg_rows:
+            meta = msg.get("meta") if isinstance(msg.get("meta"), dict) else {}
+            if meta.get("kind") not in ("renewal", "renewal_failed") and not any(
+                    x.get("member_id") == msg.get("member_id") for x in auto_rows):
+                continue
+            delivery.append({
+                "Member": names.get(msg.get("member_id"), "Member"),
+                "Channel": _text(msg.get("channel"), "—").title(),
+                "Status": _text(msg.get("status"), "Sent").title(),
+                "Date": _text(msg.get("created_at"))[:16].replace("T", " "),
+            })
+            if len(delivery) >= 12:
+                break
+        if delivery:
+            table(delivery, pills={"Status": {"Delivered": "lime", "Read": "lime",
+                                               "Failed": "red", "Sent": "cyan",
+                                               "Pending": "amber"}})
+        elif auto_rows:
+            table([{"Member": names.get(x.get("member_id"), "Member"),
+                    "Channel": "Automated",
+                    "Status": _text(x.get("status"), "Sent").title(),
+                    "Date": _text(x.get("sent_at"))[:16].replace("T", " ")}
+                   for x in auto_rows[:12]])
+        else:
+            st.caption("No automated renewal messages have been logged yet. Delivery updates appear here as providers report them.")
+        st.caption("Email delivery is shown as sent when Resend accepts the message; delivered/bounced events require the Resend webhook to be configured. WhatsApp delivery updates appear when Meta sends its status callbacks.")
 
-    for _, r in focus.head(20).iterrows():
-        with st.container(border=True, key=f"card_pay_{r['id']}"):
-            c = st.columns([0.6, 3.2, 1.4, 1.4, 1.6],
-                           vertical_alignment="center")
-            _md(avatar_html(r["full_name"], r.get("photo"), 40,
-                            "row-tight"), c[0])
-            c[1].button(str(r["full_name"]), key=f"mrow_pay_{r['id']}",
-                        on_click=open_profile,
-                        args=(r["id"], "Payments & Renewals"),
-                        use_container_width=True)
+    with payments_tab:
+        if payments is None:
+            st.info("Run sql/phase3_revenue.sql in Supabase to enable payment history.")
+        else:
+            gr.render_recent_payments(supabase, gym_id, roster)
 
-            if pd.isna(r["_end"]):
-                end_txt = "—"
-            else:
-                end_txt = r["_end"].strftime("%d %b %Y")
-
-            days = r["_days_left"]
-            days_txt = "—" if pd.isna(days) else f"{int(days):+d} days"
-
-            _md(f'<div class="why">Renews {_esc(end_txt)} · {_esc(days_txt)}</div>',
-                c[1])
-            _md(f'<div class="money">{r["monthly_fee"]:,.0f} / mo</div>', c[2])
-            _md(membership_chip(membership_state(r["membership_end"])), c[3])
-            c[4].button("Message", key=f"pay_fu_{r['id']}",
-                        on_click=open_followup,
-                        args=(r["id"], "Payments & Renewals"),
-                        use_container_width=True)
-
-    st.caption("Record renewals above or from a member's profile → Membership tab. "
-               "Each one updates the member's plan and, when it follows a retention play, "
-               "credits that play.")
+    st.caption("Payments are recognised only after Paystack confirms the transaction. GymPulse then records the payment, updates the membership and refreshes the recent-payment history. No cash, manual bank-transfer or manual payment-confirmation workflow is provided here.")
 
 # ------------------------------------------------------- insights
 def _insights_charts(roster):
