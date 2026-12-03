@@ -742,7 +742,8 @@ def render_auto(supabase, gym_id, owner_id):
             r_days = c2.number_input("Days before it ends", 0, 14, int(auto["renewal"]["days"]),
                                      help="0 sends it on the morning the plan ends (8:30am).")
             c7, c8 = st.columns([1.3, 1])
-            r_day = c7.checkbox("Remind them again on the day it ends", value=bool(auto["renewal"].get("on_day", True)))
+            c7.caption("The exact-day renewal message is handled automatically in Payments & Renewals.")
+            r_day = True
             r_lap = c8.checkbox("And if it lapses", value=bool(auto["renewal"].get("lapsed", True)),
                                 help="One more message a few days after the plan ended, if they haven't renewed.")
             r_lap_days = st.number_input("Days after it lapses", 1, 14, int(auto["renewal"].get("lapsed_days", 3)),
