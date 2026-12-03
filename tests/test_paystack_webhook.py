@@ -104,14 +104,18 @@ class PaystackWebhookTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.db.tables, {})
 
     async def test_successful_charge_is_processed_once(self):
-        payload = {"event": "charge.success", "data": {"reference": "renewal-ref-1", "metadata": {}}}
+        payload = {"event": "charge.success", "data": {
+            "reference": "renewal-ref-1", "metadata": {"source": "gympulse_member"},
+        }}
         request = signed_request(payload)
-        fake_gmp = types.SimpleNamespace(apply=lambda *_: (True, "renewed", {}))
+        calls = []
+        fake_gmp = types.SimpleNamespace(apply=lambda *_: (calls.append(True) or True, "renewed", {}))
         with patch.dict(sys.modules, {"gympulse_memberpay": fake_gmp}) as _:
             first = await wr.paystack_webhook(request)
             second = await wr.paystack_webhook(request)
         self.assertTrue(first["received"])
         self.assertTrue(second["duplicate"])
+        self.assertEqual(calls, [True])
         self.assertEqual(len(self.db.tables["paystack_webhook_events"]), 1)
         self.assertEqual(self.db.tables["paystack_webhook_events"][0]["status"], "processed")
 
