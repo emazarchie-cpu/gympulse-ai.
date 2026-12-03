@@ -73,7 +73,6 @@ The dedicated GitHub Actions workflow `.github/workflows/membership-renewals.yml
 - `WHATSAPP_TOKEN`
 - `WHATSAPP_PHONE_ID`
 - `RESEND_API_KEY` and `EMAIL_FROM` (email fallback)
-- Existing automatic-message secrets such as `SENTRY_DSN`
 
 The workflow sends renewal choices on the membership expiry date to members without automatic renewal. It charges only members who explicitly opted in during Paystack checkout/bank mandate. General automatic messages run separately and do not trigger a second card charge. It does not depend on anyone opening the dashboard.
 
