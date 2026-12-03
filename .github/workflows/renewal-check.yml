@@ -8,6 +8,7 @@ on:
       - "cron_renewal_worker.py"
       - "scripts/send_auto_messages.py"
       - "tests/test_paystack_webhook.py"
+      - "tests/test_resend_webhook.py"
       - "gympulse_memberpay.py"
       - "gympulse_whatsapp.py"
       - "gympulse_grow.py"
