@@ -39,10 +39,17 @@ MODES = {"email": "Email only",
 TEMPLATES = {
     "gp_renewal_reminder": {
         "category": "UTILITY",
-        "body": "Hi {{1}}, your {{2}} membership at {{3}} {{4}}. Tap Renew now to see how to pay, or Talk to us "
-                "if you have a question.",
-        "example": ["Ada", "monthly", "Demo Fitness Lagos", "ends on Fri 14 Nov"],
-        "buttons": ["Renew now", "Talk to us"],
+        "body": "Hi {{1}}, your {{2}} membership at {{3}} {{4}}. Choose automatic renewal or a one-time manual "
+                "Paystack payment below. You stay in control and can switch off automatic renewal at any time.",
+        "example": ["Ada", "monthly", "Demo Fitness Lagos", "ends today"],
+        "buttons": ["Enable auto-renew", "Renew manually"],
+    },
+    "gp_renewal_payment_failed": {
+        "category": "UTILITY",
+        "body": "Hi {{1}}, we couldn't complete your automatic membership renewal ({{2}}). No renewal has been "
+                "applied. Please use your GymPulse renewal link to pay manually or update your payment method.",
+        "example": ["Ada", "card declined"],
+        "buttons": [],
     },
     "gp_we_miss_you": {
         "category": "MARKETING",
@@ -277,16 +284,18 @@ def build(kind, m, ref, subject, body, buttons, biz, owner, pay=None, today=None
         import gympulse_memberpay as gmp
         generated_url = gmp.pay_url(m["id"])
         
-        pay_text = (
-            f"Kindly complete your renewal securely via Paystack using your unique pass link here:\n"
-            f"👉 {generated_url}\n\n"
-            f"Alternatively, you can finalize your account renewal directly at the front desk."
+        auto_text = (
+            f"To enable automatic renewal, open your secure GymPulse link and tick "
+            f"‘Renew automatically with this card’. Paystack securely handles the authorisation; "
+            f"GymPulse never stores card numbers.\\n{generated_url}"
         )
-        # --- END OF INJECTION ---
-        
-        return (name, [first, gw.plan_phrase(plan).lower(), biz, when], ["renew", "talk"],
-                {"renew": {"reply": pay_text, "inbox": True}, "talk": {"reply": thanks, "inbox": True}})
-
+        manual_text = (
+            f"To renew manually, open your secure GymPulse link and complete a one-time Paystack payment. "
+            f"Leave ‘Renew automatically’ unticked.\\n{generated_url}"
+        )
+        return (name, [first, gw.plan_phrase(plan).lower(), biz, when], ["auto", "manual"],
+                {"auto": {"reply": auto_text, "inbox": True},
+                 "manual": {"reply": manual_text, "inbox": True}})
     if kind == "missed":
         try:
             last = datetime.fromisoformat(ref.split(":", 1)[1]).date()
@@ -361,7 +370,8 @@ def send_member(supabase, gym_id, m, kind, ref, subject, body, buttons, profile=
     text = TEMPLATES[name]["body"]
     for i, p in enumerate(params, 1):
         text = text.replace("{{%d}}" % i, _clean(p))
-    log(supabase, gym_id, m["id"], text, wamid, digits, {"kind": kind, "template": name, "actions": actions})
+    log(supabase, gym_id, m["id"], text, wamid, digits,
+        {"kind": kind, "template": name, "actions": actions, "source_ref": str(ref or "")})
     return True, wamid
 
 
