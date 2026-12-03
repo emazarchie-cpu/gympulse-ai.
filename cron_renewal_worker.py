@@ -5,6 +5,8 @@ charged only when a member has explicitly enabled them. Members without consent
 receive the WhatsApp two-choice renewal prompt on their exact expiry date.
 """
 import logging
+
+# Renewal communications are processed on both channels where available.
 from datetime import date
 
 import gympulse_billing as gbill
