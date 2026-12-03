@@ -4388,6 +4388,7 @@ def render_payments(supabase, gym_id, assess_fn):
         c1, c2 = st.columns(2)
         c1.metric("Email", "Connected" if gcamp.ready() else "Not connected")
         c2.metric("WhatsApp", "Connected" if gwa.ready() else "Not connected")
+        gmp.render_setup(supabase, gym_id, _text(profile.get("business_name"), "your gym"))
         st.caption("Renewal reminders are sent through both channels when the member has a valid email and WhatsApp number, has not opted out, and the WhatsApp template and monthly allowance permit sending. If WhatsApp cannot be used, email is the fallback. Paystack payment receipts and failure notices are handled separately.")
         st.markdown("**Recent delivery activity**")
         try:
