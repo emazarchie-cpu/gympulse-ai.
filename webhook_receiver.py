@@ -234,19 +234,29 @@ async def paystack_webhook(request: Request):
 
 
 def _resend_signature_valid(raw, headers, now=None):
-    """Verify Resend Svix signatures against the raw request body."""
-    secret = RESEND_WEBHOOK_SECRET
-    msg_id, timestamp, signatures = (headers.get("svix-id", ""), headers.get("svix-timestamp", ""), headers.get("svix-signature", ""))
+    """Verify Resend Svix signatures and log only safe rejection reasons."""
+    secret = RESEND_WEBHOOK_SECRET.strip()
+    msg_id = headers.get("svix-id", "")
+    timestamp = headers.get("svix-timestamp", "")
+    signatures = headers.get("svix-signature", "")
     if not secret or not msg_id or not timestamp or not signatures:
+        print("Resend signature rejected: missing secret or Svix headers",
+              {"secret_configured": bool(secret), "svix_id": bool(msg_id),
+               "timestamp": bool(timestamp), "signature": bool(signatures)})
         return False
     try:
         sent_at = int(timestamp)
         current = int(now if now is not None else datetime.now(timezone.utc).timestamp())
-        if abs(current - sent_at) > 300:
+        age = current - sent_at
+        if abs(age) > 300:
+            print("Resend signature rejected: timestamp outside 5-minute tolerance",
+                  {"age_seconds": age})
             return False
         encoded = secret[len("whsec_"):] if secret.startswith("whsec_") else secret
         key = base64.b64decode(encoded, validate=True)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError) as exc:
+        print("Resend signature rejected: malformed timestamp or signing secret",
+              {"error_type": type(exc).__name__})
         return False
     signed = msg_id.encode() + b"." + timestamp.encode() + b"." + raw
     expected = base64.b64encode(hmac.new(key, signed, hashlib.sha256).digest()).decode()
@@ -254,6 +264,9 @@ def _resend_signature_valid(raw, headers, now=None):
         version, separator, value = item.partition(",")
         if version == "v1" and separator and hmac.compare_digest(expected, value):
             return True
+    print("Resend signature rejected: HMAC mismatch",
+          {"secret_prefix_ok": secret.startswith("whsec_"),
+           "signature_versions": [x.partition(",")[0] for x in signatures.split()]})
     return False
 
 
