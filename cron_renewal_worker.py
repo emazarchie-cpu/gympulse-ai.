@@ -102,39 +102,48 @@ def automate_daily_expiry_payouts(dry_run=False):
                 logging.info("DRY RUN: would send renewal options to %s", member.get("full_name"))
                 sent += 1
                 continue
-            if member.get("whatsapp_opt_out"):
-                # Respect STOP while preserving a renewal route by email.
+            first = (str(member.get("full_name") or "there").split() or ["there"])[0]
+            link = gmp.pay_url(mid)
+            email_body = (f"Hi {first}, your membership at {biz} ends today. "
+                          f"Renew securely through Paystack here: {link} "
+                          "Your membership updates automatically after Paystack confirms payment.")
+
+            sent_channels = []
+            if not member.get("whatsapp_opt_out"):
+                ok, info = gwa.send_member(
+                    supabase=sc, gym_id=gym_id, m=member, kind="renewal",
+                    ref=ref, subject="Membership renewal due today", body="",
+                    buttons=[], profile=profile or {"business_name": biz},
+                )
+                if ok:
+                    sent_channels.append("WhatsApp")
+                    _tag_latest_outgoing(sc, mid, ref)
+                else:
+                    logging.warning("WhatsApp renewal reminder failed for %s: %s",
+                                    member.get("full_name"), info)
+
+            if member.get("email"):
                 try:
                     import gympulse_campaigns as gcamp
-                    link = gmp.pay_url(mid)
-                    first = (str(member.get("full_name") or "there").split() or ["there"])[0]
-                    body = (f"Hi {first}, your membership at {biz} ends today. To enable automatic renewal, "
-                            f"open the secure link and tick the automatic-renewal option. To renew manually, "
-                            f"leave it unticked and complete the one-time Paystack payment.\\n\\n{link}")
-                    ok, info = gcamp.email_member(sc, gym_id, member,
-                                                  f"Your membership at {biz} renews today", body)
+                    ok, info = gcamp.email_member(
+                        sc, gym_id, member, f"Your membership at {biz} renews today", email_body
+                    )
                     if ok:
-                        sent += 1
+                        sent_channels.append("email")
                         _tag_latest_outgoing(sc, mid, ref)
                     else:
-                        failed_messages += 1
-                    logging.info("%s: email renewal fallback: %s", member.get("full_name"), info)
+                        logging.warning("Email renewal reminder unavailable for %s: %s",
+                                        member.get("full_name"), info)
                 except Exception:
-                    failed_messages += 1
-                    logging.exception("Email renewal fallback failed for %s", mid)
-                continue
-            ok, info = gwa.send_member(
-                supabase=sc, gym_id=gym_id, m=member, kind="renewal",
-                ref=ref, subject="Membership renewal due today", body="",
-                buttons=[], profile=profile or {"business_name": biz},
-            )
-            if ok:
+                    logging.exception("Email renewal reminder failed for %s", mid)
+
+            if sent_channels:
                 sent += 1
-                _tag_latest_outgoing(sc, mid, ref)
-                logging.info("Renewal options sent to %s (%s)", member.get("full_name"), info)
+                logging.info("Renewal options sent to %s via %s",
+                             member.get("full_name"), " and ".join(sent_channels))
             else:
                 failed_messages += 1
-                logging.error("Renewal message failed for %s: %s", member.get("full_name"), info)
+                logging.error("No renewal reminder channel succeeded for %s", member.get("full_name"))
         except Exception:
             failed_messages += 1
             logging.exception("Renewal message failed for member %s", mid)
