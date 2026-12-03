@@ -12,6 +12,7 @@ on:
       - "gympulse_whatsapp.py"
       - "gympulse_grow.py"
       - "gympulse_workspaces.py"
+      - "gympulse_revenue.py"
       - "gympulse_loyalty.py"
       - "requirements.txt"
       - "sql/phase62_secure_renewals.sql"
