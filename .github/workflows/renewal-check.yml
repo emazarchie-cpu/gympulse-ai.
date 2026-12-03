@@ -7,6 +7,7 @@ on:
       - "webhook_receiver.py"
       - "cron_renewal_worker.py"
       - "scripts/send_auto_messages.py"
+      - "tests/test_paystack_webhook.py"
       - "gympulse_memberpay.py"
       - "gympulse_whatsapp.py"
       - "gympulse_grow.py"
@@ -23,6 +24,10 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+      - name: Install webhook test dependencies
+        run: pip install fastapi supabase
       - name: Compile renewal and webhook modules
         run: |
           python -m py_compile webhook_receiver.py cron_renewal_worker.py scripts/send_auto_messages.py gympulse_memberpay.py gympulse_whatsapp.py gympulse_grow.py
+      - name: Test Paystack webhook security and idempotency
+        run: python -m unittest tests.test_paystack_webhook -v
