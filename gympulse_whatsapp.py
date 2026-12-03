@@ -46,11 +46,11 @@ TEMPLATES = {
     },
     "gp_renewal_reminder_link": {
         "category": "UTILITY",
-        "body": "Hi {{1}}, your {{2}} membership at {{3}} {{4}}. Tap Renew now below to open your secure membership payment page, or choose Talk to us if you need help.",
+        "body": "Hi {{1}}, your {{2}} membership at {{3}} {{4}}. Tap Renew now below to open your secure membership payment page. If you need help, reply to this message and our team will assist.",
         "example": ["Ada", "monthly", "Demo Fitness Lagos", "ends today"],
-        "buttons": ["Talk to us"],
+        "buttons": [],
         "url_button": {"text": "Renew now", "base": "https://usegympulseai.com/?pay=",
-                       "example": "https://usegympulseai.com/?pay=00000000-0000-0000-0000-000000000000.01234567890123456789"},
+                       "example": "00000000-0000-0000-0000-000000000000.01234567890123456789"},
     },
     "gp_renewal_payment_failed": {
         "category": "UTILITY",
@@ -294,7 +294,7 @@ def build(kind, m, ref, subject, body, buttons, biz, owner, pay=None, today=None
         if renewal_link_button and pay and pay.get("member_pay_url"):
             token = pay["member_pay_url"].split("?pay=", 1)[-1]
             return ("gp_renewal_reminder_link", [first, gw.plan_phrase(plan).lower(), biz, when],
-                    ["talk"], {"talk": {"reply": thanks, "inbox": True}}, token)
+                    [], {}, token)
         auto_text = (
             f"To enable automatic renewal, open your secure GymPulse link and tick "
             f"‘Renew automatically with this card’. Paystack securely handles the authorisation; "
