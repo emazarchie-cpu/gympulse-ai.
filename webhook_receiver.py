@@ -126,7 +126,7 @@ async def paystack_webhook(request: Request):
 
     event = str(payload.get("event") or "")
     data = payload.get("data") or {}
-    if event not in {"charge.success", "subscription.create", "subscription.disable",
+    if event not in {"charge.success", "charge.failed", "subscription.create", "subscription.disable",
                      "invoice.create", "invoice.payment_failed"}:
         return {"received": True, "ignored": event}
 
@@ -169,9 +169,9 @@ async def paystack_webhook(request: Request):
             if not ok:
                 raise RuntimeError(message)
             _mark_attempt(reference, "succeeded", "Paystack confirmed payment")
-        elif event == "invoice.payment_failed":
+        elif event in {"charge.failed", "invoice.payment_failed"}:
             _mark_attempt(data.get("transaction", {}).get("reference") or data.get("reference"),
-                          "failed", data.get("gateway_response") or "Invoice payment failed")
+                          "failed", data.get("gateway_response") or "Payment failed")
             _notify_failed(data, metadata)
         elif event == "subscription.disable":
             # Existing reusable authorisations are the renewal mechanism. Do
@@ -183,6 +183,10 @@ async def paystack_webhook(request: Request):
                 card = gmp._cards(sb, gym_id).get(str(member_id))
                 if card:
                     gmp._set_card(sb, gym_id, member_id, {**card, "on": False})
+                sb.table("renewal_preferences").upsert({
+                    "member_id": member_id, "gym_id": gym_id, "automatic_enabled": False,
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                }, on_conflict="member_id").execute()
         # subscription.create and invoice.create are recorded for audit. The
         # application charges reusable authorisations itself on due dates.
         sb.table("paystack_webhook_events").update({
