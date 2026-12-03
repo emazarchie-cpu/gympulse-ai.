@@ -21,13 +21,13 @@ import gympulse_workspaces as gw
 SQL_HINT = "Run sql/phase5_growth.sql in Supabase to switch this on."
 
 GROUPS = {
-    "Renewals & messages": ["Collect renewals", "Balances owed", "Automatic messages", "Gym updates"],
+    "Member care": ["Balances owed", "Automatic messages", "Gym updates"],
     "Engagement": ["Happiness", "Celebrate", "Loyalty", "Challenges", "Gym buddies", "Progress", "Class invites"],
     "New & leaving": ["Prospects", "New members", "Cancellations", "Freeze", "Why they left"],
     "Growth": ["Referrals", "HMO", "Corporate", "Season planner"],
     "Team & reports": ["Team", "Trainer results", "Monthly report"],
 }
-SECTIONS = ["Collect renewals", "Balances owed", "Prospects", "Cancellations", "Automatic messages", "Gym updates", "Happiness", "Celebrate", "Loyalty", "New members", "Class invites", "Freeze", "Why they left", "Progress",
+SECTIONS = ["Balances owed", "Prospects", "Cancellations", "Automatic messages", "Gym updates", "Happiness", "Celebrate", "Loyalty", "New members", "Class invites", "Freeze", "Why they left", "Progress",
             "Referrals", "HMO", "Challenges", "Gym buddies", "Corporate", "Team", "Trainer results", "Season planner", "Monthly report"]
 
 
@@ -2056,9 +2056,7 @@ def render_grow(supabase, gym_id, assess_fn, owner_id):
         section = st.segmented_control("Grow section", groups[group], key="grow_section",
                                        label_visibility="collapsed") or groups[group][0]
     st.session_state["_grow_last"] = section
-    if section == "Collect renewals":
-        render_collect(supabase, gym_id, owner_id)
-    elif section in ("Prospects", "Cancellations", "Balances owed"):
+    if section in ("Prospects", "Cancellations", "Balances owed"):
         import gympulse_frontdesk as gfd
         {"Prospects": gfd.render_prospects, "Cancellations": gfd.render_cancellations,
          "Balances owed": gfd.render_balances}[section](supabase, gym_id)
