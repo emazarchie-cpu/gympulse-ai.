@@ -38,7 +38,7 @@ Set these environment variables on that web service:
 - `RESEND_API_KEY` and `EMAIL_FROM` (for email fallback receipts/failure notices)
 - `EMAIL_WEBHOOK_SECRET` (only if inbound email webhook authentication is used)
 
-Do not use the public/anon Supabase key as the webhook's database credential. Do not paste secrets into GitHub files or chat.
+Set `PAYSTACK_SECRET_KEY` on both the main Streamlit Render service (for checkout/verification) and this webhook service (for signature verification). Do not use the public/anon Supabase key as the webhook's database credential. Do not paste secrets into GitHub files or chat.
 
 The Paystack callback is:
 
