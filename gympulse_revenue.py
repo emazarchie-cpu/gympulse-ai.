@@ -387,15 +387,19 @@ PAYMENTS_TABLE_CSS = """
 """
 
 
-def render_recent_payments(supabase, gym_id, roster):
+def render_recent_payments(supabase, gym_id, roster, paystack_only=False):
     st.markdown('<div class="section-label">Recent payments</div>', unsafe_allow_html=True)
     pay = load_payments(supabase, gym_id)
+    if pay is not None and paystack_only:
+        methods = pay.get("method", pd.Series("", index=pay.index)).fillna("").astype(str)
+        pay = pay[methods.str.lower().str.contains("paystack", regex=False)].copy()
     if pay is None:
         st.info("Run sql/phase3_revenue.sql in Supabase to keep a full payment history "
                 "and credit renewals to the plays that earned them.")
         return
     if pay.empty:
-        st.caption("No payments recorded yet. Record one above, or from a member's profile.")
+        st.caption("No Paystack-confirmed membership payments have been recorded yet." if paystack_only
+                   else "No payments recorded yet.")
         return
     names = roster.set_index("id")["full_name"].to_dict() if not roster.empty else {}
     plays = {}
