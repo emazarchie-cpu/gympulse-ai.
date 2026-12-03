@@ -244,14 +244,12 @@ def _post(payload):
 
 def template_payload(digits, name, params, payloads=(), url_suffix=None):
     comps = [{"type": "body", "parameters": [{"type": "text", "text": _clean(p)} for p in params]}]
-    for i, pl in enumerate(payloads):
-        comps.append({"type": "button", "sub_type": "quick_reply", "index": str(i),
-                      "parameters": [{"type": "payload", "payload": pl}]})
     if url_suffix is not None:
         comps.append({"type": "button", "sub_type": "url", "index": "0",
                       "parameters": [{"type": "text", "text": str(url_suffix)}]})
+    offset = 1 if url_suffix is not None else 0
     for i, pl in enumerate(payloads):
-        comps.append({"type": "button", "sub_type": "quick_reply", "index": str(i + (1 if url_suffix is not None else 0)),
+        comps.append({"type": "button", "sub_type": "quick_reply", "index": str(i + offset),
                       "parameters": [{"type": "payload", "payload": pl}]})
     return {"messaging_product": "whatsapp", "to": digits, "type": "template",
             "template": {"name": name, "language": {"code": LANG}, "components": comps}}
