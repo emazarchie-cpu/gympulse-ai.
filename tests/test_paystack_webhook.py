@@ -119,6 +119,25 @@ class PaystackWebhookTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.db.tables["paystack_webhook_events"]), 1)
         self.assertEqual(self.db.tables["paystack_webhook_events"][0]["status"], "processed")
 
+    async def test_concurrent_processing_duplicate_is_not_replayed(self):
+        payload = {"event": "charge.success", "data": {
+            "reference": "renewal-ref-in-flight", "metadata": {"source": "gympulse_member"},
+        }}
+        key = "charge.success:renewal-ref-in-flight"
+        self.db.tables["paystack_webhook_events"] = [{
+            "event_key": key, "event": "charge.success", "reference": "renewal-ref-in-flight",
+            "status": "processing", "received_at": __import__("datetime").datetime.now(
+                __import__("datetime").timezone.utc
+            ).isoformat(),
+        }]
+        called = []
+        fake_gmp = types.SimpleNamespace(apply=lambda *_: called.append(True))
+        with patch.dict(sys.modules, {"gympulse_memberpay": fake_gmp}):
+            result = await wr.paystack_webhook(signed_request(payload))
+        self.assertTrue(result["duplicate"])
+        self.assertTrue(result["processing"])
+        self.assertEqual(called, [])
+
     async def test_failed_charge_is_recorded_and_not_applied(self):
         payload = {"event": "charge.failed", "data": {
             "reference": "renewal-ref-failed", "gateway_response": "Declined",
