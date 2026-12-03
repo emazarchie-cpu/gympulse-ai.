@@ -50,7 +50,7 @@ LOYALTY_DEFAULTS = {
                {"name": "Gold", "points": 3000, "perk": "A free personal training session every quarter"}],
 }
 AUTO_DEFAULTS = {
-    "renewal": {"on": False, "days": 3, "on_day": True, "lapsed": True, "lapsed_days": 3},
+    "renewal": {"on": True, "days": 3, "on_day": True, "lapsed": True, "lapsed_days": 3},
     "missed": {"on": False, "days": 10, "pause": True},
     "reward": {"on": False},
     "week1": {"on": False},
@@ -522,7 +522,9 @@ def send_due(supabase, gym_id, profile=None, dry_run=False, log=print, door_only
     import gympulse_whatsapp as gwa
     wcfg = gwa.wa_settings(profile)
     mode = wcfg["mode"]
-    wa_on = mode != "email" and gwa.ready()
+    # Renewal communications always attempt both channels where each is available.
+    # Other automatic message kinds continue to respect the gym's channel preference.
+    wa_on = gwa.ready()
     opted = gwa.opt_outs(supabase, gym_id, [d[1]["id"] for d in due]) if wa_on and due else set()
     import gympulse_billing as gbill
     allow = gbill.wa_allowance(supabase, gym_id) if wa_on else {"wa_renew": 0, "wa_promo": 0}
@@ -535,9 +537,10 @@ def send_due(supabase, gym_id, profile=None, dry_run=False, log=print, door_only
             continue
         has_email = "@" in gw._text(m.get("email"))
         cat = gwa.TEMPLATES.get(gwa.KIND_TEMPLATE.get(kind), {}).get("category", "UTILITY")
-        use_wa = bool(wa_on and gwa.to_digits(m.get("phone")) and m["id"] not in opted
+        use_wa = bool(wa_on and (kind == "renewal" or mode != "email")
+                      and gwa.to_digits(m.get("phone")) and m["id"] not in opted
                       and kind in gwa.KIND_TEMPLATE and gwa.allowed(kind, wcfg) and left[cat] > 0)
-        use_email = has_email and (mode in ("email", "both") or not use_wa)
+        use_email = has_email and (kind == "renewal" or mode in ("email", "both") or not use_wa)
         use_sms = False
         if not (use_wa or use_email):                 # no WhatsApp and no email: SMS if it's set up
             import gympulse_sms as gsms
