@@ -1,0 +1,237 @@
+"""GymPulse AI inbound webhooks: WhatsApp, email and Paystack.
+
+Run as a dedicated web service (never expose Streamlit or a service-role key):
+    uvicorn webhook_receiver:app --host 0.0.0.0 --port $PORT
+
+Required environment:
+    SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, PAYSTACK_SECRET_KEY
+    WHATSAPP_VERIFY_TOKEN, WHATSAPP_APP_SECRET (WhatsApp routes)
+    EMAIL_WEBHOOK_SECRET (optional)
+"""
+import hashlib
+import hmac
+import json
+import os
+import re
+from datetime import datetime, timezone
+
+from fastapi import FastAPI, Request, Response
+from supabase import create_client
+
+app = FastAPI(title="GymPulse AI Webhooks")
+sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+VERIFY_TOKEN = os.environ.get("WHATSAPP_VERIFY_TOKEN", "")
+EMAIL_SECRET = os.environ.get("EMAIL_WEBHOOK_SECRET", "")
+PAYSTACK_SECRET = os.environ.get("PAYSTACK_SECRET_KEY", "")
+
+
+def digits(phone):
+    d = re.sub(r"\D", "", str(phone or ""))
+    if d.startswith("00"):
+        d = d[2:]
+    elif d.startswith("0") and len(d) == 11:
+        d = "234" + d[1:]
+    return d
+
+
+def members_matching(phone=None, email=None):
+    rows = (sb.table("members").select("id, gym_id, phone, email")
+            .eq("archived", False).execute().data or [])
+    found = []
+    for r in rows:
+        if phone:
+            a, b = digits(r.get("phone")), digits(phone)
+            if a and b and (a == b or a[-10:] == b[-10:]):
+                found.append(r)
+        elif email and (r.get("email") or "").strip().lower() == email.strip().lower():
+            found.append(r)
+    return found
+
+
+def save(member, channel, body, subject=None):
+    sb.table("messages").insert({
+        "gym_id": member["gym_id"], "member_id": member["id"], "channel": channel,
+        "direction": "in", "subject": subject, "body": body or "(no text)",
+        "status": "received", "is_read": False,
+    }).execute()
+
+
+def _paystack_signature_valid(raw, signature):
+    if not PAYSTACK_SECRET or not signature:
+        return False
+    expected = hmac.new(PAYSTACK_SECRET.encode(), raw, hashlib.sha512).hexdigest()
+    return hmac.compare_digest(expected, signature.strip())
+
+
+def _event_key(event, data):
+    # Paystack does not send a universal event ID; derive a stable key from its
+    # event name and transaction/subscription/invoice reference.
+    ref = (data.get("reference") or data.get("subscription_code") or
+           data.get("invoice_code") or data.get("id") or "")
+    if not ref:
+        ref = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+    return f"{event}:{ref}"[:250]
+
+
+def _mark_attempt(reference, status, detail=None):
+    try:
+        sb.table("renewal_attempts").update({
+            "status": status, "gateway_message": str(detail or "")[:500],
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }).eq("paystack_reference", str(reference)).execute()
+    except Exception:
+        # A normal/manual transaction may not have a renewal attempt row.
+        pass
+
+
+def _notify_failed(data, metadata):
+    member_id = metadata.get("member_id")
+    if not member_id:
+        return
+    rows = (sb.table("members").select("id,gym_id,full_name,phone,whatsapp_opt_out,email")
+            .eq("id", member_id).limit(1).execute().data or [])
+    if not rows:
+        return
+    member = rows[0]
+    try:
+        import gympulse_whatsapp as gwa
+        number = gwa.to_digits(member.get("phone"))
+        if number and not member.get("whatsapp_opt_out") and gwa.ready():
+            # A template is used because webhook notifications can be outside
+            # WhatsApp's 24-hour free-form messaging window.
+            gwa.send_template(number, "gp_renewal_payment_failed",
+                              [(member.get("full_name") or "there").split()[0],
+                               str(data.get("gateway_response") or "Payment could not be completed")[:120]])
+    except Exception:
+        pass
+
+
+@app.get("/")
+def health():
+    return {"ok": True, "service": "gympulse-webhooks"}
+
+
+@app.post("/paystack/webhook")
+async def paystack_webhook(request: Request):
+    raw = await request.body()
+    signature = request.headers.get("x-paystack-signature", "")
+    if not _paystack_signature_valid(raw, signature):
+        return Response(status_code=401, content="Invalid Paystack signature")
+    try:
+        payload = json.loads(raw)
+    except (ValueError, UnicodeDecodeError):
+        return Response(status_code=400, content="Invalid JSON")
+
+    event = str(payload.get("event") or "")
+    data = payload.get("data") or {}
+    if event not in {"charge.success", "subscription.create", "subscription.disable",
+                     "invoice.create", "invoice.payment_failed"}:
+        return {"received": True, "ignored": event}
+
+    key = _event_key(event, data)
+    row = {"event_key": key, "event": event, "reference": data.get("reference"),
+           "payload": payload, "status": "processing",
+           "received_at": datetime.now(timezone.utc).isoformat()}
+    try:
+        sb.table("paystack_webhook_events").insert(row).execute()
+        is_new = True
+    except Exception:
+        is_new = False
+        existing = (sb.table("paystack_webhook_events").select("status")
+                    .eq("event_key", key).limit(1).execute().data or [])
+        if existing and existing[0].get("status") == "processed":
+            return {"received": True, "duplicate": True}
+        if not existing:
+            return Response(status_code=500, content="Could not persist webhook event")
+
+    try:
+        metadata = data.get("metadata") or {}
+        if isinstance(metadata, str):
+            try:
+                metadata = json.loads(metadata)
+            except ValueError:
+                metadata = {}
+        if event == "charge.success":
+            reference = data.get("reference")
+            if not reference:
+                raise ValueError("Successful charge has no reference")
+            # apply() independently verifies the transaction with Paystack.
+            import gympulse_memberpay as gmp
+            ok, message, _ = gmp.apply(reference, sb)
+            if not ok:
+                raise RuntimeError(message)
+            _mark_attempt(reference, "succeeded", "Paystack confirmed payment")
+        elif event == "invoice.payment_failed":
+            _mark_attempt(data.get("transaction", {}).get("reference") or data.get("reference"),
+                          "failed", data.get("gateway_response") or "Invoice payment failed")
+            _notify_failed(data, metadata)
+        elif event == "subscription.disable":
+            # Existing reusable authorisations are the renewal mechanism. Do
+            # not delete payment history; turn off future charges only.
+            member_id = metadata.get("member_id")
+            gym_id = metadata.get("gym_id")
+            if member_id and gym_id:
+                import gympulse_memberpay as gmp
+                card = gmp._cards(sb, gym_id).get(str(member_id))
+                if card:
+                    gmp._set_card(sb, gym_id, member_id, {**card, "on": False})
+        # subscription.create and invoice.create are recorded for audit. The
+        # application charges reusable authorisations itself on due dates.
+        sb.table("paystack_webhook_events").update({
+            "status": "processed", "processed_at": datetime.now(timezone.utc).isoformat(),
+            "error": None,
+        }).eq("event_key", key).execute()
+        return {"received": True, "event": event, "duplicate": not is_new}
+    except Exception as exc:
+        sb.table("paystack_webhook_events").update({
+            "status": "failed", "error": str(exc)[:1000],
+        }).eq("event_key", key).execute()
+        return Response(status_code=500, content="Webhook processing failed; Paystack may retry")
+
+
+@app.get("/whatsapp")
+def whatsapp_verify(request: Request):
+    q = request.query_params
+    if q.get("hub.mode") == "subscribe" and q.get("hub.verify_token") == VERIFY_TOKEN:
+        return Response(content=q.get("hub.challenge", ""), media_type="text/plain")
+    return Response(status_code=403)
+
+
+@app.post("/whatsapp")
+async def whatsapp_incoming(request: Request):
+    raw = await request.body()
+    app_secret = os.environ.get("WHATSAPP_APP_SECRET", "")
+    signature = request.headers.get("x-hub-signature-256", "")
+    if app_secret:
+        expected = "sha256=" + hmac.new(app_secret.encode(), raw, hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(expected, signature):
+            return Response(status_code=401)
+    data = json.loads(raw or b"{}")
+    saved = 0
+    for entry in data.get("entry", []):
+        for change in entry.get("changes", []):
+            for msg in change.get("value", {}).get("messages", []):
+                kind = msg.get("type", "text")
+                body = msg.get("text", {}).get("body") if kind == "text" else f"[{kind} message]"
+                for member in members_matching(phone=msg.get("from")):
+                    save(member, "whatsapp", body)
+                    saved += 1
+    return {"saved": saved}
+
+
+@app.post("/email")
+async def email_incoming(request: Request):
+    if EMAIL_SECRET and request.headers.get("x-webhook-secret") != EMAIL_SECRET:
+        return Response(status_code=403)
+    ctype = request.headers.get("content-type", "")
+    data = await request.json() if "json" in ctype else dict(await request.form())
+    data = data.get("data", data) if isinstance(data.get("data"), dict) else data
+    sender = str(data.get("from") or data.get("from_email") or data.get("sender") or "")
+    match = re.search(r"[\w.+-]+@[\w-]+\.[\w.-]+", sender)
+    body = data.get("text") or data.get("plain") or data.get("body") or ""
+    saved = 0
+    if match:
+        for member in members_matching(email=match.group(0)):
+            save(member, "email", body, subject=data.get("subject"))
+            saved += 1
+    return {"saved": saved}
