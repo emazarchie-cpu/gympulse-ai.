@@ -214,10 +214,11 @@ async def whatsapp_incoming(request: Request):
     raw = await request.body()
     app_secret = os.environ.get("WHATSAPP_APP_SECRET", "")
     signature = request.headers.get("x-hub-signature-256", "")
-    if app_secret:
-        expected = "sha256=" + hmac.new(app_secret.encode(), raw, hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(expected, signature):
-            return Response(status_code=401)
+    if not app_secret:
+        return Response(status_code=503, content="WhatsApp signature verification is not configured")
+    expected = "sha256=" + hmac.new(app_secret.encode(), raw, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, signature):
+        return Response(status_code=401)
     data = json.loads(raw or b"{}")
     saved = 0
     for entry in data.get("entry", []):
