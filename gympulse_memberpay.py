@@ -634,7 +634,11 @@ def _notify_renewal_failure(sc, member, reason):
         if not (number and gwa.ready() and not member.get("whatsapp_opt_out")):
             return
         first = (gw._text(member.get("full_name")).split() or ["there"])[0]
-        gwa.send_template(number, "gp_renewal_payment_failed", [first, str(reason)[:120], pay_url(member["id"])])
+        detail = str(reason)[:120]
+        wamid = gwa.send_template(number, "gp_renewal_payment_failed",
+                                  [first, detail, pay_url(member["id"])])
+        gwa.log(sc, member["gym_id"], member["id"], f"Automatic renewal failed: {detail}", wamid, number,
+                {"kind": "renewal_failed"})
     except Exception:
         pass
 
