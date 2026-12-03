@@ -1,0 +1,27 @@
+name: Renewal implementation checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "webhook_receiver.py"
+      - "cron_renewal_worker.py"
+      - "gympulse_memberpay.py"
+      - "gympulse_whatsapp.py"
+      - "gympulse_grow.py"
+      - "requirements.txt"
+      - "sql/phase62_secure_renewals.sql"
+      - ".github/workflows/renewal-check.yml"
+  workflow_dispatch:
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Compile renewal and webhook modules
+        run: |
+          python -m py_compile webhook_receiver.py cron_renewal_worker.py gympulse_memberpay.py gympulse_whatsapp.py gympulse_grow.py
