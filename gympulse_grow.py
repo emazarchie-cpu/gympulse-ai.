@@ -443,6 +443,7 @@ def render_collect(supabase, gym_id, owner_id):
 
     # Renewal operations overview. Authorisation codes are never queried by
     # the authenticated dashboard; only the service-side status is counted.
+    service = None
     try:
         service = gmp._service()
         cards = gmp._cards(service, gym_id) if service else {}
