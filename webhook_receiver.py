@@ -156,12 +156,16 @@ async def paystack_webhook(request: Request):
             reference = data.get("reference")
             if not reference:
                 raise ValueError("Successful charge has no reference")
-            # apply() independently verifies the transaction with Paystack.
-            import gympulse_memberpay as gmp
-            ok, message, _ = gmp.apply(reference, sb)
-            if not ok:
-                raise RuntimeError(message)
-            _mark_attempt(reference, "succeeded", "Paystack confirmed payment")
+            source = metadata.get("source")
+            if source in {"gympulse_member", "gympulse_balance", "gympulse_pt"}:
+                # apply() independently verifies the transaction with Paystack.
+                import gympulse_memberpay as gmp
+                ok, message, _ = gmp.apply(reference, sb)
+                if not ok:
+                    raise RuntimeError(message)
+                _mark_attempt(reference, "succeeded", "Paystack confirmed payment")
+            # Other Paystack products (e.g. GymPulse's own SaaS billing) are
+            # intentionally left to their existing reconciliation worker.
         elif event in {"charge.failed", "invoice.payment_failed"}:
             reference = data.get("transaction", {}).get("reference") or data.get("reference")
             _mark_attempt(reference, "failed", data.get("gateway_response") or "Payment failed")
