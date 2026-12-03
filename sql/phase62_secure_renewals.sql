@@ -44,7 +44,7 @@ create index if not exists renewal_attempts_member_due_idx
 -- Prevent a service-side bug from ever attaching a member's payment state
 -- to a different gym.
 create or replace function public.gp_check_renewal_gym()
-returns trigger language plpgsql security definer set search_path = public as $
+returns trigger language plpgsql security definer set search_path = public as $gp$
 declare actual_gym uuid;
 begin
     select gym_id into actual_gym from public.members where id = new.member_id;
@@ -52,7 +52,7 @@ begin
         raise exception 'Renewal member/gym ownership mismatch';
     end if;
     return new;
-end $;
+end $gp$;
 revoke all on function public.gp_check_renewal_gym() from public, anon, authenticated;
 drop trigger if exists gp_renewal_preferences_gym on public.renewal_preferences;
 create trigger gp_renewal_preferences_gym before insert or update on public.renewal_preferences
