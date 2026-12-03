@@ -30,4 +30,4 @@ jobs:
         run: |
           python -m py_compile webhook_receiver.py cron_renewal_worker.py scripts/send_auto_messages.py gympulse_memberpay.py gympulse_whatsapp.py gympulse_grow.py
       - name: Test Paystack webhook security and idempotency
-        run: python -m unittest tests.test_paystack_webhook -v
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
