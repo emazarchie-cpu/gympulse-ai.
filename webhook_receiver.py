@@ -100,10 +100,13 @@ def _notify_failed(data, metadata):
             # A template is used because webhook notifications can be outside
             # WhatsApp's 24-hour free-form messaging window.
             import gympulse_memberpay as gmp
-            gwa.send_template(number, "gp_renewal_payment_failed",
-                              [(member.get("full_name") or "there").split()[0],
-                               str(data.get("gateway_response") or "Payment could not be completed")[:120],
-                               gmp.pay_url(member_id)])
+            reason = str(data.get("gateway_response") or "Payment could not be completed")[:120]
+            wamid = gwa.send_template(number, "gp_renewal_payment_failed",
+                                      [(member.get("full_name") or "there").split()[0],
+                                       reason, gmp.pay_url(member_id)])
+            gwa.log(sb, member["gym_id"], member["id"],
+                    f"Automatic renewal failed: {reason}", wamid, number,
+                    {"kind": "renewal_failed", "reference": data.get("reference")})
     except Exception:
         pass
 
