@@ -424,21 +424,30 @@ def apply(reference, sc=None):
 
 
 def send_receipt(sc, m, paid, plan, until):
-    """A WhatsApp receipt after an online payment, once Meta has approved gp_payment_receipt.
-    Until then Meta refuses the send and nothing happens (email receipts are unaffected)."""
+    """Send a payment confirmation by WhatsApp, with email fallback."""
+    gym = _gym_name(sc, m["gym_id"])
+    first = (gw._text(m.get("full_name")).split() or ["there"])[0]
+    body = (f"Hi {first}, {gym} has received your payment of NGN {float(paid):,.0f} "
+            f"for your {gw.plan_phrase(plan)} plan. Your membership now runs to {until:%-d %B %Y}.")
+    sent = False
     try:
         import gympulse_whatsapp as gwa
         digits = gwa.to_digits(m.get("phone"))
-        if not (gwa.ready() and digits and until) or m.get("whatsapp_opt_out"):
-            return
-        first = (gw._text(m.get("full_name")).split() or ["there"])[0]
-        wamid = gwa.send_template(digits, "gp_payment_receipt",
-                                  [first, _gym_name(sc, m["gym_id"]), f"₦{float(paid):,.0f}",
-                                   f"your {gw.plan_phrase(plan)} plan", f"{until:%-d %B %Y}"])
-        gwa.log(sc, m["gym_id"], m["id"], f"Receipt: ₦{float(paid):,.0f}, plan to {until:%-d %B %Y}", wamid, digits,
-                {"kind": "receipt", "template": "gp_payment_receipt"})
+        if gwa.ready() and digits and until and not m.get("whatsapp_opt_out"):
+            wamid = gwa.send_template(digits, "gp_payment_receipt",
+                                      [first, gym, f"₦{float(paid):,.0f}",
+                                       f"your {gw.plan_phrase(plan)} plan", f"{until:%-d %B %Y}"])
+            gwa.log(sc, m["gym_id"], m["id"], body, wamid, digits,
+                    {"kind": "receipt", "template": "gp_payment_receipt"})
+            sent = True
     except Exception:
         pass
+    if not sent and gw._text(m.get("email")):
+        try:
+            import gympulse_campaigns as gcamp
+            gcamp.email_member(sc, m["gym_id"], m, "Your GymPulse membership payment receipt", body)
+        except Exception:
+            pass
 
 
 # ------------------------------------------------------------------ paying off a balance owed (counter QR)
@@ -627,20 +636,30 @@ def charge_due(sc, dry_run=False, log=print, today=None):
 
 
 def _notify_renewal_failure(sc, member, reason):
-    """Send an approved utility template after a failed automatic renewal."""
+    """Notify a member about a failed charge, preferring WhatsApp then email."""
+    detail = str(reason)[:120]
+    first = (gw._text(member.get("full_name")).split() or ["there"])[0]
+    link = pay_url(member["id"])
+    body = (f"Hi {first}, we couldn't complete your automatic membership renewal ({detail}). "
+            f"No renewal has been applied. Please renew manually here: {link}")
+    sent = False
     try:
         import gympulse_whatsapp as gwa
         number = gwa.to_digits(member.get("phone"))
-        if not (number and gwa.ready() and not member.get("whatsapp_opt_out")):
-            return
-        first = (gw._text(member.get("full_name")).split() or ["there"])[0]
-        detail = str(reason)[:120]
-        wamid = gwa.send_template(number, "gp_renewal_payment_failed",
-                                  [first, detail, pay_url(member["id"])])
-        gwa.log(sc, member["gym_id"], member["id"], f"Automatic renewal failed: {detail}", wamid, number,
-                {"kind": "renewal_failed"})
+        if number and gwa.ready() and not member.get("whatsapp_opt_out"):
+            wamid = gwa.send_template(number, "gp_renewal_payment_failed", [first, detail, link])
+            gwa.log(sc, member["gym_id"], member["id"], body, wamid, number,
+                    {"kind": "renewal_failed"})
+            sent = True
     except Exception:
         pass
+    if not sent and gw._text(member.get("email")):
+        try:
+            import gympulse_campaigns as gcamp
+            gcamp.email_member(sc, member["gym_id"], member,
+                               "Action needed: your membership renewal failed", body)
+        except Exception:
+            pass
 
 
 # ------------------------------------------------------------------ public pages
