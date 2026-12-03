@@ -44,6 +44,14 @@ TEMPLATES = {
         "example": ["Ada", "monthly", "Demo Fitness Lagos", "ends today"],
         "buttons": ["Enable auto-renew", "Renew manually"],
     },
+    "gp_renewal_reminder_link": {
+        "category": "UTILITY",
+        "body": "Hi {{1}}, your {{2}} membership at {{3}} {{4}}. Tap Renew now below to open your secure membership payment page, or choose Talk to us if you need help.",
+        "example": ["Ada", "monthly", "Demo Fitness Lagos", "ends today"],
+        "buttons": ["Talk to us"],
+        "url_button": {"text": "Renew now", "base": "https://usegympulseai.com/?pay=",
+                       "example": "https://usegympulseai.com/?pay=00000000-0000-0000-0000-000000000000.01234567890123456789"},
+    },
     "gp_renewal_payment_failed": {
         "category": "UTILITY",
         "body": "Hi {{1}}, we couldn't complete your automatic membership renewal ({{2}}). No renewal has been "
@@ -113,7 +121,7 @@ TEMPLATES = {
         "buttons": [],
     },
 }
-KIND_TEMPLATE = {"renewal": "gp_renewal_reminder", "missed": "gp_we_miss_you", "week1": "gp_new_member_checkin",
+KIND_TEMPLATE = {"renewal": "gp_renewal_reminder_link", "missed": "gp_we_miss_you", "week1": "gp_new_member_checkin",
                  "welcome": "gp_new_member_checkin", "milestone": "gp_celebration", "level": "gp_celebration",
                  "reward": "gp_celebration", "progress": "gp_celebration", "pulse": "gp_happiness_check"}
 STOP_WORDS = {"stop", "unsubscribe", "stop all", "opt out", "optout"}
@@ -240,8 +248,11 @@ def template_payload(digits, name, params, payloads=(), url_suffix=None):
         comps.append({"type": "button", "sub_type": "quick_reply", "index": str(i),
                       "parameters": [{"type": "payload", "payload": pl}]})
     if url_suffix is not None:
-        comps.append({"type": "button", "sub_type": "url", "index": str(len(payloads)),
+        comps.append({"type": "button", "sub_type": "url", "index": "0",
                       "parameters": [{"type": "text", "text": str(url_suffix)}]})
+    for i, pl in enumerate(payloads):
+        comps.append({"type": "button", "sub_type": "quick_reply", "index": str(i + (1 if url_suffix is not None else 0)),
+                      "parameters": [{"type": "payload", "payload": pl}]})
     return {"messaging_product": "whatsapp", "to": digits, "type": "template",
             "template": {"name": name, "language": {"code": LANG}, "components": comps}}
 
@@ -264,7 +275,7 @@ def _first(name):
     return (str(name or "").split() or ["there"])[0]
 
 
-def build(kind, m, ref, subject, body, buttons, biz, owner, pay=None, today=None):
+def build(kind, m, ref, subject, body, buttons, biz, owner, pay=None, today=None, renewal_link_button=False):
     """The WhatsApp version of one automatic message: (template, params, payloads, actions).
     actions = {payload: {"reply": text, "feedback": {...}, "inbox": bool}} for the webhook."""
     import gympulse_grow as gg
@@ -280,10 +291,12 @@ def build(kind, m, ref, subject, body, buttons, biz, owner, pay=None, today=None
         when = ("is due for renewal" if days is None else "ends today" if days == 0 else
                 f"ends on {end:%a %d %b}" if days > 0 else f"ended on {end:%d %b}")
         
-        # --- THIS IS THE UPDATED PAY_TEXT INJECTION ---
         import gympulse_memberpay as gmp
         generated_url = gmp.pay_url(m["id"])
-        
+        if renewal_link_button and pay and pay.get("member_pay_url"):
+            token = pay["member_pay_url"].split("?pay=", 1)[-1]
+            return ("gp_renewal_reminder_link", [first, gw.plan_phrase(plan).lower(), biz, when],
+                    ["talk"], {"talk": {"reply": thanks, "inbox": True}}, token)
         auto_text = (
             f"To enable automatic renewal, open your secure GymPulse link and tick "
             f"‘Renew automatically with this card’. Paystack securely handles the authorisation; "
@@ -293,9 +306,9 @@ def build(kind, m, ref, subject, body, buttons, biz, owner, pay=None, today=None
             f"To renew manually, open your secure GymPulse link and complete a one-time Paystack payment. "
             f"Leave ‘Renew automatically’ unticked.\\n{generated_url}"
         )
-        return (name, [first, gw.plan_phrase(plan).lower(), biz, when], ["auto", "manual"],
+        return ("gp_renewal_reminder", [first, gw.plan_phrase(plan).lower(), biz, when], ["auto", "manual"],
                 {"auto": {"reply": auto_text, "inbox": True},
-                 "manual": {"reply": manual_text, "inbox": True}})
+                 "manual": {"reply": manual_text, "inbox": True}}, None)
     if kind == "missed":
         try:
             last = datetime.fromisoformat(ref.split(":", 1)[1]).date()
@@ -305,11 +318,11 @@ def build(kind, m, ref, subject, body, buttons, biz, owner, pay=None, today=None
         return (name, [first, biz, str(days)], ["coming", "pause"],
                 {"coming": {"reply": f"Brilliant, {first}! See you soon 💪 {biz}", "inbox": True},
                  "pause": {"reply": f"No problem, {first}. Someone from {biz} will message you here about pausing "
-                                    "your membership.", "inbox": True}})
+                                    "your membership.", "inbox": True}}, None)
     if kind in ("week1", "welcome"):
         return (name, [first, biz], ["great", "help"],
                 {"great": {"reply": f"Love to hear it, {first}! Keep going 💪 {biz}", "inbox": False},
-                 "help": {"reply": thanks, "inbox": True}})
+                 "help": {"reply": thanks, "inbox": True}}, None)
     if kind == "pulse":
         import urllib.parse as up
         q = {}
@@ -323,10 +336,10 @@ def build(kind, m, ref, subject, body, buttons, biz, owner, pay=None, today=None
                      f"Thank you for telling us, {first}. Someone from {biz} will be in touch to make it right.")
             acts[f"pulse{score}"] = {"reply": reply, "inbox": score <= 2,
                                      "feedback": {"token": q.get("fb"), "round": q.get("r"), "score": score}}
-        return name, [first, biz], list(acts), acts
+        return name, [first, biz], list(acts), acts, None
     # celebrations: milestone, level, reward, progress
     line = _celebration_line(subject, first, biz)
-    return (name, [first, biz, line], ["thanks"], {"thanks": {"reply": f"🙌 {biz}", "inbox": False}})
+    return (name, [first, biz, line], ["thanks"], {"thanks": {"reply": f"🙌 {biz}", "inbox": False}}, None)
 
 
 def _celebration_line(subject, first, biz):
@@ -367,9 +380,13 @@ def send_member(supabase, gym_id, m, kind, ref, subject, body, buttons, profile=
     if kind == "renewal":
         import gympulse_memberpay as gmp
         pay = gmp.with_member_link(pay, gym_id, m.get("id"))
-    name, params, payloads, actions = build(kind, m, ref, subject, body, buttons, biz, owner, pay)
+    statuses = template_statuses() if kind == "renewal" and pay.get("member_pay_url") else None
+    use_link_button = bool(statuses and statuses.get("gp_renewal_reminder_link") == "APPROVED")
+    name, params, payloads, actions, url_suffix = build(
+        kind, m, ref, subject, body, buttons, biz, owner, pay,
+        renewal_link_button=use_link_button)
     try:
-        wamid = send_template(digits, name, params, payloads)
+        wamid = send_template(digits, name, params, payloads, url_suffix=url_suffix)
     except Exception as error:
         return _sms_instead(supabase, gym_id, m, kind, body, str(error))
     text = TEMPLATES[name]["body"]
@@ -412,10 +429,11 @@ def log(supabase, gym_id, member_id, body, wamid, digits, meta):
 def template_definition(name):
     t = TEMPLATES[name]
     comps = [{"type": "BODY", "text": t["body"], "example": {"body_text": [t["example"]]}}]
-    buttons = [{"type": "QUICK_REPLY", "text": b} for b in t["buttons"]]
+    buttons = []
     if t.get("url_button"):
         u = t["url_button"]
         buttons.append({"type": "URL", "text": u["text"], "url": u["base"] + "{{1}}", "example": [u["example"]]})
+    buttons.extend({"type": "QUICK_REPLY", "text": b} for b in t["buttons"])
     if buttons:
         comps.append({"type": "BUTTONS", "buttons": buttons})
     return {"name": name, "language": LANG, "category": t["category"], "components": comps}
