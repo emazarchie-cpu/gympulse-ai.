@@ -92,21 +92,11 @@ def _notify_failed(data, metadata):
             .eq("id", member_id).limit(1).execute().data or [])
     if not rows:
         return
-    member = rows[0]
     try:
-        import gympulse_whatsapp as gwa
-        number = gwa.to_digits(member.get("phone"))
-        if number and not member.get("whatsapp_opt_out") and gwa.ready():
-            # A template is used because webhook notifications can be outside
-            # WhatsApp's 24-hour free-form messaging window.
-            import gympulse_memberpay as gmp
-            reason = str(data.get("gateway_response") or "Payment could not be completed")[:120]
-            wamid = gwa.send_template(number, "gp_renewal_payment_failed",
-                                      [(member.get("full_name") or "there").split()[0],
-                                       reason, gmp.pay_url(member_id)])
-            gwa.log(sb, member["gym_id"], member["id"],
-                    f"Automatic renewal failed: {reason}", wamid, number,
-                    {"kind": "renewal_failed", "reference": data.get("reference")})
+        import gympulse_memberpay as gmp
+        gmp._notify_renewal_failure(
+            sb, rows[0], data.get("gateway_response") or "Payment could not be completed"
+        )
     except Exception:
         pass
 
