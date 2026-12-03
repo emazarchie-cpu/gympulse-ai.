@@ -170,14 +170,30 @@ async def paystack_webhook(request: Request):
                 raise RuntimeError(message)
             _mark_attempt(reference, "succeeded", "Paystack confirmed payment")
         elif event in {"charge.failed", "invoice.payment_failed"}:
-            _mark_attempt(data.get("transaction", {}).get("reference") or data.get("reference"),
-                          "failed", data.get("gateway_response") or "Payment failed")
+            reference = data.get("transaction", {}).get("reference") or data.get("reference")
+            _mark_attempt(reference, "failed", data.get("gateway_response") or "Payment failed")
+            if not metadata.get("member_id") and data.get("subscription_code"):
+                pref = (sb.table("renewal_preferences").select("member_id,gym_id")
+                        .eq("subscription_reference", data["subscription_code"]).limit(1).execute().data or [])
+                if pref:
+                    metadata.update(pref[0])
             _notify_failed(data, metadata)
+        elif event == "subscription.create":
+            member_id, gym_id = metadata.get("member_id"), metadata.get("gym_id")
+            if member_id and gym_id and data.get("subscription_code"):
+                sb.table("renewal_preferences").upsert({
+                    "member_id": member_id, "gym_id": gym_id,
+                    "subscription_reference": data["subscription_code"],
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                }, on_conflict="member_id").execute()
         elif event == "subscription.disable":
-            # Existing reusable authorisations are the renewal mechanism. Do
-            # not delete payment history; turn off future charges only.
-            member_id = metadata.get("member_id")
-            gym_id = metadata.get("gym_id")
+            # Keep the payment history but switch off future recurring charges.
+            member_id, gym_id = metadata.get("member_id"), metadata.get("gym_id")
+            if not member_id and data.get("subscription_code"):
+                pref = (sb.table("renewal_preferences").select("member_id,gym_id")
+                        .eq("subscription_reference", data["subscription_code"]).limit(1).execute().data or [])
+                if pref:
+                    member_id, gym_id = pref[0]["member_id"], pref[0]["gym_id"]
             if member_id and gym_id:
                 import gympulse_memberpay as gmp
                 card = gmp._cards(sb, gym_id).get(str(member_id))
@@ -185,10 +201,11 @@ async def paystack_webhook(request: Request):
                     gmp._set_card(sb, gym_id, member_id, {**card, "on": False})
                 sb.table("renewal_preferences").upsert({
                     "member_id": member_id, "gym_id": gym_id, "automatic_enabled": False,
+                    "subscription_reference": data.get("subscription_code"),
                     "updated_at": datetime.now(timezone.utc).isoformat(),
                 }, on_conflict="member_id").execute()
-        # subscription.create and invoice.create are recorded for audit. The
-        # application charges reusable authorisations itself on due dates.
+        # invoice.create is recorded for audit. This implementation uses the
+        # existing reusable-authorisation charge flow for scheduled renewals.
         sb.table("paystack_webhook_events").update({
             "status": "processed", "processed_at": datetime.now(timezone.utc).isoformat(),
             "error": None,
