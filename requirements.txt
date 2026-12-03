@@ -11,3 +11,7 @@ pillow-heif
 reportlab
 openpyxl
 sentry-sdk
+
+fastapi
+uvicorn[standard]
+python-multipart
