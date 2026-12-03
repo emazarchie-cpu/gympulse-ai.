@@ -358,9 +358,11 @@ def send_member(supabase, gym_id, m, kind, ref, subject, body, buttons, profile=
         return False, "no WhatsApp number"
     import gympulse_grow as gg
     profile = profile or st.session_state.get("user_profile") or {}
-    default_biz, default_owner = gg._biz()
-    biz = gw._text(profile.get("business_name"), default_biz)
-    owner = gw._text(profile.get("full_name"), default_owner)
+    if profile.get("business_name") or profile.get("full_name"):
+        biz = gw._text(profile.get("business_name"), "our gym")
+        owner = gw._text(profile.get("full_name"), "")
+    else:
+        biz, owner = gg._biz()
     pay = dict((profile.get("settings") or {}).get("collect") or {})
     if kind == "renewal":
         import gympulse_memberpay as gmp
