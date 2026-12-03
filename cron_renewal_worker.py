@@ -77,6 +77,7 @@ def automate_daily_expiry_payouts(dry_run=False):
                                 .eq("id", owner_id).limit(1).execute().data or [])
                 if profile_rows:
                     profile = profile_rows[0]
+            profile["business_name"] = profile.get("business_name") or biz
             activity = (sc.table("member_activity").select("membership_type,monthly_fee")
                         .eq("member_id", mid).limit(1).execute().data or [])
             if activity:
