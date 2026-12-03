@@ -65,7 +65,7 @@ The receiver verifies `x-paystack-signature` against the raw request body with H
 
 ## 4. Configure scheduled processing
 
-The GitHub Actions workflow `.github/workflows/auto-messages.yml` runs the exact-date renewal worker daily at 07:30 UTC (08:30 Lagos). It requires these GitHub Actions secrets:
+The dedicated GitHub Actions workflow `.github/workflows/membership-renewals.yml` runs the exact-date renewal worker daily at 07:30 UTC (08:30 Lagos), independently of general marketing/engagement messages. It requires these GitHub Actions secrets:
 
 - `SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY`
@@ -75,7 +75,7 @@ The GitHub Actions workflow `.github/workflows/auto-messages.yml` runs the exact
 - `RESEND_API_KEY` and `EMAIL_FROM` (email fallback)
 - Existing automatic-message secrets such as `SENTRY_DSN`
 
-The workflow sends renewal choices on the membership expiry date to members without automatic renewal. It charges only members who explicitly opted in during Paystack checkout/bank mandate. It does not depend on anyone opening the dashboard.
+The workflow sends renewal choices on the membership expiry date to members without automatic renewal. It charges only members who explicitly opted in during Paystack checkout/bank mandate. General automatic messages run separately and do not trigger a second card charge. It does not depend on anyone opening the dashboard.
 
 Run the workflow manually with `dry_run=true` first. The dry run lists planned charges/messages without sending or charging.
 
