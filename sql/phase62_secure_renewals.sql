@@ -40,6 +40,27 @@ create index if not exists renewal_attempts_gym_created_idx
     on public.renewal_attempts(gym_id, created_at desc);
 create index if not exists renewal_attempts_member_due_idx
     on public.renewal_attempts(member_id, renewal_date desc);
+
+-- Prevent a service-side bug from ever attaching a member's payment state
+-- to a different gym.
+create or replace function public.gp_check_renewal_gym()
+returns trigger language plpgsql security definer set search_path = public as $
+declare actual_gym uuid;
+begin
+    select gym_id into actual_gym from public.members where id = new.member_id;
+    if actual_gym is null or actual_gym <> new.gym_id then
+        raise exception 'Renewal member/gym ownership mismatch';
+    end if;
+    return new;
+end $;
+revoke all on function public.gp_check_renewal_gym() from public, anon, authenticated;
+drop trigger if exists gp_renewal_preferences_gym on public.renewal_preferences;
+create trigger gp_renewal_preferences_gym before insert or update on public.renewal_preferences
+    for each row execute function public.gp_check_renewal_gym();
+drop trigger if exists gp_renewal_attempts_gym on public.renewal_attempts;
+create trigger gp_renewal_attempts_gym before insert or update on public.renewal_attempts
+    for each row execute function public.gp_check_renewal_gym();
+
 alter table public.renewal_attempts enable row level security;
 revoke all on public.renewal_attempts from anon, authenticated;
 
