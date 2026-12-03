@@ -47,8 +47,8 @@ TEMPLATES = {
     "gp_renewal_payment_failed": {
         "category": "UTILITY",
         "body": "Hi {{1}}, we couldn't complete your automatic membership renewal ({{2}}). No renewal has been "
-                "applied. Please use your GymPulse renewal link to pay manually or update your payment method.",
-        "example": ["Ada", "card declined"],
+                "applied. Use this secure link to renew manually or update your payment method: {{3}}",
+        "example": ["Ada", "card declined", "https://usegympulseai.com/?pay=..."],
         "buttons": [],
     },
     "gp_we_miss_you": {
