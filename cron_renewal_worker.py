@@ -15,6 +15,19 @@ import gympulse_workspaces as gw
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 
 
+def _tag_latest_outgoing(sc, member_id, ref):
+    """Attach the daily idempotency key to whichever channel sent the renewal."""
+    try:
+        rows = (sc.table("messages").select("id,meta").eq("member_id", member_id)
+                .eq("direction", "out").order("created_at", desc=True).limit(1).execute().data or [])
+        if rows:
+            meta = dict(rows[0].get("meta") or {})
+            meta.update({"kind": "renewal", "source_ref": ref})
+            sc.table("messages").update({"meta": meta}).eq("id", rows[0]["id"]).execute()
+    except Exception:
+        logging.exception("Could not tag renewal message for %s", member_id)
+
+
 def automate_daily_expiry_payouts(dry_run=False):
     sc = gbill._service()
     if not sc:
@@ -55,7 +68,7 @@ def automate_daily_expiry_payouts(dry_run=False):
         ref = f"renewal:{mid}:{today_iso}"
         try:
             prior = (sc.table("messages").select("id").eq("member_id", mid)
-                     .eq("channel", "whatsapp").contains("meta", {"source_ref": ref})
+                     .contains("meta", {"source_ref": ref})
                      .limit(1).execute().data or [])
             if prior:
                 skipped += 1
@@ -96,6 +109,7 @@ def automate_daily_expiry_payouts(dry_run=False):
                                                   f"Your membership at {biz} renews today", body)
                     if ok:
                         sent += 1
+                        _tag_latest_outgoing(sc, mid, ref)
                     else:
                         failed_messages += 1
                     logging.info("%s: email renewal fallback: %s", member.get("full_name"), info)
@@ -110,6 +124,7 @@ def automate_daily_expiry_payouts(dry_run=False):
             )
             if ok:
                 sent += 1
+                _tag_latest_outgoing(sc, mid, ref)
                 logging.info("Renewal options sent to %s (%s)", member.get("full_name"), info)
             else:
                 failed_messages += 1
