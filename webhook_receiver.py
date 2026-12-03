@@ -99,9 +99,11 @@ def _notify_failed(data, metadata):
         if number and not member.get("whatsapp_opt_out") and gwa.ready():
             # A template is used because webhook notifications can be outside
             # WhatsApp's 24-hour free-form messaging window.
+            import gympulse_memberpay as gmp
             gwa.send_template(number, "gp_renewal_payment_failed",
                               [(member.get("full_name") or "there").split()[0],
-                               str(data.get("gateway_response") or "Payment could not be completed")[:120]])
+                               str(data.get("gateway_response") or "Payment could not be completed")[:120],
+                               gmp.pay_url(member_id)])
     except Exception:
         pass
 
@@ -129,8 +131,14 @@ async def paystack_webhook(request: Request):
         return {"received": True, "ignored": event}
 
     key = _event_key(event, data)
+    # Persist an audit-safe copy only. Paystack may include reusable
+    # authorization_code values in charge payloads; never store those in logs.
+    audit_payload = json.loads(json.dumps(payload))
+    auth = (audit_payload.get("data") or {}).get("authorization")
+    if isinstance(auth, dict):
+        auth.pop("authorization_code", None)
     row = {"event_key": key, "event": event, "reference": data.get("reference"),
-           "payload": payload, "status": "processing",
+           "payload": audit_payload, "status": "processing",
            "received_at": datetime.now(timezone.utc).isoformat()}
     try:
         sb.table("paystack_webhook_events").insert(row).execute()
