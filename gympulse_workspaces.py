@@ -4382,7 +4382,7 @@ def render_payments(supabase, gym_id, assess_fn):
         st.markdown("**Automatic renewal reminders**")
         status_col, timing_col = st.columns(2)
         status_col.metric("Scheduler", "Active" if enabled else "Off")
-        timing_col.metric("Reminder timing", f"{int(renewal_cfg.get('days', 3))} days before expiry")
+        timing_col.metric("Reminder timing", f"{int(renewal_cfg.get('days') or 3)} days before expiry")
         st.caption("The daily scheduler runs at 08:30 Lagos time. It sends renewal reminders before expiry, an expiry-day payment prompt, and a configured post-expiry follow-up. Members who have authorised automatic charging are not sent a duplicate payment request.")
         st.markdown("**Communication channels**")
         c1, c2 = st.columns(2)
@@ -4432,7 +4432,7 @@ def render_payments(supabase, gym_id, assess_fn):
         if payments is None:
             st.info("Run sql/phase3_revenue.sql in Supabase to enable payment history.")
         else:
-            gr.render_recent_payments(supabase, gym_id, roster)
+            gr.render_recent_payments(supabase, gym_id, roster, paystack_only=True)
 
     st.caption("Payments are recognised only after Paystack confirms the transaction. GymPulse then records the payment, updates the membership and refreshes the recent-payment history. No cash, manual bank-transfer or manual payment-confirmation workflow is provided here.")
 
