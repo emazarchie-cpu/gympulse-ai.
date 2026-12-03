@@ -103,6 +103,32 @@ def _notify_failed(data, metadata):
         pass
 
 
+def _prioritize_clicked_followup(gym_id, member_id):
+    """A clicked email link makes the member's existing open play due today.
+    Never sends another message or creates a duplicate retention action."""
+    if not gym_id or not member_id:
+        return
+    try:
+        rows = (sb.table("retention_actions").select("id,note,archived_at")
+                .eq("gym_id", gym_id).eq("member_id", member_id)
+                .neq("status", "Done").order("created_at", desc=True)
+                .limit(5).execute().data or [])
+        action = next((r for r in rows if not r.get("archived_at")), None)
+        if not action:
+            return
+        today = datetime.now(timezone.utc).date().isoformat()
+        stamp = f"Member clicked an email link; personal follow-up prioritised on {today}."
+        old_note = str(action.get("note") or "").strip()
+        if stamp not in old_note:
+            note = (old_note + "\\n" if old_note else "") + stamp
+            sb.table("retention_actions").update({
+                "due_date": today, "follow_up_on": today, "note": note,
+            }).eq("id", action["id"]).execute()
+    except Exception as exc:
+        # Tracking must still be acknowledged even if an optional action update fails.
+        print("Could not prioritise clicked-email follow-up:", type(exc).__name__)
+
+
 @app.get("/")
 def health():
     return {"ok": True, "service": "gympulse-webhooks"}
@@ -315,7 +341,7 @@ async def resend_webhook(request: Request):
                 return {"received": True, "duplicate": True, "processing": True}
         sb.table("resend_webhook_events").update({"status": "processing", "received_at": datetime.now(timezone.utc).isoformat(), "payload": payload, "error": None}).eq("event_id", event_id).execute()
     try:
-        matched = (sb.table("messages").select("id,member_id,status").eq("provider_id", email_id).eq("channel", "email").eq("direction", "out").limit(1).execute().data or [])
+        matched = (sb.table("messages").select("id,gym_id,member_id,status").eq("provider_id", email_id).eq("channel", "email").eq("direction", "out").limit(1).execute().data or [])
         if not matched:
             raise RuntimeError("No outgoing GymPulse email matches this Resend email ID")
         message = matched[0]
@@ -327,6 +353,8 @@ async def resend_webhook(request: Request):
             sb.table("messages").update({"status": new_status, "updated_at": datetime.now(timezone.utc).isoformat()}).eq("id", message["id"]).execute()
         if event == "email.complained" and message.get("member_id"):
             sb.table("members").update({"email_opt_out": True}).eq("id", message["member_id"]).execute()
+        if event == "email.clicked":
+            _prioritize_clicked_followup(message.get("gym_id"), message.get("member_id"))
         sb.table("resend_webhook_events").update({"status": "processed", "processed_at": datetime.now(timezone.utc).isoformat(), "error": None}).eq("event_id", event_id).execute()
         return {"received": True, "event": event, "updated": True}
     except Exception as exc:
