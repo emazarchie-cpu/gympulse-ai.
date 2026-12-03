@@ -148,16 +148,12 @@ def render_setup(supabase, gym_id, business_name):
         return
     acc = gym_account(sc, gym_id)
     
-    with st.expander("Online payments: card, transfer or USSD" + (" · on" if acc else ""),
+    with st.expander("Paystack settlement account" + (" · connected" if acc else ""),
                      icon=":material/credit_card:", expanded=False):
-        st.caption("Members pay from their renewal message, and GymPulse renews them by itself: no receipts to "
-                   "check. Payments are processed by Paystack and paid straight into your bank account. GymPulse "
-                   "takes nothing; Paystack's standard fee is taken from each payment. Members paying by card can "
-                   "choose to renew automatically.")
+        st.caption("Connect the gym's settlement account. Paystack sends member payments directly to this account.")
         
-        # --- NEW SETTINGS BLOCK FOR GYM BANK & PAYSTACK SETTINGS ---
-        st.markdown("### 🏦 Settlement & Notification Settings")
-        st.info("Provide your local bank account data and your custom Paystack subaccount properties below to routing transactions directly.")
+        # The gym's settlement account is stored as a Paystack subaccount.
+        st.markdown("### Settlement bank account")
         
         # Fetch standard options from your Paystack banks look-up function
         try:
