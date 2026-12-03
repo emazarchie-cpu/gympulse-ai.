@@ -2639,13 +2639,6 @@ elif page == "Business Insights":
     gw.render_business_insights(supabase, st.session_state.gym_id, assess_members)
 elif page == "Payments & Renewals":
     gw.render_payments(supabase, st.session_state.gym_id, assess_members)
-    flash = st.session_state.pop("grow_flash", None)
-    if flash:
-        st.success(flash)
-    err = st.session_state.pop("grow_error", None)
-    if err:
-        st.error(err)
-    gg.render_collect(supabase, st.session_state.gym_id, owner_id)
 elif page == "Grow":
     gg.render_grow(supabase, st.session_state.gym_id, assess_members, owner_id)
 elif page == "Admin":
