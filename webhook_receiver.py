@@ -302,11 +302,16 @@ async def resend_webhook(request: Request):
                 return {"received": True, "duplicate": True, "processing": True}
         sb.table("resend_webhook_events").update({"status": "processing", "received_at": datetime.now(timezone.utc).isoformat(), "payload": payload, "error": None}).eq("event_id", event_id).execute()
     try:
-        matched = (sb.table("messages").select("id,member_id").eq("provider_id", email_id).eq("channel", "email").eq("direction", "out").limit(1).execute().data or [])
+        matched = (sb.table("messages").select("id,member_id,status").eq("provider_id", email_id).eq("channel", "email").eq("direction", "out").limit(1).execute().data or [])
         if not matched:
             raise RuntimeError("No outgoing GymPulse email matches this Resend email ID")
         message = matched[0]
-        sb.table("messages").update({"status": new_status, "updated_at": datetime.now(timezone.utc).isoformat()}).eq("id", message["id"]).execute()
+        # Resend events can arrive out of order; never let an older event regress status.
+        rank = {"sent": 1, "delayed": 2, "delivered": 3, "opened": 4, "clicked": 5,
+                "bounced": 6, "complained": 6, "failed": 6, "suppressed": 6}
+        current_status = str(message.get("status") or "").lower()
+        if rank.get(new_status, 0) >= rank.get(current_status, 0):
+            sb.table("messages").update({"status": new_status, "updated_at": datetime.now(timezone.utc).isoformat()}).eq("id", message["id"]).execute()
         if event == "email.complained" and message.get("member_id"):
             sb.table("members").update({"email_opt_out": True}).eq("id", message["member_id"]).execute()
         sb.table("resend_webhook_events").update({"status": "processed", "processed_at": datetime.now(timezone.utc).isoformat(), "error": None}).eq("event_id", event_id).execute()
