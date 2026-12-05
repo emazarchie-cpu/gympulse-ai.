@@ -358,6 +358,7 @@ def _render_start(supabase):
                 "options": {"email_redirect_to": "https://usegympulseai.com",
                             "data": {"full_name": full, "business_name": gym.strip(), "account_type": "gym_owner",
                                      "phone": phone.strip(), "referral_code": gag.clean_code(ref) or None,
+                                     "sales_ref": str(st.query_params.get("sales_ref") or "").strip()[:80] or None,
                                      "demo_first": True, "demo_at": pick.isoformat() if pick else None,
                                      "onboarding": a, "legal": gl.acceptance(email.strip())}}})
         except Exception as error:

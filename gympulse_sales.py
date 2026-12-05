@@ -189,6 +189,10 @@ def render_partner(db, partner):
                 h, stage_col = st.columns([1.5, 1])
                 h.markdown(f"**{p['gym_name']}**")
                 h.caption(" · ".join(x for x in [p.get("city"), p.get("contact_name"), p.get("contact_role")] if x))
+                if p.get("referral_token"):
+                    referral_url = "https://gympulseai.com/?start=1&sales_ref=" + str(p["referral_token"])
+                    st.caption("Prospect-specific sign-up link")
+                    st.code(referral_url, language=None)
                 stage_col.markdown(f"**{p.get('status','Identified')}**")
                 if p.get("pain_points"):
                     st.markdown(f"**Their challenge:** {p['pain_points']}")
@@ -297,6 +301,52 @@ def _verify_paystack_payment(reference, expected_ngn):
         return False, "Paystack verification failed: "+str(error)[:120]
 
 
+def _render_gym_attribution(sc):
+    """Founder-only matching of existing GymPulse gym accounts to sales prospects."""
+    st.markdown("#### Gym attribution")
+    st.caption("Match existing gym accounts to the partner who originally brought them in. Verify the gym identity before linking; each gym can be attributed once.")
+    try:
+        prospects = _safe(sc.table("sales_prospects").select("id,gym_name,city,partner_user_id,gym_id,referral_token").order("created_at", desc=True).execute().data)
+        gyms = _safe(sc.table("gyms").select("id,business_name,owner_id,created_at").order("business_name").execute().data)
+        partners = _safe(sc.table("sales_partners").select("user_id,full_name").execute().data)
+    except Exception as error:
+        st.warning("Attribution records could not be loaded: " + str(error)[:160])
+        return
+    partner_names = {p["user_id"]: p.get("full_name") or "Sales partner" for p in partners}
+    linked = [p for p in prospects if p.get("gym_id")]
+    if linked:
+        st.dataframe(pd.DataFrame([{"Gym / prospect": p.get("gym_name"), "Sales partner": partner_names.get(p.get("partner_user_id"), "Unknown"), "Gym account ID": p.get("gym_id")} for p in linked]), hide_index=True, use_container_width=True)
+    unlinked = [p for p in prospects if not p.get("gym_id")]
+    available_gyms = [g for g in gyms if not any(p.get("gym_id") == g.get("id") for p in linked)]
+    if not unlinked:
+        st.caption("All sales prospects are linked.")
+        return
+    if not available_gyms:
+        st.caption("There are no unlinked gym accounts to match.")
+        return
+    prospect_labels = {f'{p.get("gym_name")} · {partner_names.get(p.get("partner_user_id"), "Sales partner")}': p for p in unlinked}
+    gym_labels = {f'{g.get("business_name") or "Unnamed gym"} · {str(g.get("id"))[:8]}': g for g in available_gyms}
+    with st.form("sales_manual_gym_attribution", border=True):
+        prospect_label = st.selectbox("Sales prospect", list(prospect_labels))
+        gym_label = st.selectbox("Existing GymPulse account", list(gym_labels))
+        confirmed = st.checkbox("I have verified that this gym account belongs to the prospect selected above.")
+        link = st.form_submit_button("Link gym account", type="primary")
+    if link:
+        if not confirmed:
+            st.error("Confirm the gym identity before linking.")
+        else:
+            p, g = prospect_labels[prospect_label], gym_labels[gym_label]
+            try:
+                sc.table("sales_prospects").update({
+                    "gym_id": g["id"], "attributed_at": datetime.now(TZ).isoformat(),
+                    "attribution_method": "admin_manual", "updated_at": datetime.now(TZ).isoformat()
+                }).eq("id", p["id"]).is_("gym_id", "null").execute()
+                st.success(f'{g.get("business_name") or "Gym"} linked to {partner_names.get(p.get("partner_user_id"), "the sales partner")}.')
+                st.rerun()
+            except Exception as error:
+                st.error("The gym could not be linked. It may already be attributed. " + str(error)[:180])
+
+
 def render_admin(sc):
     if sc is None:
         st.warning("The server-side Supabase key is not configured, so sales administration is unavailable.")
@@ -329,6 +379,8 @@ def render_admin(sc):
     selected = st.selectbox("Review partner", [p["user_id"] for p in partners],
                             format_func=lambda uid: next(p["full_name"] for p in partners if p["user_id"] == uid))
     partner = next(p for p in partners if p["user_id"] == selected)
+    with st.expander("Gym attribution", expanded=True):
+        _render_gym_attribution(sc)
     st.markdown("### Milestones, commission and account access")
     setting_rows = _safe(sc.table("sales_partner_settings").select("*").eq("partner_user_id",selected).limit(1).execute().data)
     settings = setting_rows[0] if setting_rows else {}
