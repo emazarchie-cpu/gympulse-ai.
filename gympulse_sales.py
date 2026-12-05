@@ -389,6 +389,16 @@ def render_admin(sc):
                 st.success("Password updated. Share it privately with the partner.")
             except Exception as error:
                 st.error("Could not update password: "+str(error)[:160])
+    commission_rows = _safe(sc.table("sales_commissions").select("*").eq("partner_user_id",selected).eq("payment_verified",True).order("paid_at",desc=True).execute().data)
+    first_earned = sum(float(x.get("commission_amount") or 0) for x in commission_rows if x.get("payment_sequence")==1)
+    recurring_earned = sum(float(x.get("commission_amount") or 0) for x in commission_rows if x.get("payment_sequence",1)>1)
+    total_earned = first_earned + recurring_earned
+    earn_cols = st.columns(3)
+    earn_cols[0].metric("First-payment commission","NGN "+format(first_earned,",.2f"))
+    earn_cols[1].metric("Recurring commission","NGN "+format(recurring_earned,",.2f"))
+    earn_cols[2].metric("Total commission earned","NGN "+format(total_earned,",.2f"))
+    if commission_rows:
+        st.dataframe(pd.DataFrame([{"Gym":x.get("gym_name"),"Payment reference":x.get("payment_reference"),"Payment amount":x.get("payment_amount"),"Commission":x.get("commission_amount"),"Type":"First payment" if x.get("payment_sequence")==1 else "Recurring","Date":x.get("paid_at")} for x in commission_rows]),hide_index=True,use_container_width=True)
     today = _today()
     start = today - timedelta(days=today.weekday())
     m = weekly_metrics(sc, selected, start, today)
