@@ -1572,7 +1572,7 @@ if st.session_state.auth_user is None:
                                     st.error("That code is invalid or has expired. Request a new one and try again.")
                                 else:
                                     try:
-                                        supabase.auth.update_user({"password": new_password})
+                                        supabase.auth.update_user({"password": new_password, "data": {"password_setup_complete": True}})
                                         supabase.auth.sign_out()
                                     except Exception as e:
                                         reason = str(e).lower()
