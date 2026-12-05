@@ -1646,122 +1646,98 @@ def _auth_error(error):
     return any(k in text for k in ("42501", "row-level security", "jwt", "pgrst301", "pgrst303", "invalid token"))
 
 
+# Sales partners have a platform workspace separate from gym staff and gym records.
+_sales_partner = None
 try:
-    # Retrieve the gym belonging to the authenticated owner
-    gym_rows = gw.cached(
-        ("gym", owner_id),
-        lambda: (
-            supabase.table("gyms")
-            .select("*")
-            .eq("owner_id", owner_id)
-            .order("created_at")
-            .limit(50)
-            .execute()
-            .data or []
-        ),
-        ttl=600,
-        skip_empty=True
-    )
+    _sp_rows = (supabase.table("sales_partners").select("*").eq("user_id", owner_id)
+                .eq("status", "active").limit(1).execute().data or [])
+    _sales_partner = _sp_rows[0] if _sp_rows else None
+except Exception:
+    _sales_partner = None  # Existing accounts continue normally before the migration is installed.
 
-    # A staff or trainer login works in their owner's gym (sql/phase13_staff.sql). Check that first:
-    # staff own no gym, so "no gym" is normal for them and isn't a lapsed login.
-    _staff_ctx = None
-    if not gym_rows:
-        _staff_ctx = gteam.staff_context(supabase)
-
-    # An empty answer can mean the login has lapsed, not that there's no gym:
-    # renew the session and ask again before creating anything.
-    if not gym_rows and not _staff_ctx:
-        try:
-            supabase.auth.refresh_session()
-        except Exception:
-            pass
-        try:
-            gym_rows = (supabase.table("gyms").select("*").eq("owner_id", owner_id)
-                        .limit(1).execute().data or [])
-        except Exception as error:
-            if _auth_error(error):
-                _session_lost = True
-            gym_rows = []
-        if not gym_rows and not _session_lost:
-            _staff_ctx = gteam.staff_context(supabase)
-    if not gym_rows and not _staff_ctx and _session is None and not _session_lost:
-        try:
-            _session_lost = supabase.auth.get_session() is None and bool(
-                st.session_state.get("_had_gym"))
-        except Exception:
-            pass
-    if _session_lost:
-        raise PermissionError("session expired")
-
-    # Create a workspace if this owner does not have one
-    if gym_rows:
-        import gympulse_branches as gbr
-        st.session_state["branches"] = gym_rows          # a chain: one login, several branches
-        gym = gbr.pick(gym_rows)
-        st.session_state["_had_gym"] = True
-        st.session_state["role"] = "owner"
-
-    elif _staff_ctx:
-        if (_staff_ctx.get("staff") or {}).get("status") != "active":
-            gd.apply()
-            st.warning("Your access to this gym on GymPulse AI is switched off. Please speak to the gym owner.")
-            if st.button("Sign out"):
-                for _k in list(st.session_state.keys()):
-                    del st.session_state[_k]
-                st.rerun()
-            st.stop()
-        gym = _staff_ctx["gym"]
-        st.session_state["_had_gym"] = True
-        if not gteam.is_staff():                     # once: staff and personal trainers
-            gteam.enter_staff_mode(_staff_ctx, st.session_state.get("user_profile"))
-        gteam.touch_last_seen()
-
-    else:
-        new_gym = (
-            supabase.table("gyms")
-            .insert({
-                "owner_id": owner_id,
-                "business_name": business_name.strip() or "My Gym"
-            })
-            .execute()
+if _sales_partner:
+    st.session_state["role"] = "sales_partner"
+    st.session_state["sales_partner"] = _sales_partner
+    st.session_state["gym_id"] = None
+    user_name = _sales_partner.get("full_name") or user_name
+    business_name = "GymPulse AI · Sales"
+else:
+    try:
+        gym_rows = gw.cached(
+            ("gym", owner_id),
+            lambda: (supabase.table("gyms").select("*").eq("owner_id", owner_id)
+                     .order("created_at").limit(50).execute().data or []),
+            ttl=600, skip_empty=True
         )
-
-        if not new_gym.data:
-            raise RuntimeError(
-                "The gym workspace could not be created."
-            )
-
-        gym = new_gym.data[0]
-
-    # Save the workspace information for the current session
-    st.session_state.gym_id = gym["id"]
-    business_name = gym["business_name"]
-    if gteam.is_staff():
-        user_name = gteam.staff_name()
-        profile = st.session_state.user_profile or {}
-
-except Exception as error:
-    st.session_state.gym_id = None
-    if not (isinstance(error, PermissionError) or _auth_error(error)):
-        gmon.capture(error, "load gym workspace")
-
-    if isinstance(error, PermissionError) or _auth_error(error):
-        # The login lapsed: sign in again instead of showing a database error.
-        for _k in list(st.session_state.keys()):
-            del st.session_state[_k]
-        st.session_state["login_flash"] = "Your session expired. Please sign in again."
-        st.rerun()
-
-    st.error(
-        "We couldn't load your gym workspace. "
-        "Please try refreshing the page."
-    )
-
-    with st.expander("Technical details"):
-        st.code(str(error))
-
-    st.stop()
+        _staff_ctx = None
+        if not gym_rows:
+            _staff_ctx = gteam.staff_context(supabase)
+        if not gym_rows and not _staff_ctx:
+            try:
+                supabase.auth.refresh_session()
+            except Exception:
+                pass
+            try:
+                gym_rows = (supabase.table("gyms").select("*").eq("owner_id", owner_id)
+                            .limit(1).execute().data or [])
+            except Exception as error:
+                if _auth_error(error):
+                    _session_lost = True
+                gym_rows = []
+            if not gym_rows and not _session_lost:
+                _staff_ctx = gteam.staff_context(supabase)
+        if not gym_rows and not _staff_ctx and _session is None and not _session_lost:
+            try:
+                _session_lost = supabase.auth.get_session() is None and bool(st.session_state.get("_had_gym"))
+            except Exception:
+                pass
+        if _session_lost:
+            raise PermissionError("session expired")
+        if gym_rows:
+            import gympulse_branches as gbr
+            st.session_state["branches"] = gym_rows
+            gym = gbr.pick(gym_rows)
+            st.session_state["_had_gym"] = True
+            st.session_state["role"] = "owner"
+        elif _staff_ctx:
+            if (_staff_ctx.get("staff") or {}).get("status") != "active":
+                gd.apply()
+                st.warning("Your access to this gym on GymPulse AI is switched off. Please speak to the gym owner.")
+                if st.button("Sign out"):
+                    for _k in list(st.session_state.keys()):
+                        del st.session_state[_k]
+                    st.rerun()
+                st.stop()
+            gym = _staff_ctx["gym"]
+            st.session_state["_had_gym"] = True
+            if not gteam.is_staff():
+                gteam.enter_staff_mode(_staff_ctx, st.session_state.get("user_profile"))
+            gteam.touch_last_seen()
+        else:
+            new_gym = (supabase.table("gyms").insert({
+                "owner_id": owner_id, "business_name": business_name.strip() or "My Gym"
+            }).execute())
+            if not new_gym.data:
+                raise RuntimeError("The gym workspace could not be created.")
+            gym = new_gym.data[0]
+        st.session_state.gym_id = gym["id"]
+        business_name = gym["business_name"]
+        if gteam.is_staff():
+            user_name = gteam.staff_name()
+            profile = st.session_state.user_profile or {}
+    except Exception as error:
+        st.session_state.gym_id = None
+        if not (isinstance(error, PermissionError) or _auth_error(error)):
+            gmon.capture(error, "load gym workspace")
+        if isinstance(error, PermissionError) or _auth_error(error):
+            for _k in list(st.session_state.keys()):
+                del st.session_state[_k]
+            st.session_state["login_flash"] = "Your session expired. Please sign in again."
+            st.rerun()
+        st.error("We couldn't load your gym workspace. Please try refreshing the page.")
+        with st.expander("Technical details"):
+            st.code(str(error))
+        st.stop()
 # =========================================================
 # 5. MODEL PREDICTION FUNCTIONS
 # =========================================================
@@ -1797,7 +1773,10 @@ MORE_PAGES = [
     "Subscription",
     "FAQs",
 ]
-if gteam.is_trainer():                     # a personal trainer's own login: their workspace only
+if st.session_state.get("role") == "sales_partner":
+    MAIN_PAGES = ["Sales workspace"]
+    MORE_PAGES = []
+elif gteam.is_trainer():                     # a personal trainer's own login: their workspace only
     MAIN_PAGES = ["My workspace", "Check-in"]
     MORE_PAGES = ["FAQs"]
 elif gteam.is_staff():
@@ -1808,7 +1787,7 @@ else:
     MORE_PAGES.insert(0, "Branches")             # a chain's HQ view, and where new branches are added
 import gympulse_admin as gadm
 if gadm.is_admin():
-    MORE_PAGES.append("Admin")
+    MORE_PAGES.extend(["Admin", "Sales"])
 
 NAV_SHORT = {
     "Payments & Renewals": "Renewals",
@@ -2643,6 +2622,15 @@ elif page == "Grow":
     gg.render_grow(supabase, st.session_state.gym_id, assess_members, owner_id)
 elif page == "Admin":
     gadm.render_admin()
+elif page == "Sales":
+    import gympulse_sales as gps
+    if gadm.is_admin():
+        gps.render_admin(gadm.service_client())
+    else:
+        st.error("This workspace is restricted to GymPulse AI administrators.")
+elif page == "Sales workspace":
+    import gympulse_sales as gps
+    gps.render_partner(supabase, st.session_state.get("sales_partner") or {})
 elif page == "Subscription":
     gbill.render_subscription_page(supabase, st.session_state.get("gym_id"))
 elif page == "Follow-ups":
