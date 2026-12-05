@@ -224,6 +224,7 @@ def create_partner(sc, name, email):
     if not name or "@" not in email:
         return False, "Enter a name and valid email address.", None
     password = "GP-" + secrets.token_urlsafe(10)
+    user = None
     try:
         created = sc.auth.admin.create_user({"email": email, "password": password, "email_confirm": True,
                                              "user_metadata": {"full_name": name, "gympulse_role": "sales_partner"}})
@@ -232,6 +233,11 @@ def create_partner(sc, name, email):
             return False, "Supabase did not return a new user.", None
         sc.table("sales_partners").insert({"user_id": str(user.id), "full_name": name, "email": email}).execute()
     except Exception as e:
+        if user is not None:
+            try:
+                sc.auth.admin.delete_user(str(user.id))
+            except Exception:
+                pass
         return False, f"Could not create the sales login: {str(e)[:240]}", None
     sent = _invite_email(name, email, password)
     return True, "Account created. " + ("Login details emailed." if sent else "Email could not be sent; share the temporary password securely."), password
