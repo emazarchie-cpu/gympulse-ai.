@@ -2369,10 +2369,11 @@ with st.container(key="top_nav"):
     with nav_col:
         if not _is_mobile():
             _current = st.session_state.get("current_page")
+            _desktop_pages = ["Sales workspace"] if _sales_partner else MAIN_PAGES
             st.radio(
                 "Navigation",
-                MAIN_PAGES,
-                index=MAIN_PAGES.index(_current) if _current in MAIN_PAGES else None,
+                _desktop_pages,
+                index=_desktop_pages.index(_current) if _current in _desktop_pages else None,
                 format_func=nav_label,
                 horizontal=True,
                 label_visibility="collapsed",
@@ -2394,30 +2395,31 @@ with st.container(key="top_nav"):
 
             with st.container(key="top_profile"):
                 with st.popover("Profile"):
-                    _who = user_name if gteam.is_staff() else (profile.get("full_name") or user_name)
-                    _gym = profile.get("business_name") or business_name
+                    _who = user_name if (_sales_partner or gteam.is_staff()) else (profile.get("full_name") or user_name)
+                    _gym = "GymPulse AI · Sales" if _sales_partner else (profile.get("business_name") or business_name)
                     gw._md(
                         f'<div class="pm-id">{gw.avatar_html(_who, _av, 44)}'
                         f'<div><div class="pm-name">{gw._esc(_who)}</div>'
                         f'<div class="pm-gym">{gw._esc(_gym)}</div></div></div>'
                     )
                     st.markdown('<div class="pm-label">Account</div>', unsafe_allow_html=True)
-                    st.button("Profile & settings", icon=":material/person:",
-                              key="pm_item_profile", type="tertiary",
-                              on_click=open_settings, args=("Personal info",),
-                              use_container_width=True)
-                    st.button("Trainers", icon=":material/groups:",
-                              key="pm_item_trainers", type="tertiary",
-                              on_click=open_settings, args=("Trainers",),
-                              use_container_width=True)
-                    st.button("Check-in devices", icon=":material/qr_code_scanner:",
-                              key="pm_item_devices", type="tertiary",
-                              on_click=open_settings, args=("Check-in devices",),
-                              use_container_width=True)
-                    st.button("Preferences", icon=":material/tune:",
-                              key="pm_item_prefs", type="tertiary",
-                              on_click=open_settings, args=("Preferences",),
-                              use_container_width=True)
+                    if not _sales_partner:
+                        st.button("Profile & settings", icon=":material/person:",
+                                  key="pm_item_profile", type="tertiary",
+                                  on_click=open_settings, args=("Personal info",),
+                                  use_container_width=True)
+                        st.button("Trainers", icon=":material/groups:",
+                                  key="pm_item_trainers", type="tertiary",
+                                  on_click=open_settings, args=("Trainers",),
+                                  use_container_width=True)
+                        st.button("Check-in devices", icon=":material/qr_code_scanner:",
+                                  key="pm_item_devices", type="tertiary",
+                                  on_click=open_settings, args=("Check-in devices",),
+                                  use_container_width=True)
+                        st.button("Preferences", icon=":material/tune:",
+                                  key="pm_item_prefs", type="tertiary",
+                                  on_click=open_settings, args=("Preferences",),
+                                  use_container_width=True)
                     st.divider()
                     st.button("Log Out", icon=":material/logout:",
                               key="logout_button_main", on_click=log_out,
@@ -2429,16 +2431,18 @@ with st.container(key="top_nav"):
                     # Profile › opens instantly in the browser (a hidden checkbox + CSS), no trip to the server
                     gw._md('<input type="checkbox" id="gp-prof-open" class="gp-prof-cb" aria-hidden="true">')
                     with st.container(key="pop_main"):
-                        for name in MAIN_PAGES:
+                        _mobile_pages = ["Sales workspace"] if _sales_partner else MAIN_PAGES
+                        for name in _mobile_pages:
                             st.button(NAV_SHORT.get(name, name) if name != "Member Management" else "Members",
                                       key=f"mob_main_{name}", on_click=show_page,
                                       args=(name,), use_container_width=True)
-                    with st.container(key="pop_more"):
-                        for name in MORE_PAGES:
-                            if name == "Follow-ups":
-                                continue
-                            st.button(name, key=f"mob_more_{name}", on_click=show_page,
-                                      args=(name,), use_container_width=True)
+                    if not _sales_partner:
+                        with st.container(key="pop_more"):
+                            for name in MORE_PAGES:
+                                if name == "Follow-ups":
+                                    continue
+                                st.button(name, key=f"mob_more_{name}", on_click=show_page,
+                                          args=(name,), use_container_width=True)
                     with st.container(key="pop_acct"):
                         gw._md('<label for="gp-prof-open" class="gp-prof-row"><span class="gp-prof-ic">'
                                '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
@@ -2446,14 +2450,15 @@ with st.container(key="top_nav"):
                                '<path d="M6.2 18.4a7 7 0 0 1 11.6 0"/></svg></span>Profile<i>›</i></label>')
                     with st.container(key="pop_sub"):
                         gw._md('<label for="gp-prof-open" class="gp-prof-back"><i>‹</i>Profile</label>')
-                        _mwho = user_name if gteam.is_staff() else (profile.get("full_name") or user_name)
+                        _mwho = user_name if (_sales_partner or gteam.is_staff()) else (profile.get("full_name") or user_name)
                         gw._md(f'<div class="pm-id">{gw.avatar_html(_mwho, _av, 52)}'
                                f'<div><div class="pm-name">{gw._esc(_mwho)}</div>'
-                               f'<div class="pm-gym">{gw._esc(profile.get("business_name") or business_name)}</div>'
+                               f'<div class="pm-gym">{gw._esc("GymPulse AI · Sales" if _sales_partner else (profile.get("business_name") or business_name))}</div>'
                                '</div></div>')
-                        st.button("Profile & settings", icon=":material/person:", key="mob_acct_settings",
-                                  on_click=open_settings, args=("Personal info",), use_container_width=True)
-                        if not gteam.is_staff():
+                        if not _sales_partner:
+                            st.button("Profile & settings", icon=":material/person:", key="mob_acct_settings",
+                                      on_click=open_settings, args=("Personal info",), use_container_width=True)
+                        if not _sales_partner and not gteam.is_staff():
                             st.button("Trainers", icon=":material/groups:", key="mob_acct_trainers",
                                       on_click=open_settings, args=("Trainers",), use_container_width=True)
                             st.button("Check-in devices", icon=":material/qr_code_scanner:",
@@ -2465,6 +2470,8 @@ with st.container(key="top_nav"):
                                   on_click=log_out, use_container_width=True)
 
     page = st.session_state["current_page"]
+    if _sales_partner and page != "Sales workspace":
+        page = st.session_state["current_page"] = "Sales workspace"
     if gteam.is_trainer() and page not in gteam.TRAINER_PAGES:
         page = st.session_state["current_page"] = "My workspace"
     elif gteam.is_staff() and (page in gteam.OWNER_ONLY or not gteam.page_allowed(page)):
