@@ -217,6 +217,23 @@ def render_partner(db, partner):
                                 _log_activity(db, pid, p["id"], event, f"Pipeline moved to {new_stage}.")
                         st.success("Gym record updated.")
                         st.rerun()
+                with st.expander("Delete this prospect"):
+                    if p.get("gym_id"):
+                        st.warning("This prospect is linked to a registered GymPulse gym account and cannot be deleted here. This protects signup attribution.")
+                    else:
+                        commission_rows = _safe(db.table("sales_commissions").select("id").eq("prospect_id", p["id"]).limit(1).execute().data)
+                        if commission_rows:
+                            st.warning("This prospect has commission/payment history and cannot be deleted. Keep it for accurate records.")
+                        else:
+                            st.caption("Only delete a duplicate or incorrectly added prospect. This removes the prospect record; its activity entries remain in the activity history without a prospect link.")
+                            confirm_delete = st.checkbox("I understand this prospect will be permanently deleted.", key=f"sales_delete_confirm_{p['id']}")
+                            if st.button("Delete prospect", key=f"sales_delete_{p['id']}", type="secondary", disabled=not confirm_delete):
+                                try:
+                                    db.table("sales_prospects").delete().eq("id", p["id"]).eq("partner_user_id", pid).is_("gym_id", "null").execute()
+                                    st.success("Prospect deleted.")
+                                    st.rerun()
+                                except Exception as error:
+                                    st.error("Could not delete this prospect: " + str(error)[:160])
     else:
         st.info("Your pipeline is empty. Add the first gym you want to speak with.")
 
