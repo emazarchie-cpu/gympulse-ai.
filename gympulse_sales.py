@@ -273,6 +273,30 @@ def create_partner(sc, name, email):
     return True, "Account created. " + ("Login details emailed." if sent else "Email could not be sent; share the temporary password securely."), password
 
 
+def _verify_paystack_payment(reference, expected_ngn):
+    import requests
+    import gympulse_admin as gadm
+    secret = gadm._env("PAYSTACK_SECRET_KEY")
+    if not secret:
+        return False, "PAYSTACK_SECRET_KEY is not configured on the app server."
+    try:
+        response = requests.get("https://api.paystack.co/transaction/verify/"+reference.strip(),
+            headers={"Authorization":"Bearer "+secret}, timeout=15)
+        payload = response.json()
+        data = payload.get("data") or {}
+        if response.status_code >= 300 or not payload.get("status"):
+            return False, payload.get("message") or "Paystack could not verify this reference."
+        if data.get("status") != "success":
+            return False, "Paystack does not show this transaction as successful."
+        if str(data.get("currency") or "").upper() != "NGN":
+            return False, "This transaction is not in NGN."
+        if int(data.get("amount") or 0) != int(round(float(expected_ngn)*100)):
+            return False, "The Paystack amount does not match the amount entered."
+        return True, "Verified"
+    except Exception as error:
+        return False, "Paystack verification failed: "+str(error)[:120]
+
+
 def render_admin(sc):
     if sc is None:
         st.warning("The server-side Supabase key is not configured, so sales administration is unavailable.")
@@ -330,14 +354,17 @@ def render_admin(sc):
             amount = st.number_input("Successful payment amount (NGN)",min_value=0.01,value=10000.0,step=1000.0)
             reference = st.text_input("Unique Paystack transaction reference")
             paid_date = st.date_input("Payment date",value=_today())
-            verified = st.checkbox("I verified this successful payment in Paystack")
             record = st.form_submit_button("Record payment and calculate commission",type="primary")
         if record:
             prospect = choices[choice]
-            if not reference.strip() or not verified:
-                st.error("Enter the Paystack reference and confirm verification.")
+            if not reference.strip():
+                st.error("Enter the Paystack reference.")
             else:
-                previous = _safe(sc.table("sales_commissions").select("id").eq("partner_user_id",selected).eq("prospect_id",prospect["id"]).eq("payment_verified",True).execute().data)
+                payment_ok, payment_message = _verify_paystack_payment(reference, amount)
+                if not payment_ok:
+                    st.error(payment_message)
+                else:
+                    previous = _safe(sc.table("sales_commissions").select("id").eq("partner_user_id",selected).eq("prospect_id",prospect["id"]).eq("payment_verified",True).execute().data)
                 sequence = len(previous)+1
                 rate = float(settings.get("first_payment_rate",100.0) if sequence==1 else settings.get("recurring_rate",20.0))
                 try:
