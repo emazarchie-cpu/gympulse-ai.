@@ -190,7 +190,7 @@ def render_partner(db, partner):
                 h.markdown(f"**{p['gym_name']}**")
                 h.caption(" · ".join(x for x in [p.get("city"), p.get("contact_name"), p.get("contact_role")] if x))
                 if p.get("referral_token"):
-                    referral_url = "https://gympulseai.com/?start=1&sales_ref=" + str(p["referral_token"])
+                    referral_url = "https://usegympulseai.com/?start=1&sales_ref=" + str(p["referral_token"])
                     st.caption("Prospect-specific sign-up link")
                     st.code(referral_url, language=None)
                 stage_col.markdown(f"**{p.get('status','Identified')}**")
