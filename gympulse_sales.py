@@ -304,7 +304,7 @@ def render_admin(sc):
     st.markdown("### Milestones, commission and account access")
     setting_rows = _safe(sc.table("sales_partner_settings").select("*").eq("partner_user_id",selected).limit(1).execute().data)
     settings = setting_rows[0] if setting_rows else {}
-    targets = settings.get("milestone_targets") or {"gyms_identified":30,"gyms_contacted":25,"demos_completed":5,"trials_activated":3,"conversions":1}
+    targets = settings.get("milestone_targets") or {"gyms_identified":30,"gyms_contacted":25,"demos_completed":0,"trials_activated":0,"conversions":0}
     with st.expander("Set weekly milestones and commission rates"):
         with st.form("sales_rates_"+selected,border=True):
             first_rate = st.number_input("First successful payment commission (%)",0.0,100.0,float(settings.get("first_payment_rate",100.0)),1.0)
