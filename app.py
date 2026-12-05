@@ -1650,10 +1650,23 @@ def _auth_error(error):
 _sales_partner = None
 try:
     _sp_rows = (supabase.table("sales_partners").select("*").eq("user_id", owner_id)
-                .eq("status", "active").limit(1).execute().data or [])
+                .limit(1).execute().data or [])
     _sales_partner = _sp_rows[0] if _sp_rows else None
 except Exception:
     _sales_partner = None  # Existing accounts continue normally before the migration is installed.
+
+if _sales_partner and _sales_partner.get("status") != "active":
+    gd.apply()
+    st.warning("Your GymPulse AI sales workspace access is currently inactive. Please contact the administrator.")
+    if st.button("Sign out"):
+        try:
+            supabase.auth.sign_out()
+        except Exception:
+            pass
+        for _k in list(st.session_state.keys()):
+            del st.session_state[_k]
+        st.rerun()
+    st.stop()
 
 if _sales_partner:
     st.session_state["role"] = "sales_partner"
@@ -1807,6 +1820,10 @@ if "current_page" not in st.session_state:
             del st.query_params["p"]
     except Exception:
         pass
+
+# Sales accounts always land in their own workspace, never the gym dashboard.
+if st.session_state.get("role") == "sales_partner":
+    st.session_state["current_page"] = "Sales workspace"
 
 def _is_mobile():
     try:
