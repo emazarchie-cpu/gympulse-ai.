@@ -19,6 +19,54 @@ def _safe(rows):
     return rows or []
 
 
+
+def _commission_ledger(rows):
+    """Build per-gym totals and payment history from verified Paystack payments only."""
+    grouped = {}
+    for row in rows:
+        key = row.get("prospect_id") or row.get("gym_name") or "Unknown gym"
+        item = grouped.setdefault(key, {
+            "Gym": row.get("gym_name") or "Unknown gym",
+            "Plan": row.get("subscription_plan") or row.get("plan_name") or "Plan not recorded",
+            "First payment": 0.0, "First commission": 0.0,
+            "Renewal payments": 0, "Renewal amount": 0.0,
+            "Recurring commission": 0.0, "Total earned": 0.0,
+            "_payments": []
+        })
+        amount = float(row.get("payment_amount") or 0)
+        commission = float(row.get("commission_amount") or 0)
+        sequence = int(row.get("payment_sequence") or 1)
+        if sequence == 1:
+            item["First payment"] += amount
+            item["First commission"] += commission
+        else:
+            item["Renewal payments"] += 1
+            item["Renewal amount"] += amount
+            item["Recurring commission"] += commission
+        item["Total earned"] += commission
+        item["_payments"].append({
+            "Date": row.get("paid_at"), "Payment reference": row.get("payment_reference"),
+            "Payment": amount, "Type": "First payment" if sequence == 1 else "Recurring",
+            "Commission rate": float(row.get("commission_rate") or 0),
+            "Commission earned": commission, "Status": "Verified successful"
+        })
+    return list(grouped.values())
+
+
+def _render_commission_ledger(rows, key_prefix):
+    if not rows:
+        st.info("No verified subscription payments have been recorded yet.")
+        return
+    gyms = _commission_ledger(rows)
+    st.dataframe(pd.DataFrame([{k: v for k, v in gym.items() if not k.startswith("_")}
+                               for gym in gyms]).sort_values("Total earned", ascending=False),
+                 hide_index=True, use_container_width=True)
+    for index, gym in enumerate(gyms):
+        with st.expander(f'{gym["Gym"]} · NGN {gym["Total earned"]:,.2f} earned'):
+            st.caption(f'Plan: {gym["Plan"]}')
+            st.dataframe(pd.DataFrame(gym["_payments"]), hide_index=True, use_container_width=True)
+
+
 def _log_activity(db, partner_id, prospect_id, kind, notes=""):
     db.table("sales_activities").insert({
         "partner_user_id": partner_id, "prospect_id": prospect_id,
@@ -79,6 +127,14 @@ def _render_partner_milestones(db, pid):
     c1.metric('First-payment commission',f'NGN {first:,.2f}')
     c2.metric('Recurring commission',f'NGN {recurring:,.2f}')
     c3.metric('Total earned',f'NGN {first+recurring:,.2f}')
+    month_start = today.replace(day=1)
+    month_earned = sum(float(x.get('commission_amount') or 0) for x in commissions
+                       if str(x.get('paid_at') or '')[:10] >= month_start.isoformat()
+                       and str(x.get('paid_at') or '')[:10] <= today.isoformat())
+    st.metric('Earned this month', f'NGN {month_earned:,.2f}')
+    st.markdown('#### My gym payment and earnings history')
+    _render_commission_ledger(sorted(commissions, key=lambda x: x.get('paid_at') or '', reverse=True),
+                              'partner_'+str(pid))
 
 def render_partner(db, partner):
     pid = partner["user_id"]
@@ -397,8 +453,16 @@ def render_admin(sc):
     earn_cols[0].metric("First-payment commission","NGN "+format(first_earned,",.2f"))
     earn_cols[1].metric("Recurring commission","NGN "+format(recurring_earned,",.2f"))
     earn_cols[2].metric("Total commission earned","NGN "+format(total_earned,",.2f"))
-    if commission_rows:
-        st.dataframe(pd.DataFrame([{"Gym":x.get("gym_name"),"Payment reference":x.get("payment_reference"),"Payment amount":x.get("payment_amount"),"Commission":x.get("commission_amount"),"Type":"First payment" if x.get("payment_sequence")==1 else "Recurring","Date":x.get("paid_at")} for x in commission_rows]),hide_index=True,use_container_width=True)
+    month_start = today = _today()
+    month_start = today.replace(day=1)
+    month_earned = sum(float(x.get("commission_amount") or 0) for x in commission_rows
+                       if str(x.get("paid_at") or '')[:10] >= month_start.isoformat()
+                       and str(x.get("paid_at") or '')[:10] <= today.isoformat())
+    earn_cols[0].caption("Verified first payments")
+    earn_cols[1].caption("Verified recurring payments")
+    earn_cols[2].caption(f"This month: NGN {month_earned:,.2f}")
+    st.markdown("#### Gym-by-gym payment and commission ledger")
+    _render_commission_ledger(commission_rows, "admin_"+str(selected))
     today = _today()
     start = today - timedelta(days=today.weekday())
     m = weekly_metrics(sc, selected, start, today)
