@@ -2396,7 +2396,7 @@ with st.container(key="top_nav"):
             with st.container(key="top_profile"):
                 with st.popover("Profile"):
                     _who = user_name if (_sales_partner or gteam.is_staff()) else (profile.get("full_name") or user_name)
-                    _gym = "GymPulse AI · Sales" if _sales_partner else ("GymPulse AI · Sales" if _sales_partner else (profile.get("business_name") or business_name)
+                    _gym = "GymPulse AI · Sales" if _sales_partner else (profile.get("business_name") or business_name)
                     gw._md(
                         f'<div class="pm-id">{gw.avatar_html(_who, _av, 44)}'
                         f'<div><div class="pm-name">{gw._esc(_who)}</div>'
@@ -2408,18 +2408,18 @@ with st.container(key="top_nav"):
                                   key="pm_item_profile", type="tertiary",
                                   on_click=open_settings, args=("Personal info",),
                                   use_container_width=True)
-                    st.button("Trainers", icon=":material/groups:",
-                              key="pm_item_trainers", type="tertiary",
-                              on_click=open_settings, args=("Trainers",),
-                              use_container_width=True)
-                    st.button("Check-in devices", icon=":material/qr_code_scanner:",
-                              key="pm_item_devices", type="tertiary",
-                              on_click=open_settings, args=("Check-in devices",),
-                              use_container_width=True)
-                    st.button("Preferences", icon=":material/tune:",
-                              key="pm_item_prefs", type="tertiary",
-                              on_click=open_settings, args=("Preferences",),
-                              use_container_width=True)
+                        st.button("Trainers", icon=":material/groups:",
+                                  key="pm_item_trainers", type="tertiary",
+                                  on_click=open_settings, args=("Trainers",),
+                                  use_container_width=True)
+                        st.button("Check-in devices", icon=":material/qr_code_scanner:",
+                                  key="pm_item_devices", type="tertiary",
+                                  on_click=open_settings, args=("Check-in devices",),
+                                  use_container_width=True)
+                        st.button("Preferences", icon=":material/tune:",
+                                  key="pm_item_prefs", type="tertiary",
+                                  on_click=open_settings, args=("Preferences",),
+                                  use_container_width=True)
                     st.divider()
                     st.button("Log Out", icon=":material/logout:",
                               key="logout_button_main", on_click=log_out,
@@ -2450,13 +2450,14 @@ with st.container(key="top_nav"):
                                '<path d="M6.2 18.4a7 7 0 0 1 11.6 0"/></svg></span>Profile<i>›</i></label>')
                     with st.container(key="pop_sub"):
                         gw._md('<label for="gp-prof-open" class="gp-prof-back"><i>‹</i>Profile</label>')
-                        _mwho = user_name if gteam.is_staff() else (profile.get("full_name") or user_name)
+                        _mwho = user_name if (_sales_partner or gteam.is_staff()) else (profile.get("full_name") or user_name)
                         gw._md(f'<div class="pm-id">{gw.avatar_html(_mwho, _av, 52)}'
                                f'<div><div class="pm-name">{gw._esc(_mwho)}</div>'
                                f'<div class="pm-gym">{gw._esc(profile.get("business_name") or business_name)}</div>'
                                '</div></div>')
-                        st.button("Profile & settings", icon=":material/person:", key="mob_acct_settings",
-                                  on_click=open_settings, args=("Personal info",), use_container_width=True)
+                        if not _sales_partner:
+                            st.button("Profile & settings", icon=":material/person:", key="mob_acct_settings",
+                                      on_click=open_settings, args=("Personal info",), use_container_width=True)
                         if not _sales_partner and not gteam.is_staff():
                             st.button("Trainers", icon=":material/groups:", key="mob_acct_trainers",
                                       on_click=open_settings, args=("Trainers",), use_container_width=True)
