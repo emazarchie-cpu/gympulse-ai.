@@ -31,7 +31,7 @@ security definer
 set search_path = public, pg_temp
 as $$
 begin
-  if coalesce(auth.role(), '') = 'authenticated' and (
+  if coalesce(auth.role(), '') = 'authenticated' and pg_trigger_depth() <= 1 and (
     new.gym_id is distinct from old.gym_id
     or new.referral_token is distinct from old.referral_token
     or new.attributed_at is distinct from old.attributed_at
