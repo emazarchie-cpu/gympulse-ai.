@@ -196,6 +196,7 @@ def render_partner(db, partner):
                 stage_col.markdown(f"**{p.get('status','Identified')}**")
                 delete_key = f"sales_delete_confirm_{p['id']}"
                 if delete_col.button("Delete", key=f"sales_delete_open_{p['id']}", type="secondary"):
+                    st.session_state[delete_key] = False
                     st.session_state["sales_delete_target"] = p["id"]
                     st.rerun()
                 if st.session_state.get("sales_delete_target") == p["id"]:
@@ -224,6 +225,7 @@ def render_partner(db, partner):
                                 except Exception as error:
                                     st.error("Could not delete this prospect: " + str(error)[:160])
                             if cancel_col.button("Cancel", key=f"sales_delete_cancel_{p['id']}"):
+                                st.session_state[delete_key] = False
                                 st.session_state.pop("sales_delete_target", None)
                                 st.rerun()
                 if p.get("pain_points"):
