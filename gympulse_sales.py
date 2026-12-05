@@ -86,6 +86,29 @@ def render_partner(db, partner):
     st.markdown('<div class="section-label">GYMPULSE AI · SALES</div>', unsafe_allow_html=True)
     st.title("Good work starts with good conversations.")
     st.caption(f"Your sales workspace · {name}")
+    with st.expander("Profile & password"):
+        st.caption("Keep your login secure. GymPulse AI administrators cannot see your password.")
+        with st.form("sales_partner_change_password", border=True):
+            current_password = st.text_input("Current password", type="password")
+            new_password = st.text_input("New password", type="password")
+            confirm_password = st.text_input("Confirm new password", type="password")
+            change_password = st.form_submit_button("Update password", type="primary")
+        if change_password:
+            if not current_password or not new_password or not confirm_password:
+                st.error("Complete all password fields.")
+            elif len(new_password) < 8:
+                st.error("Use at least 8 characters.")
+            elif new_password != confirm_password:
+                st.error("The new passwords do not match.")
+            else:
+                try:
+                    db.auth.sign_in_with_password({"email": partner.get("email"), "password": current_password})
+                    db.auth.update_user({"password": new_password,
+                                         "data": {"password_setup_complete": True}})
+                    st.success("Your password has been updated.")
+                    st.rerun()
+                except Exception:
+                    st.error("Could not update your password. Check your current password and try again.")
     _render_partner_milestones(db, pid)
     st.divider()
     today = _today()
@@ -262,40 +285,26 @@ def render_partner(db, partner):
     st.dataframe(pd.DataFrame([{"Activity": a, "This week": m[k]} for a,k in labels]), hide_index=True, use_container_width=True)
 
 
-def _invite_email(name, email, password):
-    import requests
-    import gympulse_admin as gadm
-    import gympulse_email as ge
-    key = gadm._env("RESEND_API_KEY")
-    if not key:
-        return False
-    first = name.split()[0] if name.split() else "there"
-    body = (f"<p>Hi {ge.esc(first)},</p><p>You've been invited to the GymPulse AI sales workspace.</p>"
-            f"<p><b>Sign in:</b> {ge.SITE}<br><b>Email:</b> {ge.esc(email)}<br>"
-            f"<b>Temporary password:</b> <code>{ge.esc(password)}</code></p>"
-            "<p>Your account is managed by GymPulse AI. Contact your administrator if you need a password reset.</p>" + ge.button("Open GymPulse AI", ge.SITE))
+def _send_password_setup_email(sc, email):
+    """Send Supabase's password-recovery OTP; the app already supports this secure flow."""
     try:
-        r = requests.post("https://api.resend.com/emails", timeout=20,
-            headers={"Authorization": f"Bearer {key}"},
-            json={"from": gadm._env("REPORTS_FROM", gadm.REPORTS_FROM_DEFAULT), "to": [email],
-                  "subject": "Your GymPulse AI sales workspace login",
-                  "html": ge.layout("Welcome to the sales team", body),
-                  "text": f"Sign in at {ge.SITE}\nEmail: {email}\nTemporary password: {password}\nContact your GymPulse AI administrator if you need a password reset."})
-        return r.status_code < 300
+        sc.auth.reset_password_for_email(email)
+        return True
     except Exception:
         return False
 
 
 def create_partner(sc, name, email):
-    """Create an isolated Supabase login and its sales-only role record."""
+    """Create an isolated sales login and email a one-time password setup link/code."""
     name, email = name.strip(), email.strip().lower()
     if not name or "@" not in email:
         return False, "Enter a name and valid email address.", None
-    password = "GP-" + secrets.token_urlsafe(10)
+    password = "GP-" + secrets.token_urlsafe(24)
     user = None
     try:
         created = sc.auth.admin.create_user({"email": email, "password": password, "email_confirm": True,
-                                             "user_metadata": {"full_name": name, "gympulse_role": "sales_partner"}})
+                                             "user_metadata": {"full_name": name, "gympulse_role": "sales_partner",
+                                                               "password_setup_complete": False}})
         user = getattr(created, "user", None)
         if not user:
             return False, "Supabase did not return a new user.", None
@@ -307,8 +316,9 @@ def create_partner(sc, name, email):
             except Exception:
                 pass
         return False, f"Could not create the sales login: {str(e)[:240]}", None
-    sent = _invite_email(name, email, password)
-    return True, "Account created. " + ("Login details emailed." if sent else "Email could not be sent; share the temporary password securely."), password
+    sent = _send_password_setup_email(sc, email)
+    return True, ("Account created. A password setup email has been sent." if sent else
+                  "Account created, but the setup email could not be sent. Use 'Send password setup email' below."), None
 
 
 def _verify_paystack_payment(reference, expected_ngn):
@@ -400,11 +410,8 @@ def render_admin(sc):
             st.rerun()
     invite_result = st.session_state.pop("sales_partner_create_result", None)
     if invite_result:
-        ok, msg, invited_email, password = invite_result
+        ok, msg, invited_email, _ = invite_result
         (st.success if ok else st.error)(msg)
-        if password:
-            st.warning("Copy this temporary password now and share it securely.")
-            st.code(f"{invited_email} · {password}")
     if not partners:
         st.info("No sales partners have been added yet.")
         return
@@ -461,20 +468,25 @@ def render_admin(sc):
                         st.rerun()
                     except Exception as error:
                         st.error("Payment not recorded. Check that the Paystack reference is unique. "+str(error)[:160])
-    st.markdown("#### Set or reset partner password")
-    st.caption("Only administrators can reset the password here. The partner workspace hides profile/password settings; direct Supabase Auth password changes are outside this app control.")
-    with st.form("sales_password_"+selected,border=True):
-        new_password = st.text_input("New password",type="password")
-        reset = st.form_submit_button("Set password")
-    if reset:
-        if len(new_password)<12:
-            st.error("Use at least 12 characters.")
+    st.markdown("#### Partner account")
+    st.caption("Passwords are private. You can send a secure setup/reset email, but you cannot view or set the partner's password.")
+    account_cols = st.columns([1, 1.5])
+    try:
+        auth_user = sc.auth.admin.get_user_by_id(selected)
+        auth_user = getattr(auth_user, "user", None) or auth_user
+        meta = getattr(auth_user, "user_metadata", {}) or {}
+        last_sign_in = getattr(auth_user, "last_sign_in_at", None)
+        setup_done = bool(meta.get("password_setup_complete"))
+        account_cols[0].metric("Password setup", "Complete" if setup_done else "Pending")
+        account_cols[1].caption("Last sign-in: " + (str(last_sign_in).replace("T", " ")[:19] if last_sign_in else "No sign-in recorded"))
+    except Exception:
+        account_cols[0].metric("Password setup", "Status unavailable")
+        account_cols[1].caption("Supabase account metadata could not be loaded.")
+    if st.button("Send password setup / reset email", key="sales_reset_"+selected, type="secondary"):
+        if _send_password_setup_email(sc, partner.get("email", "")):
+            st.success("Password setup/reset email sent to "+partner.get("email", "the partner")+".")
         else:
-            try:
-                sc.auth.admin.update_user_by_id(selected,{"password":new_password})
-                st.success("Password updated. Share it privately with the partner.")
-            except Exception as error:
-                st.error("Could not update password: "+str(error)[:160])
+            st.error("Could not send the password email. Check Supabase Auth email configuration.")
     commission_rows = _safe(sc.table("sales_commissions").select("*").eq("partner_user_id",selected).eq("payment_verified",True).order("paid_at",desc=True).execute().data)
     first_earned = sum(float(x.get("commission_amount") or 0) for x in commission_rows if x.get("payment_sequence")==1)
     recurring_earned = sum(float(x.get("commission_amount") or 0) for x in commission_rows if x.get("payment_sequence",1)>1)
