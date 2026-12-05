@@ -2431,16 +2431,18 @@ with st.container(key="top_nav"):
                     # Profile › opens instantly in the browser (a hidden checkbox + CSS), no trip to the server
                     gw._md('<input type="checkbox" id="gp-prof-open" class="gp-prof-cb" aria-hidden="true">')
                     with st.container(key="pop_main"):
-                        for name in MAIN_PAGES:
+                        _mobile_pages = ["Sales workspace"] if _sales_partner else MAIN_PAGES
+                        for name in _mobile_pages:
                             st.button(NAV_SHORT.get(name, name) if name != "Member Management" else "Members",
                                       key=f"mob_main_{name}", on_click=show_page,
                                       args=(name,), use_container_width=True)
-                    with st.container(key="pop_more"):
-                        for name in MORE_PAGES:
-                            if name == "Follow-ups":
-                                continue
-                            st.button(name, key=f"mob_more_{name}", on_click=show_page,
-                                      args=(name,), use_container_width=True)
+                    if not _sales_partner:
+                        with st.container(key="pop_more"):
+                            for name in MORE_PAGES:
+                                if name == "Follow-ups":
+                                    continue
+                                st.button(name, key=f"mob_more_{name}", on_click=show_page,
+                                          args=(name,), use_container_width=True)
                     with st.container(key="pop_acct"):
                         gw._md('<label for="gp-prof-open" class="gp-prof-row"><span class="gp-prof-ic">'
                                '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
@@ -2455,7 +2457,7 @@ with st.container(key="top_nav"):
                                '</div></div>')
                         st.button("Profile & settings", icon=":material/person:", key="mob_acct_settings",
                                   on_click=open_settings, args=("Personal info",), use_container_width=True)
-                        if not gteam.is_staff():
+                        if not _sales_partner and not gteam.is_staff():
                             st.button("Trainers", icon=":material/groups:", key="mob_acct_trainers",
                                       on_click=open_settings, args=("Trainers",), use_container_width=True)
                             st.button("Check-in devices", icon=":material/qr_code_scanner:",
