@@ -235,14 +235,14 @@ def _invite_email(name, email, password):
     body = (f"<p>Hi {ge.esc(first)},</p><p>You've been invited to the GymPulse AI sales workspace.</p>"
             f"<p><b>Sign in:</b> {ge.SITE}<br><b>Email:</b> {ge.esc(email)}<br>"
             f"<b>Temporary password:</b> <code>{ge.esc(password)}</code></p>"
-            "<p>Please change your password after your first sign-in.</p>" + ge.button("Open GymPulse AI", ge.SITE))
+            "<p>Your account is managed by GymPulse AI. Contact your administrator if you need a password reset.</p>" + ge.button("Open GymPulse AI", ge.SITE))
     try:
         r = requests.post("https://api.resend.com/emails", timeout=20,
             headers={"Authorization": f"Bearer {key}"},
             json={"from": gadm._env("REPORTS_FROM", gadm.REPORTS_FROM_DEFAULT), "to": [email],
                   "subject": "Your GymPulse AI sales workspace login",
                   "html": ge.layout("Welcome to the sales team", body),
-                  "text": f"Sign in at {ge.SITE}\nEmail: {email}\nTemporary password: {password}\nChange it after signing in."})
+                  "text": f"Sign in at {ge.SITE}\nEmail: {email}\nTemporary password: {password}\nContact your GymPulse AI administrator if you need a password reset."})
         return r.status_code < 300
     except Exception:
         return False
