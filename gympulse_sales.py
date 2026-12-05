@@ -365,16 +365,16 @@ def render_admin(sc):
                     st.error(payment_message)
                 else:
                     previous = _safe(sc.table("sales_commissions").select("id").eq("partner_user_id",selected).eq("prospect_id",prospect["id"]).eq("payment_verified",True).execute().data)
-                sequence = len(previous)+1
-                rate = float(settings.get("first_payment_rate",100.0) if sequence==1 else settings.get("recurring_rate",20.0))
-                try:
-                    sc.table("sales_commissions").insert({"partner_user_id":selected,"prospect_id":prospect["id"],"gym_name":prospect["gym_name"],"payment_reference":reference.strip(),"payment_amount":float(amount),"commission_rate":rate,"commission_amount":round(float(amount)*rate/100,2),"payment_sequence":sequence,"payment_verified":True,"paid_at":datetime.combine(paid_date,time(12),TZ).isoformat()}).execute()
-                    if prospect.get("status")!="Won":
-                        sc.table("sales_prospects").update({"status":"Won","updated_at":datetime.now(TZ).isoformat()}).eq("id",prospect["id"]).eq("partner_user_id",selected).execute()
-                    st.success("Payment recorded. Commission: NGN "+format(amount*rate/100,",.2f"))
-                    st.rerun()
-                except Exception as error:
-                    st.error("Payment not recorded. Check that the Paystack reference is unique. "+str(error)[:160])
+                    sequence = len(previous)+1
+                    rate = float(settings.get("first_payment_rate",100.0) if sequence==1 else settings.get("recurring_rate",20.0))
+                    try:
+                        sc.table("sales_commissions").insert({"partner_user_id":selected,"prospect_id":prospect["id"],"gym_name":prospect["gym_name"],"payment_reference":reference.strip(),"payment_amount":float(amount),"commission_rate":rate,"commission_amount":round(float(amount)*rate/100,2),"payment_sequence":sequence,"payment_verified":True,"paid_at":datetime.combine(paid_date,time(12),TZ).isoformat()}).execute()
+                        if prospect.get("status")!="Won":
+                            sc.table("sales_prospects").update({"status":"Won","updated_at":datetime.now(TZ).isoformat()}).eq("id",prospect["id"]).eq("partner_user_id",selected).execute()
+                        st.success("Payment recorded. Commission: NGN "+format(amount*rate/100,",.2f"))
+                        st.rerun()
+                    except Exception as error:
+                        st.error("Payment not recorded. Check that the Paystack reference is unique. "+str(error)[:160])
     st.markdown("#### Set or reset partner password")
     st.caption("Only administrators can reset the password here. The partner workspace hides profile/password settings; direct Supabase Auth password changes are outside this app control.")
     with st.form("sales_password_"+selected,border=True):
