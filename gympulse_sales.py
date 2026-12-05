@@ -57,17 +57,21 @@ def weekly_metrics(db, partner_id, start=None, end=None):
 def _render_partner_milestones(db, pid):
     rows = _safe(db.table('sales_partner_settings').select('*').eq('partner_user_id', pid).limit(1).execute().data)
     settings = rows[0] if rows else {}
-    targets = settings.get('milestone_targets') or {'gyms_identified':30,'gyms_contacted':25,'demos_completed':5,'trials_activated':3,'conversions':1}
+    targets = settings.get('milestone_targets') or {'gyms_identified':30,'gyms_contacted':25,'demos_completed':0,'trials_activated':0,'conversions':0}
     today = _today()
     metrics = weekly_metrics(db, pid, today-timedelta(days=today.weekday()), today)
     st.markdown('#### Milestones')
     cols = st.columns(2)
     for i, item in enumerate([('Gyms identified','gyms_identified'),('Gyms contacted','gyms_contacted'),('Demos completed','demos_completed'),('Trials started','trials_activated'),('Paying conversions','conversions')]):
         label,key=item
-        target=max(1,int(targets.get(key,1)))
+        target=int(targets.get(key,0))
         with cols[i%2]:
-            st.markdown(f'**{label}** · {metrics.get(key,0)} / {target}')
-            st.progress(min(metrics.get(key,0)/target,1.0))
+            if target > 0:
+                st.markdown(f'**{label}** · {metrics.get(key,0)} / {target}')
+                st.progress(min(metrics.get(key,0)/target,1.0))
+            else:
+                st.markdown(f'**{label}** · {metrics.get(key,0)}')
+                st.caption('No target set')
     commissions = _safe(db.table('sales_commissions').select('*').eq('partner_user_id',pid).eq('payment_verified',True).execute().data)
     first=sum(float(x.get('commission_amount') or 0) for x in commissions if x.get('payment_sequence')==1)
     recurring=sum(float(x.get('commission_amount') or 0) for x in commissions if x.get('payment_sequence',1)>1)
@@ -310,7 +314,7 @@ def render_admin(sc):
             first_rate = st.number_input("First successful payment commission (%)",0.0,100.0,float(settings.get("first_payment_rate",100.0)),1.0)
             recurring_rate = st.number_input("Recurring payment commission (%)",0.0,100.0,float(settings.get("recurring_rate",20.0)),1.0)
             vals = {}
-            for label,key,default in [("Gyms identified per week","gyms_identified",30),("Gyms contacted per week","gyms_contacted",25),("Demos completed per week","demos_completed",5),("Trials started per week","trials_activated",3),("Paying conversions per week","conversions",1)]:
+            for label,key,default in [("Gyms identified per week","gyms_identified",30),("Gyms contacted per week","gyms_contacted",25),("Demos completed per week","demos_completed",0),("Trials started per week","trials_activated",0),("Paying conversions per week","conversions",0)]:
                 vals[key] = st.number_input(label,0,10000,int(targets.get(key,default)),1,key="sales_target_"+selected+"_"+key)
             save = st.form_submit_button("Save milestones and rates",type="primary")
         if save:
