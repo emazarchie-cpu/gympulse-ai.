@@ -65,6 +65,11 @@ def render_partner(db, partner):
     for c, label, key in zip(cols, ["Gyms identified", "Gyms contacted", "Real conversations", "Demos completed"],
                              ["gyms_identified", "gyms_contacted", "meaningful_conversations", "demos_completed"]):
         c.metric(label, m[key])
+    target_a, target_b = st.columns(2)
+    target_a.markdown(f"**Gym discovery** · {m['gyms_identified']} / 30 this week")
+    target_a.progress(min(m["gyms_identified"] / 30, 1.0))
+    target_b.markdown(f"**Gym outreach** · {m['gyms_contacted']} / 25 this week")
+    target_b.progress(min(m["gyms_contacted"] / 25, 1.0))
     st.markdown("#### Today's check-in")
     existing = _safe(db.table("sales_daily_checkins").select("*").eq("partner_user_id", pid)
                      .eq("checkin_date", today.isoformat()).limit(1).execute().data)
@@ -170,6 +175,12 @@ def render_partner(db, partner):
                                  "next_follow_up_at": datetime.combine(next_date, time(9), TZ).isoformat() if next_date else None,
                                  "updated_at": datetime.now(TZ).isoformat()}
                         db.table("sales_prospects").update(patch).eq("id", p["id"]).eq("partner_user_id", pid).execute()
+                        if new_stage != p.get("status"):
+                            event = {"Contacted": "outreach", "Conversation": "meaningful_conversation",
+                                     "Demo booked": "demo_booked", "Demo completed": "demo_completed",
+                                     "Trial active": "trial_activated", "Won": "conversion"}.get(new_stage)
+                            if event:
+                                _log_activity(db, pid, p["id"], event, f"Pipeline moved to {new_stage}.")
                         st.success("Gym record updated.")
                         st.rerun()
     else:
@@ -268,8 +279,20 @@ def render_admin(sc):
     st.markdown(f"#### {partner['full_name']} · this week")
     st.dataframe(pd.DataFrame([{"Activity": k.replace("_"," ").title(), "Count": v} for k,v in m.items()]),
                  hide_index=True, use_container_width=True)
+    st.markdown("#### Monthly history")
+    months = []
+    cursor = today.replace(day=1)
+    for _ in range(6):
+        months.append(cursor)
+        cursor = (cursor - timedelta(days=1)).replace(day=1)
+    month_start = st.selectbox("Reporting month", months, format_func=lambda d: d.strftime("%B %Y"),
+                               key=f"sales_month_{selected}")
+    month_end = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+    monthly = weekly_metrics(sc, selected, month_start, month_end)
+    st.dataframe(pd.DataFrame([{"Activity": k.replace("_"," ").title(), "Count": v} for k,v in monthly.items()]),
+                 hide_index=True, use_container_width=True)
     checkins = _safe(sc.table("sales_daily_checkins").select("*").eq("partner_user_id", selected)
-                     .order("checkin_date", desc=True).limit(30).execute().data)
+                     .order("checkin_date", desc=True).limit(180).execute().data)
     st.markdown("#### Daily check-ins")
     if checkins:
         for item in checkins:
