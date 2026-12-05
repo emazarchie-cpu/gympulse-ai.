@@ -2396,7 +2396,7 @@ with st.container(key="top_nav"):
             with st.container(key="top_profile"):
                 with st.popover("Profile"):
                     _who = user_name if (_sales_partner or gteam.is_staff()) else (profile.get("full_name") or user_name)
-                    _gym = profile.get("business_name") or business_name
+                    _gym = "GymPulse AI · Sales" if _sales_partner else ("GymPulse AI · Sales" if _sales_partner else (profile.get("business_name") or business_name)
                     gw._md(
                         f'<div class="pm-id">{gw.avatar_html(_who, _av, 44)}'
                         f'<div><div class="pm-name">{gw._esc(_who)}</div>'
