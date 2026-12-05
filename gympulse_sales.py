@@ -301,6 +301,63 @@ def render_admin(sc):
     selected = st.selectbox("Review partner", [p["user_id"] for p in partners],
                             format_func=lambda uid: next(p["full_name"] for p in partners if p["user_id"] == uid))
     partner = next(p for p in partners if p["user_id"] == selected)
+    st.markdown("### Milestones, commission and account access")
+    setting_rows = _safe(sc.table("sales_partner_settings").select("*").eq("partner_user_id",selected).limit(1).execute().data)
+    settings = setting_rows[0] if setting_rows else {}
+    targets = settings.get("milestone_targets") or {"gyms_identified":30,"gyms_contacted":25,"demos_completed":5,"trials_activated":3,"conversions":1}
+    with st.expander("Set weekly milestones and commission rates"):
+        with st.form("sales_rates_"+selected,border=True):
+            first_rate = st.number_input("First successful payment commission (%)",0.0,100.0,float(settings.get("first_payment_rate",100.0)),1.0)
+            recurring_rate = st.number_input("Recurring payment commission (%)",0.0,100.0,float(settings.get("recurring_rate",20.0)),1.0)
+            vals = {}
+            for label,key,default in [("Gyms identified per week","gyms_identified",30),("Gyms contacted per week","gyms_contacted",25),("Demos completed per week","demos_completed",5),("Trials started per week","trials_activated",3),("Paying conversions per week","conversions",1)]:
+                vals[key] = st.number_input(label,0,10000,int(targets.get(key,default)),1,key="sales_target_"+selected+"_"+key)
+            save = st.form_submit_button("Save milestones and rates",type="primary")
+        if save:
+            sc.table("sales_partner_settings").upsert({"partner_user_id":selected,"first_payment_rate":first_rate,"recurring_rate":recurring_rate,"milestone_targets":vals,"updated_at":datetime.now(TZ).isoformat()},on_conflict="partner_user_id").execute()
+            st.success("Milestones and commission rates saved.")
+            st.rerun()
+    st.markdown("#### Record a verified subscription payment")
+    sales_prospects = _safe(sc.table("sales_prospects").select("id,gym_name,status").eq("partner_user_id",selected).order("gym_name").execute().data)
+    if sales_prospects:
+        with st.form("sales_payment_"+selected,border=True):
+            choices = {p["gym_name"]+" · "+p["status"]:p for p in sales_prospects}
+            choice = st.selectbox("Gym",list(choices))
+            amount = st.number_input("Successful payment amount (NGN)",min_value=0.01,value=10000.0,step=1000.0)
+            reference = st.text_input("Unique Paystack transaction reference")
+            paid_date = st.date_input("Payment date",value=_today())
+            verified = st.checkbox("I verified this successful payment in Paystack")
+            record = st.form_submit_button("Record payment and calculate commission",type="primary")
+        if record:
+            prospect = choices[choice]
+            if not reference.strip() or not verified:
+                st.error("Enter the Paystack reference and confirm verification.")
+            else:
+                previous = _safe(sc.table("sales_commissions").select("id").eq("partner_user_id",selected).eq("prospect_id",prospect["id"]).eq("payment_verified",True).execute().data)
+                sequence = len(previous)+1
+                rate = float(settings.get("first_payment_rate",100.0) if sequence==1 else settings.get("recurring_rate",20.0))
+                try:
+                    sc.table("sales_commissions").insert({"partner_user_id":selected,"prospect_id":prospect["id"],"gym_name":prospect["gym_name"],"payment_reference":reference.strip(),"payment_amount":float(amount),"commission_rate":rate,"commission_amount":round(float(amount)*rate/100,2),"payment_sequence":sequence,"payment_verified":True,"paid_at":datetime.combine(paid_date,time(12),TZ).isoformat()}).execute()
+                    if prospect.get("status")!="Won":
+                        sc.table("sales_prospects").update({"status":"Won","updated_at":datetime.now(TZ).isoformat()}).eq("id",prospect["id"]).eq("partner_user_id",selected).execute()
+                    st.success("Payment recorded. Commission: NGN "+format(amount*rate/100,",.2f"))
+                    st.rerun()
+                except Exception as error:
+                    st.error("Payment not recorded. Check that the Paystack reference is unique. "+str(error)[:160])
+    st.markdown("#### Set or reset partner password")
+    st.caption("Only administrators can reset the password here. The partner workspace hides profile/password settings; direct Supabase Auth password changes are outside this app control.")
+    with st.form("sales_password_"+selected,border=True):
+        new_password = st.text_input("New password",type="password")
+        reset = st.form_submit_button("Set password")
+    if reset:
+        if len(new_password)<12:
+            st.error("Use at least 12 characters.")
+        else:
+            try:
+                sc.auth.admin.update_user_by_id(selected,{"password":new_password})
+                st.success("Password updated. Share it privately with the partner.")
+            except Exception as error:
+                st.error("Could not update password: "+str(error)[:160])
     today = _today()
     start = today - timedelta(days=today.weekday())
     m = weekly_metrics(sc, selected, start, today)
