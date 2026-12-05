@@ -8,6 +8,7 @@ on:
       - "gympulse_sales.py"
       - "scripts/send_sales_weekly.py"
       - "sql/phase75_sales_partner_workspace.sql"
+      - "sql/phase76_sales_compensation.sql"
       - ".github/workflows/sales-workspace-checks.yml"
 
 jobs:
