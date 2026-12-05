@@ -111,6 +111,14 @@ def render_partner(db, partner):
                        "ideal_solution": ideal.strip() or None, "conversation_notes": notes.strip() or None}
                 created = db.table("sales_prospects").insert(row).execute().data or []
                 if created:
+                    prospect_id = created[0]["id"]
+                    if status != "Identified":
+                        _log_activity(db, pid, prospect_id, "outreach", "Initial gym contact recorded with prospect.")
+                    stage_event = {"Conversation": "meaningful_conversation", "Demo booked": "demo_booked",
+                                   "Demo completed": "demo_completed", "Trial active": "trial_activated",
+                                   "Won": "conversion"}.get(status)
+                    if stage_event:
+                        _log_activity(db, pid, prospect_id, stage_event, notes)
                     st.success(f"{gym.strip()} added to your pipeline.")
                     st.rerun()
     with right:
@@ -219,6 +227,9 @@ def create_partner(sc, name, email):
 
 
 def render_admin(sc):
+    if sc is None:
+        st.warning("The server-side Supabase key is not configured, so sales administration is unavailable.")
+        return
     st.markdown('<div class="section-label">GYMPULSE AI · INTERNAL SALES</div>', unsafe_allow_html=True)
     st.title("Sales performance")
     st.caption("A clear view of the conversations and follow-through building the pipeline.")
@@ -230,10 +241,15 @@ def render_admin(sc):
             submit = st.form_submit_button("Create sales account", type="primary")
         if submit:
             ok, msg, password = create_partner(sc, name, email)
-            (st.success if ok else st.error)(msg)
-            if password:
-                st.code(f"Temporary password: {password}")
+            st.session_state["sales_partner_create_result"] = (ok, msg, email.strip().lower(), password)
             st.rerun()
+    invite_result = st.session_state.pop("sales_partner_create_result", None)
+    if invite_result:
+        ok, msg, invited_email, password = invite_result
+        (st.success if ok else st.error)(msg)
+        if password:
+            st.warning("Copy this temporary password now and share it securely.")
+            st.code(f"{invited_email} · {password}")
     if not partners:
         st.info("No sales partners have been added yet.")
         return
