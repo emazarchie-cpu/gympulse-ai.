@@ -52,12 +52,38 @@ def weekly_metrics(db, partner_id, start=None, end=None):
     }
 
 
+
+
+def _render_partner_milestones(db, pid):
+    rows = _safe(db.table('sales_partner_settings').select('*').eq('partner_user_id', pid).limit(1).execute().data)
+    settings = rows[0] if rows else {}
+    targets = settings.get('milestone_targets') or {'gyms_identified':30,'gyms_contacted':25,'demos_completed':5,'trials_activated':3,'conversions':1}
+    today = _today()
+    metrics = weekly_metrics(db, pid, today-timedelta(days=today.weekday()), today)
+    st.markdown('#### Milestones')
+    cols = st.columns(2)
+    for i, item in enumerate([('Gyms identified','gyms_identified'),('Gyms contacted','gyms_contacted'),('Demos completed','demos_completed'),('Trials started','trials_activated'),('Paying conversions','conversions')]):
+        label,key=item
+        target=max(1,int(targets.get(key,1)))
+        with cols[i%2]:
+            st.markdown(f'**{label}** · {metrics.get(key,0)} / {target}')
+            st.progress(min(metrics.get(key,0)/target,1.0))
+    commissions = _safe(db.table('sales_commissions').select('*').eq('partner_user_id',pid).eq('payment_verified',True).execute().data)
+    first=sum(float(x.get('commission_amount') or 0) for x in commissions if x.get('payment_sequence')==1)
+    recurring=sum(float(x.get('commission_amount') or 0) for x in commissions if x.get('payment_sequence',1)>1)
+    c1,c2,c3=st.columns(3)
+    c1.metric('First-payment commission',f'NGN {first:,.2f}')
+    c2.metric('Recurring commission',f'NGN {recurring:,.2f}')
+    c3.metric('Total earned',f'NGN {first+recurring:,.2f}')
+
 def render_partner(db, partner):
     pid = partner["user_id"]
     name = partner.get("full_name") or "Sales partner"
     st.markdown('<div class="section-label">GYMPULSE AI · SALES</div>', unsafe_allow_html=True)
     st.title("Good work starts with good conversations.")
     st.caption(f"Your sales workspace · {name}")
+    _render_partner_milestones(db, pid)
+    st.divider()
     today = _today()
     week_start = today - timedelta(days=today.weekday())
     m = weekly_metrics(db, pid, week_start, today)
