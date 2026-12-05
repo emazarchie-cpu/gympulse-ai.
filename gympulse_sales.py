@@ -204,6 +204,9 @@ def render_partner(db, partner):
 
     st.divider()
     st.markdown("#### Your pipeline")
+    pipeline_flash = st.session_state.pop("sales_pipeline_flash", None)
+    if pipeline_flash:
+        st.success(pipeline_flash)
     prospects = _safe(db.table("sales_prospects").select("*").eq("partner_user_id", pid)
                       .order("updated_at", desc=True).execute().data)
     if prospects:
@@ -217,40 +220,26 @@ def render_partner(db, partner):
                     st.caption("Prospect-specific sign-up link")
                     st.code(referral_url, language=None)
                 stage_col.markdown(f"**{p.get('status','Identified')}**")
-                delete_key = f"sales_delete_confirm_{p['id']}"
-                if delete_col.button("Delete", key=f"sales_delete_open_{p['id']}", type="secondary"):
-                    st.session_state[delete_key] = False
-                    st.session_state["sales_delete_target"] = p["id"]
-                    st.rerun()
-                if st.session_state.get("sales_delete_target") == p["id"]:
+                if delete_col.button("Delete", key=f"sales_delete_{p['id']}", type="secondary"):
                     if p.get("gym_id"):
                         st.warning("This prospect is linked to a registered GymPulse gym account and cannot be deleted. This protects signup attribution.")
-                        if st.button("Close", key=f"sales_delete_close_{p['id']}"):
-                            st.session_state.pop("sales_delete_target", None)
-                            st.rerun()
                     else:
-                        commission_rows = _safe(db.table("sales_commissions").select("id").eq("prospect_id", p["id"]).limit(1).execute().data)
-                        if commission_rows:
-                            st.warning("This prospect has commission/payment history and cannot be deleted. Keep it for accurate records.")
-                            if st.button("Close", key=f"sales_delete_close_{p['id']}"):
-                                st.session_state.pop("sales_delete_target", None)
-                                st.rerun()
-                        else:
-                            st.warning(f"Delete {p['gym_name']} permanently? This cannot be undone.")
-                            confirm_delete = st.checkbox("Yes, permanently delete this prospect.", key=delete_key)
-                            confirm_col, cancel_col = st.columns(2)
-                            if confirm_col.button("Confirm delete", key=f"sales_delete_confirm_btn_{p['id']}", type="primary", disabled=not confirm_delete):
-                                try:
-                                    db.table("sales_prospects").delete().eq("id", p["id"]).eq("partner_user_id", pid).is_("gym_id", "null").execute()
-                                    st.session_state.pop("sales_delete_target", None)
-                                    st.success("Prospect deleted.")
+                        try:
+                            with st.spinner("Deleting prospect..."):
+                                commission_rows = _safe(
+                                    db.table("sales_commissions").select("id")
+                                    .eq("prospect_id", p["id"]).limit(1).execute().data
+                                )
+                                if commission_rows:
+                                    st.warning("This prospect has commission/payment history and cannot be deleted. Keep it for accurate records.")
+                                else:
+                                    db.table("sales_prospects").delete().eq(
+                                        "id", p["id"]
+                                    ).eq("partner_user_id", pid).is_("gym_id", "null").execute()
+                                    st.session_state["sales_pipeline_flash"] = f"{p['gym_name']} was deleted."
                                     st.rerun()
-                                except Exception as error:
-                                    st.error("Could not delete this prospect: " + str(error)[:160])
-                            if cancel_col.button("Cancel", key=f"sales_delete_cancel_{p['id']}"):
-                                st.session_state[delete_key] = False
-                                st.session_state.pop("sales_delete_target", None)
-                                st.rerun()
+                        except Exception as error:
+                            st.error("Could not delete this prospect: " + str(error)[:160])
                 if p.get("pain_points"):
                     st.markdown(f"**Their challenge:** {p['pain_points']}")
                 if p.get("ideal_solution"):
