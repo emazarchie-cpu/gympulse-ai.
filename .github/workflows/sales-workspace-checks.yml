@@ -1,0 +1,22 @@
+name: Sales workspace checks
+
+on:
+  pull_request:
+    paths:
+      - "app.py"
+      - "gympulse_admin.py"
+      - "gympulse_sales.py"
+      - "scripts/send_sales_weekly.py"
+      - "sql/phase75_sales_partner_workspace.sql"
+      - ".github/workflows/sales-workspace-checks.yml"
+
+jobs:
+  python-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Compile changed Python modules
+        run: python -m py_compile app.py gympulse_admin.py gympulse_sales.py scripts/send_sales_weekly.py

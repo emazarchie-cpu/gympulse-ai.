@@ -308,7 +308,7 @@ def render_admin():
     if flash:
         (st.error if flash.startswith("Could not") else st.success)(flash)
     section = st.segmented_control("Admin section", ["Gyms", "Billing", "Agents", "WhatsApp", "Monthly reports",
-                                                     "Admin log"],
+                                                     "Sales", "Admin log"],
                                    key="adm_section",
                                    default="Gyms", label_visibility="collapsed") or "Gyms"
     if section == "Gyms":
@@ -322,6 +322,9 @@ def render_admin():
     elif section == "WhatsApp":
         import gympulse_whatsapp as gwa
         gwa.render_admin_setup()
+    elif section == "Sales":
+        import gympulse_sales as gps
+        gps.render_admin(sc)
     elif section == "Admin log":
         render_log(sc)
     else:
