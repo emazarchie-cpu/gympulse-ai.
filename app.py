@@ -2453,7 +2453,7 @@ with st.container(key="top_nav"):
                         _mwho = user_name if (_sales_partner or gteam.is_staff()) else (profile.get("full_name") or user_name)
                         gw._md(f'<div class="pm-id">{gw.avatar_html(_mwho, _av, 52)}'
                                f'<div><div class="pm-name">{gw._esc(_mwho)}</div>'
-                               f'<div class="pm-gym">{gw._esc(profile.get("business_name") or business_name)}</div>'
+                               f'<div class="pm-gym">{gw._esc("GymPulse AI · Sales" if _sales_partner else (profile.get("business_name") or business_name))}</div>'
                                '</div></div>')
                         if not _sales_partner:
                             st.button("Profile & settings", icon=":material/person:", key="mob_acct_settings",
