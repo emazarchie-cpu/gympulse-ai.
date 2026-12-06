@@ -23,7 +23,7 @@ def render_partner(db, partner_id, weekly_metrics):
     st.markdown("### Your milestone tracker")
     try:
         rows = _rows(db.table("sales_partner_milestones").select(
-            "id,milestone_key,title,description,metric_key,target_value,display_order,status,founder_note"
+            "id,milestone_key,title,description,metric_key,target_value,display_order,status"
         ).eq("partner_user_id", partner_id).order("display_order").order("created_at"))
     except Exception:
         st.info("Your milestone tracker is being set up. Your sales activity continues to be recorded.")
@@ -52,8 +52,6 @@ def render_partner(db, partner_id, weekly_metrics):
                 st.markdown(f"**{current:,} / {target:,}** · {METRICS.get(metric, metric)}")
                 st.progress(ratio)
                 st.caption(badge)
-                if row.get("founder_note"):
-                    st.caption("Founder note: " + str(row["founder_note"]))
 
 
 def render_founder(sc, partner, weekly_metrics):
@@ -122,11 +120,10 @@ def render_founder(sc, partner, weekly_metrics):
                         index=["in_progress", "pending_review", "approved"].index(status)
                         if status in ["in_progress", "pending_review", "approved"] else 0
                     )
-                    note = st.text_area("Private founder note", value=row.get("founder_note") or "")
                     save = st.form_submit_button("Save verification")
                 if save:
                     sc.table("sales_partner_milestones").update({
-                        "status": next_status, "founder_note": note.strip() or None,
+                        "status": next_status,
                         "updated_at": datetime.now().astimezone().isoformat()
                     }).eq("id", row["id"]).eq("partner_user_id", partner_id).execute()
                     st.success("Milestone status updated.")
