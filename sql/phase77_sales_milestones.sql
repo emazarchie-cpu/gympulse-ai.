@@ -56,7 +56,7 @@ revoke insert, update, delete on public.sales_partner_milestones from authentica
 
 -- Lifetime counts keep milestone progress cumulative instead of resetting every Monday.
 create or replace function public.sales_partner_lifetime_metrics(p_partner_user_id uuid)
-returns jsonb language plpgsql stable security definer set search_path = public as $
+returns jsonb language plpgsql stable security definer set search_path = public as $function$
 begin
   if auth.uid() is distinct from p_partner_user_id and coalesce(auth.role(), '') <> 'service_role' then
     raise exception 'Not authorized to read these sales metrics';
@@ -71,14 +71,14 @@ begin
     'conversions', (select count(*) from public.sales_activities where partner_user_id = p_partner_user_id and activity_type = 'conversion')
   );
 end;
-$;
+$function$;
 revoke all on function public.sales_partner_lifetime_metrics(uuid) from public, anon;
 grant execute on function public.sales_partner_lifetime_metrics(uuid) to authenticated, service_role;
 
 
 -- Enforce the agreed 10% maximum across all milestone option records for one partner.
 create or replace function public.enforce_sales_partner_equity_cap()
-returns trigger language plpgsql security definer set search_path = public as $
+returns trigger language plpgsql security definer set search_path = public as $function$
 declare
   committed_total numeric(8,3);
 begin
@@ -91,7 +91,7 @@ begin
   end if;
   return new;
 end;
-$;
+$function$;
 drop trigger if exists sales_partner_equity_cap on public.sales_partner_equity_milestones;
 create trigger sales_partner_equity_cap before insert or update on public.sales_partner_equity_milestones
 for each row execute function public.enforce_sales_partner_equity_cap();
