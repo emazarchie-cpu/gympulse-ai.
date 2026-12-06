@@ -53,6 +53,28 @@ grant all on public.sales_partner_equity_milestones to service_role;
 grant select on public.sales_partner_milestones to authenticated;
 revoke insert, update, delete on public.sales_partner_milestones from authenticated;
 
+
+-- Lifetime counts keep milestone progress cumulative instead of resetting every Monday.
+create or replace function public.sales_partner_lifetime_metrics(p_partner_user_id uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $
+begin
+  if auth.uid() is distinct from p_partner_user_id and coalesce(auth.role(), '') <> 'service_role' then
+    raise exception 'Not authorized to read these sales metrics';
+  end if;
+  return jsonb_build_object(
+    'gyms_identified', (select count(*) from public.sales_prospects where partner_user_id = p_partner_user_id),
+    'gyms_contacted', (select count(*) from public.sales_activities where partner_user_id = p_partner_user_id and activity_type = 'outreach'),
+    'meaningful_conversations', (select count(*) from public.sales_activities where partner_user_id = p_partner_user_id and activity_type = 'meaningful_conversation'),
+    'demos_booked', (select count(*) from public.sales_activities where partner_user_id = p_partner_user_id and activity_type = 'demo_booked'),
+    'demos_completed', (select count(*) from public.sales_activities where partner_user_id = p_partner_user_id and activity_type = 'demo_completed'),
+    'trials_activated', (select count(*) from public.sales_activities where partner_user_id = p_partner_user_id and activity_type = 'trial_activated'),
+    'conversions', (select count(*) from public.sales_activities where partner_user_id = p_partner_user_id and activity_type = 'conversion')
+  );
+end;
+$;
+revoke all on function public.sales_partner_lifetime_metrics(uuid) from public, anon;
+grant execute on function public.sales_partner_lifetime_metrics(uuid) to authenticated, service_role;
+
 commit;
 
 select tablename, rowsecurity
