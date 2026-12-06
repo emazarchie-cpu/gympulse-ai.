@@ -75,6 +75,28 @@ $;
 revoke all on function public.sales_partner_lifetime_metrics(uuid) from public, anon;
 grant execute on function public.sales_partner_lifetime_metrics(uuid) to authenticated, service_role;
 
+
+-- Enforce the agreed 10% maximum across all milestone option records for one partner.
+create or replace function public.enforce_sales_partner_equity_cap()
+returns trigger language plpgsql security definer set search_path = public as $
+declare
+  committed_total numeric(8,3);
+begin
+  perform 1 from public.sales_partners where user_id = new.partner_user_id for update;
+  select coalesce(sum(option_percentage), 0) into committed_total
+    from public.sales_partner_equity_milestones
+    where partner_user_id = new.partner_user_id and milestone_id <> new.milestone_id;
+  if committed_total + coalesce(new.option_percentage, 0) > 10 then
+    raise exception 'Total contractual options for a partner cannot exceed 10%%';
+  end if;
+  return new;
+end;
+$;
+drop trigger if exists sales_partner_equity_cap on public.sales_partner_equity_milestones;
+create trigger sales_partner_equity_cap before insert or update on public.sales_partner_equity_milestones
+for each row execute function public.enforce_sales_partner_equity_cap();
+revoke all on function public.enforce_sales_partner_equity_cap() from public, anon, authenticated;
+
 commit;
 
 select tablename, rowsecurity
