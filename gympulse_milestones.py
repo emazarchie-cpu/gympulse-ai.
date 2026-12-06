@@ -68,6 +68,7 @@ def render_founder(sc, partner, weekly_metrics):
     """Founder-only management. sc must be the server-side service-role client."""
     partner_id = partner["user_id"]
     st.markdown("### Shared milestone tracker")
+    st.caption("The combined founder-only option records are capped at 10%. Enter only percentages supported by the signed agreement.")
     st.caption("Progress is cumulative from recorded sales activity. Reaching a target requests review; it does not grant equity or issue options.")
     weekly_metrics = _lifetime_metrics(sc, partner_id, weekly_metrics)
     try:
