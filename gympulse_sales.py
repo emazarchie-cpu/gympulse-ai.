@@ -110,6 +110,8 @@ def render_partner(db, partner):
                 except Exception:
                     st.error("Could not update your password. Check your current password and try again.")
     _render_partner_milestones(db, pid)
+    import gympulse_milestones as gm
+    gm.render_partner(db, pid, weekly_metrics(db, pid))
     st.divider()
     today = _today()
     week_start = today - timedelta(days=today.weekday())
@@ -489,6 +491,8 @@ def render_admin(sc):
     today = _today()
     start = today - timedelta(days=today.weekday())
     m = weekly_metrics(sc, selected, start, today)
+    import gympulse_milestones as gm
+    gm.render_founder(sc, partner, m)
     cols = st.columns(4)
     for c, label, key in zip(cols, ["Gyms identified","Gyms contacted","Conversations","Demos completed"],
                              ["gyms_identified","gyms_contacted","meaningful_conversations","demos_completed"]):
