@@ -16,7 +16,6 @@ create table if not exists public.sales_partner_milestones (
   display_order integer not null default 0,
   status text not null default 'in_progress'
     check (status in ('in_progress','pending_review','approved')),
-  founder_note text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique(partner_user_id, milestone_key)
