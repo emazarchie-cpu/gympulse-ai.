@@ -18,9 +18,19 @@ def _rows(query):
     return query.execute().data or []
 
 
+def _lifetime_metrics(db, partner_id, fallback):
+    try:
+        result = db.rpc("sales_partner_lifetime_metrics", {"p_partner_user_id": partner_id}).execute().data
+        return result if isinstance(result, dict) else fallback
+    except Exception:
+        return fallback
+
+
 def render_partner(db, partner_id, weekly_metrics):
     """Partner sees only progress and approval status; no equity table is queried."""
     st.markdown("### Your milestone tracker")
+    st.caption("Progress is cumulative across your time with GymPulse AI.")
+    weekly_metrics = _lifetime_metrics(db, partner_id, weekly_metrics)
     try:
         rows = _rows(db.table("sales_partner_milestones").select(
             "id,milestone_key,title,description,metric_key,target_value,display_order,status"
@@ -58,7 +68,8 @@ def render_founder(sc, partner, weekly_metrics):
     """Founder-only management. sc must be the server-side service-role client."""
     partner_id = partner["user_id"]
     st.markdown("### Shared milestone tracker")
-    st.caption("Progress is calculated from logged sales activity. Reaching a target requests review; it does not grant equity or issue options.")
+    st.caption("Progress is cumulative from recorded sales activity. Reaching a target requests review; it does not grant equity or issue options.")
+    weekly_metrics = _lifetime_metrics(sc, partner_id, weekly_metrics)
     try:
         rows = _rows(sc.table("sales_partner_milestones").select("*")
                      .eq("partner_user_id", partner_id).order("display_order").order("created_at"))
