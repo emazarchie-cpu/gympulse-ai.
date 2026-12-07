@@ -12,6 +12,7 @@ on:
       - "sql/phase75_sales_partner_workspace.sql"
       - "sql/phase76_sales_compensation.sql"
       - "sql/phase77_sales_milestones.sql"
+      - "sql/phase78_sales_attendance_crm.sql"
       - ".github/workflows/sales-workspace-checks.yml"
 
 jobs:
