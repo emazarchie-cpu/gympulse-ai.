@@ -294,9 +294,11 @@ def render_partner(db, partner):
     st.markdown('<div class="section-label">GYMPULSE AI · SALES</div>', unsafe_allow_html=True)
     st.title("Good work starts with good conversations.")
     st.caption(f"Your sales workspace · {name}")
-    with st.popover("☰ Menu", use_container_width=False):
-        page = st.radio("Sales workspace", ["Dashboard", "Today's check-in", "Gym pipeline", "Equity & milestones", "Profile"],
-                        key="sales_partner_navigation", label_visibility="collapsed")
+    # Navigation is provided by the app's shared main hamburger menu.
+    page = st.session_state.get("sales_partner_page", "Dashboard")
+    if page not in ("Dashboard", "Today's check-in", "Gym pipeline", "Equity & milestones", "Profile"):
+        page = "Dashboard"
+        st.session_state["sales_partner_page"] = page
     _render_partner_commissions(db, pid)
     if page == "Dashboard":
         _render_partner_milestones(db, pid)
