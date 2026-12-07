@@ -289,6 +289,105 @@ def _render_partner_pipeline(db, pid):
         st.info("Your pipeline is empty. Add the first gym you want to speak with.")
 
 
+
+def _month_window(start_date, offset):
+    """Calendar-month anniversary window, clamped for short months."""
+    import calendar
+    month_index = start_date.month - 1 + offset
+    year = start_date.year + month_index // 12
+    month = month_index % 12 + 1
+    day = min(start_date.day, calendar.monthrange(year, month)[1])
+    start = date(year, month, day)
+    next_index = month_index + 1
+    next_year = start_date.year + next_index // 12
+    next_month = next_index % 12 + 1
+    next_day = min(start_date.day, calendar.monthrange(next_year, next_month)[1])
+    return start, date(next_year, next_month, next_day)
+
+
+def _render_monthly_gym_growth(db, partner, pid):
+    """Five trial gyms in month one, five conversions in month two, then +2 net paying gyms monthly."""
+    raw_start = partner.get("created_at")
+    if not raw_start:
+        st.info("Monthly gym-growth targets will appear once your sales start date is available.")
+        return
+    try:
+        start_date = datetime.fromisoformat(str(raw_start).replace("Z", "+00:00")).date()
+    except Exception:
+        try:
+            start_date = date.fromisoformat(str(raw_start)[:10])
+        except Exception:
+            st.info("Monthly gym-growth targets are temporarily unavailable because the start date could not be read.")
+            return
+
+    today = _today()
+    month_number = 0
+    while month_number < 120:
+        period_start, period_end = _month_window(start_date, month_number)
+        if period_start <= today < period_end:
+            break
+        if today < period_start:
+            break
+        month_number += 1
+    month_number += 1
+    period_start, period_end = _month_window(start_date, month_number - 1)
+    period_end = min(period_end, today + timedelta(days=1))
+    if period_end <= period_start:
+        period_end = today + timedelta(days=1)
+
+    try:
+        activity_rows = _safe(db.table("sales_activities").select("prospect_id,activity_type,activity_date")
+            .eq("partner_user_id", pid).gte("activity_date", period_start.isoformat())
+            .lt("activity_date", period_end.isoformat()).execute().data)
+        commission_rows = _safe(db.table("sales_commissions").select("prospect_id,payment_sequence,paid_at,payment_verified")
+            .eq("partner_user_id", pid).eq("payment_verified", True).execute().data)
+    except Exception as error:
+        st.warning("Monthly gym-growth progress could not be loaded: " + str(error)[:140])
+        return
+
+    trials_this_month = len({x.get("prospect_id") for x in activity_rows
+        if x.get("activity_type") == "trial_activated" and x.get("prospect_id")})
+    conversions_this_month = len({x.get("prospect_id") for x in commission_rows
+        if x.get("prospect_id") and x.get("payment_sequence") == 1 and x.get("paid_at")
+        and period_start.isoformat() <= str(x.get("paid_at"))[:10] < period_end.isoformat()})
+    latest_paid = {}
+    for item in commission_rows:
+        prospect_id = item.get("prospect_id")
+        paid_at = str(item.get("paid_at") or "")[:10]
+        if prospect_id and paid_at and (prospect_id not in latest_paid or paid_at > latest_paid[prospect_id]):
+            latest_paid[prospect_id] = paid_at
+    active_paying = sum(1 for paid_at in latest_paid.values()
+        if (today - date.fromisoformat(paid_at)).days <= 45 and date.fromisoformat(paid_at) <= today)
+
+    st.markdown("#### Monthly gym growth")
+    st.caption("Your first two months establish the initial five gyms. From month three, grow the active paying-gym base by at least two net gyms each month.")
+    if month_number == 1:
+        target, actual = 5, trials_this_month
+        title, unit = "30-day trial gyms", "trial gyms"
+        st.caption("Month 1 · Build the starting pipeline")
+    elif month_number == 2:
+        target, actual = 5, conversions_this_month
+        title, unit = "Paying-gym conversions", "paying gyms"
+        st.caption("Month 2 · Convert the first five trial gyms")
+    else:
+        target, actual = 5 + (2 * (month_number - 2)), active_paying
+        title, unit = "Active paying gyms", "paying gyms"
+        st.caption(f"Month {month_number} · Retain subscribers and add two net paying gyms")
+    needed = max(0, target - actual)
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Monthly target", f"{target} gyms")
+    c2.metric(title, actual)
+    c3.metric("Still needed", f"{needed} {unit}")
+    st.progress(min(actual / target, 1.0) if target else 0.0)
+    if month_number >= 3:
+        st.caption(f"Latest verified payments within 45 days: {active_paying}. Renewals keep gyms in the active count; lapsed payments drop out.")
+    elif month_number == 1:
+        st.caption("Only gyms with a recorded '30-day trial activated' activity count toward this target. Free trials are not paying subscribers.")
+    else:
+        st.caption("Only verified first payments recorded for this partner count as conversions. Free trials do not count as paying gyms.")
+
+
+
 def render_partner(db, partner):
     pid = partner["user_id"]
     name = partner.get("full_name") or "Sales partner"
@@ -310,6 +409,7 @@ def render_partner(db, partner):
             unsafe_allow_html=True
         )
         _render_partner_commissions(db, pid)
+        _render_monthly_gym_growth(db, partner, pid)
         _render_partner_milestones(db, pid)
         today = _today()
         start = today - timedelta(days=today.weekday())
