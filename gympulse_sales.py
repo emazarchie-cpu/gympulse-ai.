@@ -55,30 +55,238 @@ def weekly_metrics(db, partner_id, start=None, end=None):
 
 
 def _render_partner_milestones(db, pid):
+    """Weekly activity targets; separate from cumulative equity-linked milestones."""
     rows = _safe(db.table('sales_partner_settings').select('*').eq('partner_user_id', pid).limit(1).execute().data)
     settings = rows[0] if rows else {}
     targets = settings.get('milestone_targets') or {'gyms_identified':30,'gyms_contacted':25,'demos_completed':0,'trials_activated':0,'conversions':0}
     today = _today()
-    metrics = weekly_metrics(db, pid, today-timedelta(days=today.weekday()), today)
-    st.markdown('#### Milestones')
+    start = today - timedelta(days=today.weekday())
+    metrics = weekly_metrics(db, pid, start, today)
+    st.markdown('#### Weekly milestones')
+    items = [('Gyms identified','gyms_identified'),('Gyms contacted','gyms_contacted'),('Demos completed','demos_completed'),('Trials started','trials_activated'),('Paying conversions','conversions')]
     cols = st.columns(2)
-    for i, item in enumerate([('Gyms identified','gyms_identified'),('Gyms contacted','gyms_contacted'),('Demos completed','demos_completed'),('Trials started','trials_activated'),('Paying conversions','conversions')]):
-        label,key=item
-        target=int(targets.get(key,0))
-        with cols[i%2]:
+    for i, (label, key) in enumerate(items):
+        target = int(targets.get(key, 0))
+        with cols[i % 2]:
             if target > 0:
-                st.markdown(f'**{label}** · {metrics.get(key,0)} / {target}')
-                st.progress(min(metrics.get(key,0)/target,1.0))
+                st.markdown(f'**{label}** · {metrics.get(key, 0)} / {target}')
+                st.progress(min(metrics.get(key, 0) / target, 1.0))
             else:
-                st.markdown(f'**{label}** · {metrics.get(key,0)}')
+                st.markdown(f'**{label}** · {metrics.get(key, 0)}')
                 st.caption('No target set')
-    commissions = _safe(db.table('sales_commissions').select('*').eq('partner_user_id',pid).eq('payment_verified',True).execute().data)
-    first=sum(float(x.get('commission_amount') or 0) for x in commissions if x.get('payment_sequence')==1)
-    recurring=sum(float(x.get('commission_amount') or 0) for x in commissions if x.get('payment_sequence',1)>1)
-    c1,c2,c3=st.columns(3)
-    c1.metric('First-payment commission',f'NGN {first:,.2f}')
-    c2.metric('Recurring commission',f'NGN {recurring:,.2f}')
-    c3.metric('Total earned',f'NGN {first+recurring:,.2f}')
+
+
+def _render_partner_commissions(db, pid):
+    commissions = _safe(db.table('sales_commissions').select('*').eq('partner_user_id', pid).eq('payment_verified', True).execute().data)
+    first = sum(float(x.get('commission_amount') or 0) for x in commissions if x.get('payment_sequence') == 1)
+    recurring = sum(float(x.get('commission_amount') or 0) for x in commissions if x.get('payment_sequence', 1) > 1)
+    cols = st.columns(3)
+    cols[0].metric('First-payment commission', f'NGN {first:,.2f}')
+    cols[1].metric('Recurring commission', f'NGN {recurring:,.2f}')
+    cols[2].metric('Total earned', f'NGN {first + recurring:,.2f}')
+
+
+def _render_sales_checkin(db, pid):
+    today = _today()
+    now = datetime.now(TZ)
+    rows = _safe(db.table("sales_daily_checkins").select("*").eq("partner_user_id", pid)
+                 .eq("checkin_date", today.isoformat()).limit(1).execute().data)
+    row = rows[0] if rows else {}
+    clock_in = row.get("clock_in_at")
+    clock_out = row.get("clock_out_at")
+    st.markdown("### Today's check-in")
+    st.caption("Clock in when you start work and clock out when you finish. Your workday record is visible to GymPulse AI management.")
+    status = "Clocked out" if clock_out else ("Clocked in" if clock_in else "Not clocked in")
+    st.markdown(f"**Work status:** {status}")
+    if clock_in:
+        st.caption("Clock-in: " + str(clock_in).replace("T", " ")[:19])
+    if clock_out:
+        st.caption("Clock-out: " + str(clock_out).replace("T", " ")[:19])
+    if not clock_in:
+        if st.button("Clock in for today", type="primary", use_container_width=True, key="sales_clock_in"):
+            payload = {"partner_user_id": pid, "checkin_date": today.isoformat(),
+                       "clock_in_at": now.isoformat(), "clock_out_at": None,
+                       "work_status": "clocked_in", "updated_at": now.isoformat()}
+            try:
+                db.table("sales_daily_checkins").upsert(payload, on_conflict="partner_user_id,checkin_date").execute()
+                st.success("You're clocked in. Have a productive day.")
+                st.rerun()
+            except Exception as error:
+                st.error("Clock-in could not be saved. " + str(error)[:160])
+    elif not clock_out:
+        if st.button("Clock out for today", type="primary", use_container_width=True, key="sales_clock_out"):
+            try:
+                db.table("sales_daily_checkins").update({
+                    "clock_out_at": now.isoformat(), "work_status": "clocked_out",
+                    "updated_at": now.isoformat()
+                }).eq("partner_user_id", pid).eq("checkin_date", today.isoformat()).not_.is_("clock_out_at", "not null").execute()
+                st.success("You're clocked out. Your workday has been recorded.")
+                st.rerun()
+            except Exception as error:
+                st.error("Clock-out could not be saved. " + str(error)[:160])
+    else:
+        st.success("Your workday is complete.")
+
+    st.divider()
+    st.markdown("#### Daily work notes")
+    with st.form("sales_daily_checkin_notes", border=True):
+        focus = st.text_area("What are you focusing on today?", value=row.get("start_note") or "",
+                             placeholder="e.g. Contact gyms in Lekki and follow up on yesterday's demos.")
+        wins = st.text_area("Progress or wins", value=row.get("wins") or "", height=75)
+        blockers = st.text_area("Anything slowing you down?", value=row.get("blockers") or "", height=75)
+        end_note = st.text_area("End-of-day note", value=row.get("end_note") or "", height=75)
+        save = st.form_submit_button("Save daily notes", type="primary", use_container_width=True)
+    if save:
+        payload = {"partner_user_id": pid, "checkin_date": today.isoformat(),
+                   "start_note": focus, "wins": wins, "blockers": blockers,
+                   "end_note": end_note, "updated_at": datetime.now(TZ).isoformat()}
+        try:
+            db.table("sales_daily_checkins").upsert(payload, on_conflict="partner_user_id,checkin_date").execute()
+            st.success("Daily notes saved.")
+            st.rerun()
+        except Exception as error:
+            st.error("Notes could not be saved. " + str(error)[:160])
+
+
+def _render_partner_pipeline(db, pid):
+    today = _today()
+    prospects = _safe(db.table("sales_prospects").select("*").eq("partner_user_id", pid)
+                      .order("updated_at", desc=True).execute().data)
+    st.markdown("### Gym pipeline")
+    st.caption("Keep every gym, conversation and next step in one place.")
+    due = [p for p in prospects if p.get("next_follow_up_at") and str(p["next_follow_up_at"])[:10] <= today.isoformat()
+           and p.get("status") not in ("Won", "Lost")]
+    if due:
+        st.warning(f"{len(due)} follow-up(s) due or overdue. Start with these prospects.")
+        for p in due[:5]:
+            st.markdown(f"- **{p.get('gym_name')}** · {p.get('next_follow_up_at')[:10]}")
+    with st.expander("＋ Add a gym to your pipeline", expanded=not prospects):
+        with st.form("sales_add_prospect", border=True):
+            gym = st.text_input("Gym name *")
+            city = st.text_input("Location / city")
+            contact = st.text_input("Who did you speak with?")
+            role = st.text_input("Their role")
+            phone = st.text_input("Phone number")
+            email = st.text_input("Email")
+            source = st.selectbox("How did you find this gym?", ["Instagram", "Google", "Referral", "Walk-in", "Existing contact", "Other"])
+            status = st.selectbox("Current stage", STAGES)
+            pain = st.text_area("What is the gym struggling with?", placeholder="Write what they actually told you.")
+            ideal = st.text_area("What would their ideal solution look like?", placeholder="Capture their own words where possible.")
+            next_action = st.text_input("Next action", placeholder="e.g. Call the owner to discuss the demo")
+            follow = st.date_input("Next follow-up date", value=None)
+            notes = st.text_area("Conversation notes")
+            add = st.form_submit_button("Add gym", type="primary", use_container_width=True)
+        if add:
+            if not gym.strip():
+                st.error("Add the gym's name first.")
+            else:
+                row = {"partner_user_id": pid, "gym_name": gym.strip(), "city": city.strip() or None,
+                       "contact_name": contact.strip() or None, "contact_role": role.strip() or None,
+                       "phone": phone.strip() or None, "email": email.strip() or None,
+                       "source": source, "status": status, "pain_points": pain.strip() or None,
+                       "ideal_solution": ideal.strip() or None, "next_action": next_action.strip() or None,
+                       "next_follow_up_at": datetime.combine(follow, time(9), TZ).isoformat() if follow else None,
+                       "conversation_notes": notes.strip() or None}
+                try:
+                    created = db.table("sales_prospects").insert(row).execute().data or []
+                    if created:
+                        prospect_id = created[0]["id"]
+                        if status != "Identified":
+                            _log_activity(db, pid, prospect_id, "outreach", "Initial gym contact recorded.")
+                        stage_event = {"Conversation": "meaningful_conversation", "Demo booked": "demo_booked",
+                                       "Demo completed": "demo_completed", "Trial active": "trial_activated",
+                                       "Won": "conversion"}.get(status)
+                        if stage_event:
+                            _log_activity(db, pid, prospect_id, stage_event, notes)
+                    st.success(f"{gym.strip()} added to your pipeline.")
+                    st.rerun()
+                except Exception as error:
+                    st.error("Gym could not be added. " + str(error)[:180])
+
+    with st.expander("＋ Record an activity"):
+        choices = {f'{p["gym_name"]} · {p["status"]}': p for p in prospects}
+        if choices:
+            with st.form("sales_activity", border=True):
+                chosen = st.selectbox("Gym", list(choices))
+                kind = st.selectbox("What happened?", [
+                    ("outreach", "Contacted the gym"), ("meaningful_conversation", "Meaningful conversation"),
+                    ("demo_booked", "Demo booked"), ("demo_completed", "Demo completed"),
+                    ("trial_activated", "30-day trial activated"), ("follow_up", "Follow-up completed"),
+                    ("conversion", "Became a paying customer")], format_func=lambda x: x[1])
+                detail = st.text_area("What happened / next step?")
+                record = st.form_submit_button("Save activity", type="primary", use_container_width=True)
+            if record:
+                p = choices[chosen]
+                try:
+                    _log_activity(db, pid, p["id"], kind[0], detail)
+                    st.success("Activity recorded.")
+                    st.rerun()
+                except Exception as error:
+                    st.error("Activity could not be recorded. " + str(error)[:160])
+        else:
+            st.caption("Add a gym first. Activities must be linked to a prospect.")
+
+    search, stage_filter = st.columns([1.5, 1])
+    term = search.text_input("Search gyms or contacts", key="sales_pipeline_search")
+    stage = stage_filter.selectbox("Filter by stage", ["All stages"] + STAGES, key="sales_pipeline_stage")
+    filtered = prospects
+    if stage != "All stages":
+        filtered = [p for p in filtered if p.get("status") == stage]
+    if term.strip():
+        q = term.strip().casefold()
+        filtered = [p for p in filtered if q in " ".join(str(p.get(k) or "") for k in
+                    ("gym_name", "city", "contact_name", "contact_role", "email", "phone")).casefold()]
+    st.markdown(f"#### Prospects · {len(filtered)}")
+    for p in filtered:
+        with st.container(border=True):
+            a, b = st.columns([2, 1])
+            a.markdown("**" + str(p.get("gym_name") or "Unnamed gym") + "**")
+            a.caption(" · ".join(x for x in (p.get("city"), p.get("contact_name"), p.get("contact_role")) if x))
+            b.markdown("**" + str(p.get("status") or "Identified") + "**")
+            if p.get("phone"):
+                digits = "".join(ch for ch in str(p["phone"]) if ch.isdigit() or ch == "+")
+                st.markdown(f"[WhatsApp / call](https://wa.me/{digits.lstrip('+')})")
+            if p.get("email"):
+                st.markdown(f"[Email](mailto:{p['email']})")
+            if p.get("pain_points"):
+                st.markdown("**Their challenge:** " + str(p["pain_points"]))
+            if p.get("ideal_solution"):
+                st.markdown("**Desired outcome:** " + str(p["ideal_solution"]))
+            with st.expander("Update prospect and next step"):
+                with st.form("sales_update_" + str(p["id"])):
+                    new_stage = st.selectbox("Pipeline stage", STAGES,
+                        index=STAGES.index(p.get("status", "Identified")) if p.get("status") in STAGES else 0)
+                    next_action = st.text_input("Next action", value=p.get("next_action") or "")
+                    default_date = pd.to_datetime(p["next_follow_up_at"]).date() if p.get("next_follow_up_at") else None
+                    next_date = st.date_input("Next follow-up date", value=default_date)
+                    new_notes = st.text_area("Conversation notes", value=p.get("conversation_notes") or "")
+                    update = st.form_submit_button("Save changes", type="primary")
+                if update:
+                    patch = {"status": new_stage, "next_action": next_action.strip() or None,
+                             "conversation_notes": new_notes.strip() or None,
+                             "next_follow_up_at": datetime.combine(next_date, time(9), TZ).isoformat() if next_date else None,
+                             "updated_at": datetime.now(TZ).isoformat()}
+                    try:
+                        db.table("sales_prospects").update(patch).eq("id", p["id"]).eq("partner_user_id", pid).execute()
+                        if new_stage != p.get("status"):
+                            event = {"Contacted": "outreach", "Conversation": "meaningful_conversation",
+                                     "Demo booked": "demo_booked", "Demo completed": "demo_completed",
+                                     "Trial active": "trial_activated", "Won": "conversion"}.get(new_stage)
+                            if event:
+                                _log_activity(db, pid, p["id"], event, f"Pipeline moved to {new_stage}.")
+                        st.success("Gym record updated.")
+                        st.rerun()
+                    except Exception as error:
+                        st.error("Could not update prospect. " + str(error)[:160])
+            history = _safe(db.table("sales_activities").select("activity_date,activity_type,notes,created_at")
+                            .eq("prospect_id", p["id"]).order("created_at", desc=True).limit(5).execute().data)
+            if history:
+                with st.expander("Conversation history"):
+                    for item in history:
+                        st.markdown(f"- **{item.get('activity_type','Activity').replace('_',' ').title()}** · {item.get('activity_date','')} — {item.get('notes') or 'No notes'}")
+    if not prospects:
+        st.info("Your pipeline is empty. Add the first gym you want to speak with.")
+
 
 def render_partner(db, partner):
     pid = partner["user_id"]
@@ -86,7 +294,42 @@ def render_partner(db, partner):
     st.markdown('<div class="section-label">GYMPULSE AI · SALES</div>', unsafe_allow_html=True)
     st.title("Good work starts with good conversations.")
     st.caption(f"Your sales workspace · {name}")
-    with st.expander("Profile & password"):
+    with st.popover("☰ Menu", use_container_width=False):
+        page = st.radio("Sales workspace", ["Dashboard", "Today's check-in", "Gym pipeline", "Equity & milestones", "Profile"],
+                        key="sales_partner_navigation", label_visibility="collapsed")
+    _render_partner_commissions(db, pid)
+    if page == "Dashboard":
+        _render_partner_milestones(db, pid)
+        today = _today()
+        start = today - timedelta(days=today.weekday())
+        metrics = weekly_metrics(db, pid, start, today)
+        st.markdown("#### This week's activity")
+        labels = [("Gyms identified", "gyms_identified"), ("Gyms contacted", "gyms_contacted"),
+                  ("Meaningful conversations", "meaningful_conversations"), ("Demos booked", "demos_booked"),
+                  ("Demos completed", "demos_completed"), ("Trials activated", "trials_activated"),
+                  ("Paying conversions", "conversions")]
+        st.dataframe(pd.DataFrame([{"Activity": label, "This week": metrics[key]} for label, key in labels]),
+                     hide_index=True, use_container_width=True)
+        due = _safe(db.table("sales_prospects").select("id,gym_name,status,next_follow_up_at,next_action")
+                    .eq("partner_user_id", pid).not_.is_("next_follow_up_at", "null")
+                    .lte("next_follow_up_at", datetime.now(TZ).isoformat()).order("next_follow_up_at").limit(8).execute().data)
+        st.markdown("#### Follow-ups needing attention")
+        if due:
+            for item in due:
+                st.markdown(f"- **{item.get('gym_name')}** · {item.get('next_action') or 'Follow up with this gym'} · {str(item.get('next_follow_up_at'))[:10]}")
+        else:
+            st.caption("No follow-ups are due right now.")
+    elif page == "Today's check-in":
+        _render_sales_checkin(db, pid)
+    elif page == "Gym pipeline":
+        _render_partner_pipeline(db, pid)
+    elif page == "Equity & milestones":
+        st.markdown("### Equity & milestones")
+        st.caption("Track cumulative milestone progress. Contractual equity records remain private to GymPulse AI management.")
+        import gympulse_milestones as gm
+        gm.render_partner(db, pid, weekly_metrics(db, pid))
+    else:
+        st.markdown("### Profile")
         st.caption("Keep your login secure. GymPulse AI administrators cannot see your password.")
         with st.form("sales_partner_change_password", border=True):
             current_password = st.text_input("Current password", type="password")
@@ -109,171 +352,6 @@ def render_partner(db, partner):
                     st.rerun()
                 except Exception:
                     st.error("Could not update your password. Check your current password and try again.")
-    _render_partner_milestones(db, pid)
-    import gympulse_milestones as gm
-    gm.render_partner(db, pid, weekly_metrics(db, pid))
-    st.divider()
-    today = _today()
-    week_start = today - timedelta(days=today.weekday())
-    m = weekly_metrics(db, pid, week_start, today)
-    cols = st.columns(4)
-    for c, label, key in zip(cols, ["Gyms identified", "Gyms contacted", "Real conversations", "Demos completed"],
-                             ["gyms_identified", "gyms_contacted", "meaningful_conversations", "demos_completed"]):
-        c.metric(label, m[key])
-    target_a, target_b = st.columns(2)
-    target_a.markdown(f"**Gym discovery** · {m['gyms_identified']} / 30 this week")
-    target_a.progress(min(m["gyms_identified"] / 30, 1.0))
-    target_b.markdown(f"**Gym outreach** · {m['gyms_contacted']} / 25 this week")
-    target_b.progress(min(m["gyms_contacted"] / 25, 1.0))
-    st.markdown("#### Today's check-in")
-    existing = _safe(db.table("sales_daily_checkins").select("*").eq("partner_user_id", pid)
-                     .eq("checkin_date", today.isoformat()).limit(1).execute().data)
-    old = existing[0] if existing else {}
-    with st.form("sales_daily_checkin", border=True):
-        start_note = st.text_area("What are you focusing on today?", value=old.get("start_note") or "",
-                                  placeholder="e.g. Reach out to gyms in Lekki and follow up with yesterday's demos.")
-        wins = st.text_area("Progress or wins", value=old.get("wins") or "", height=75)
-        blockers = st.text_area("Anything slowing you down?", value=old.get("blockers") or "", height=75)
-        end_note = st.text_area("End-of-day note", value=old.get("end_note") or "", height=75)
-        save = st.form_submit_button("Save today's check-in", type="primary", use_container_width=True)
-    if save:
-        payload = {"partner_user_id": pid, "checkin_date": today.isoformat(), "start_note": start_note,
-                   "wins": wins, "blockers": blockers, "end_note": end_note, "updated_at": datetime.now(TZ).isoformat()}
-        db.table("sales_daily_checkins").upsert(payload, on_conflict="partner_user_id,checkin_date").execute()
-        st.success("Today's check-in is saved.")
-        st.rerun()
-
-    st.divider()
-    left, right = st.columns([1.15, .85])
-    with left:
-        st.markdown("#### Add a gym to your pipeline")
-        with st.form("sales_add_prospect", border=True):
-            gym = st.text_input("Gym name *")
-            city = st.text_input("Location / city")
-            contact = st.text_input("Who did you speak with?")
-            role = st.text_input("Their role")
-            phone = st.text_input("Phone number")
-            email = st.text_input("Email")
-            source = st.selectbox("How did you find this gym?", ["Instagram", "Google", "Referral", "Walk-in", "Existing contact", "Other"])
-            status = st.selectbox("Current stage", STAGES)
-            pain = st.text_area("What is the gym struggling with?", placeholder="Write what they actually told you.")
-            ideal = st.text_area("What would their ideal solution look like?", placeholder="Capture their own words where possible.")
-            notes = st.text_area("Conversation notes")
-            add = st.form_submit_button("Add gym", type="primary", use_container_width=True)
-        if add:
-            if not gym.strip():
-                st.error("Add the gym's name first.")
-            else:
-                row = {"partner_user_id": pid, "gym_name": gym.strip(), "city": city.strip() or None,
-                       "contact_name": contact.strip() or None, "contact_role": role.strip() or None,
-                       "phone": phone.strip() or None, "email": email.strip() or None,
-                       "source": source, "status": status, "pain_points": pain.strip() or None,
-                       "ideal_solution": ideal.strip() or None, "conversation_notes": notes.strip() or None}
-                created = db.table("sales_prospects").insert(row).execute().data or []
-                if created:
-                    prospect_id = created[0]["id"]
-                    if status != "Identified":
-                        _log_activity(db, pid, prospect_id, "outreach", "Initial gym contact recorded with prospect.")
-                    stage_event = {"Conversation": "meaningful_conversation", "Demo booked": "demo_booked",
-                                   "Demo completed": "demo_completed", "Trial active": "trial_activated",
-                                   "Won": "conversion"}.get(status)
-                    if stage_event:
-                        _log_activity(db, pid, prospect_id, stage_event, notes)
-                    st.success(f"{gym.strip()} added to your pipeline.")
-                    st.rerun()
-    with right:
-        st.markdown("#### Record an activity")
-        prospects = _safe(db.table("sales_prospects").select("id,gym_name,status")
-                          .eq("partner_user_id", pid).order("gym_name").execute().data)
-        if prospects:
-            labels = {f'{p["gym_name"]} · {p["status"]}': p for p in prospects}
-            with st.form("sales_activity", border=True):
-                chosen = st.selectbox("Gym", list(labels))
-                kind = st.selectbox("What happened?", [
-                    ("outreach", "Contacted the gym"), ("meaningful_conversation", "Meaningful conversation"),
-                    ("demo_booked", "Demo booked"), ("demo_completed", "Demo completed"),
-                    ("trial_activated", "30-day trial activated"), ("follow_up", "Follow-up completed"),
-                    ("conversion", "Became a paying customer")], format_func=lambda x: x[1])
-                detail = st.text_area("What happened / next step?")
-                record = st.form_submit_button("Save activity", type="primary", use_container_width=True)
-            if record:
-                p = labels[chosen]
-                _log_activity(db, pid, p["id"], kind[0], detail)
-                st.success("Activity recorded.")
-                st.rerun()
-        else:
-            st.caption("Add a gym first. Activities are always linked to a real prospect.")
-
-    st.divider()
-    st.markdown("#### Your pipeline")
-    pipeline_flash = st.session_state.pop("sales_pipeline_flash", None)
-    if pipeline_flash:
-        st.success(pipeline_flash)
-    prospects = _safe(db.table("sales_prospects").select("*").eq("partner_user_id", pid)
-                      .order("updated_at", desc=True).execute().data)
-    if prospects:
-        for p in prospects:
-            with st.container(border=True):
-                h, stage_col, delete_col = st.columns([1.5, 1, .55])
-                h.markdown(f"**{p['gym_name']}**")
-                h.caption(" · ".join(x for x in [p.get("city"), p.get("contact_name"), p.get("contact_role")] if x))
-                if p.get("referral_token"):
-                    referral_url = "https://usegympulseai.com/?start=1&sales_ref=" + str(p["referral_token"])
-                    st.caption("Prospect-specific sign-up link")
-                    st.code(referral_url, language=None)
-                stage_col.markdown(f"**{p.get('status','Identified')}**")
-                if delete_col.button("Delete", key=f"sales_delete_{p['id']}", type="secondary"):
-                    if p.get("gym_id"):
-                        st.warning("This prospect is linked to a registered GymPulse gym account and cannot be deleted. This protects signup attribution.")
-                    else:
-                        try:
-                            with st.spinner("Deleting prospect..."):
-                                commission_rows = _safe(
-                                    db.table("sales_commissions").select("id")
-                                    .eq("prospect_id", p["id"]).limit(1).execute().data
-                                )
-                                if commission_rows:
-                                    st.warning("This prospect has commission/payment history and cannot be deleted. Keep it for accurate records.")
-                                else:
-                                    db.table("sales_prospects").delete().eq(
-                                        "id", p["id"]
-                                    ).eq("partner_user_id", pid).is_("gym_id", "null").execute()
-                                    st.session_state["sales_pipeline_flash"] = f"{p['gym_name']} was deleted."
-                                    st.rerun()
-                        except Exception as error:
-                            st.error("Could not delete this prospect: " + str(error)[:160])
-                if p.get("pain_points"):
-                    st.markdown(f"**Their challenge:** {p['pain_points']}")
-                if p.get("ideal_solution"):
-                    st.markdown(f"**What they want:** {p['ideal_solution']}")
-                with st.expander("Update stage, notes and follow-up"):
-                    with st.form(f"sales_update_{p['id']}"):
-                        new_stage = st.selectbox("Stage", STAGES, index=STAGES.index(p.get("status","Identified")) if p.get("status") in STAGES else 0)
-                        next_date = st.date_input("Next follow-up date", value=pd.to_datetime(p["next_follow_up_at"]).date() if p.get("next_follow_up_at") else None)
-                        new_notes = st.text_area("Update conversation notes", value=p.get("conversation_notes") or "")
-                        update = st.form_submit_button("Save changes")
-                    if update:
-                        patch = {"status": new_stage, "conversation_notes": new_notes,
-                                 "next_follow_up_at": datetime.combine(next_date, time(9), TZ).isoformat() if next_date else None,
-                                 "updated_at": datetime.now(TZ).isoformat()}
-                        db.table("sales_prospects").update(patch).eq("id", p["id"]).eq("partner_user_id", pid).execute()
-                        if new_stage != p.get("status"):
-                            event = {"Contacted": "outreach", "Conversation": "meaningful_conversation",
-                                     "Demo booked": "demo_booked", "Demo completed": "demo_completed",
-                                     "Trial active": "trial_activated", "Won": "conversion"}.get(new_stage)
-                            if event:
-                                _log_activity(db, pid, p["id"], event, f"Pipeline moved to {new_stage}.")
-                        st.success("Gym record updated.")
-                        st.rerun()
-    else:
-        st.info("Your pipeline is empty. Add the first gym you want to speak with.")
-
-    st.divider()
-    st.markdown("#### This week's activity")
-    labels = [("Gyms identified","gyms_identified"),("Gyms contacted","gyms_contacted"),
-              ("Meaningful conversations","meaningful_conversations"),("Demos booked","demos_booked"),
-              ("Demos completed","demos_completed"),("Trials activated","trials_activated"),("Conversions","conversions")]
-    st.dataframe(pd.DataFrame([{"Activity": a, "This week": m[k]} for a,k in labels]), hide_index=True, use_container_width=True)
 
 
 def _send_password_setup_email(sc, email):
