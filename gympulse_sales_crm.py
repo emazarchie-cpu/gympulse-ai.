@@ -159,9 +159,12 @@ def render_admin_crm(db):
             with st.form("sales_crm_edit_" + str(pid)):
                 c1, c2 = st.columns(2)
                 new_stage = c1.selectbox("Pipeline stage", STAGES, index=STAGES.index(p["status"]) if p.get("status") in STAGES else 0)
-                partner_ids = [x["user_id"] for x in partners]
+                owner_locked = bool(p.get("gym_id")) or p.get("status") == "Won"
+                partner_ids = [old_owner] if owner_locked and old_owner else [x["user_id"] for x in partners]
                 owner_index = partner_ids.index(old_owner) if old_owner in partner_ids else 0
-                new_owner = c2.selectbox("Assigned partner", partner_ids, index=owner_index, format_func=lambda x: names.get(x, x))
+                new_owner = c2.selectbox("Assigned partner", partner_ids, index=owner_index, format_func=lambda x: names.get(x, x), disabled=owner_locked)
+                if owner_locked:
+                    st.caption("Ownership is locked because this prospect is linked to a gym account or marked as converted. Use the attribution review process for any correction.")
                 follow = st.date_input("Next follow-up", value=_date(p.get("next_follow_up_at")) or today, key="sales_crm_date_" + str(pid))
                 new_contact = st.text_input("Contact person", value=p.get("contact_name") or "")
                 new_phone = st.text_input("Phone / WhatsApp", value=p.get("phone") or "")
@@ -169,6 +172,11 @@ def render_admin_crm(db):
                 new_notes = st.text_area("Conversation notes", value=p.get("conversation_notes") or "")
                 save = st.form_submit_button("Save CRM record", type="primary")
             if save:
+                if new_stage == "Won" and p.get("status") != "Won":
+                    verified = _rows(db.table("sales_commissions").select("id").eq("prospect_id", pid).eq("payment_verified", True).limit(1).execute().data)
+                    if not verified:
+                        st.error("A prospect can only be marked Won after a successful subscription payment has been verified and recorded.")
+                        st.stop()
                 patch = {"status": new_stage, "partner_user_id": new_owner,
                          "next_follow_up_at": datetime.combine(follow, time(9), TZ).isoformat(),
                          "contact_name": new_contact.strip() or None, "phone": new_phone.strip() or None,
