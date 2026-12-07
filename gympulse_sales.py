@@ -389,6 +389,8 @@ def render_admin(sc):
     st.markdown('<div class="section-label">GYMPULSE AI · INTERNAL SALES</div>', unsafe_allow_html=True)
     st.title("Sales performance")
     st.caption("A clear view of the conversations and follow-through building the pipeline.")
+    import gympulse_sales_crm as sales_crm
+    sales_crm.render_admin_crm(sc)
     partners = _safe(sc.table("sales_partners").select("*").order("created_at", desc=True).execute().data)
     with st.expander("Add a sales partner", expanded=not partners):
         with st.form("sales_create_partner", border=True):
