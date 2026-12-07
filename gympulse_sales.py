@@ -4,6 +4,7 @@ Separate from gym staff and every gym's operational records.
 from datetime import datetime, date, time, timedelta
 from zoneinfo import ZoneInfo
 import secrets
+import html
 import streamlit as st
 import pandas as pd
 
