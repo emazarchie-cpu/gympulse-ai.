@@ -291,16 +291,24 @@ def _render_partner_pipeline(db, pid):
 def render_partner(db, partner):
     pid = partner["user_id"]
     name = partner.get("full_name") or "Sales partner"
-    st.markdown('<div class="section-label">GYMPULSE AI · SALES</div>', unsafe_allow_html=True)
-    st.title("Good work starts with good conversations.")
-    st.caption(f"Your sales workspace · {name}")
     # Navigation is provided by the app's shared main hamburger menu.
     page = st.session_state.get("sales_partner_page", "Dashboard")
     if page not in ("Dashboard", "Today's check-in", "Gym pipeline", "Equity & milestones", "Profile"):
         page = "Dashboard"
         st.session_state["sales_partner_page"] = page
-    _render_partner_commissions(db, pid)
+
     if page == "Dashboard":
+        # Keep the full sales identity and earnings summary on the dashboard only.
+        st.markdown(
+            '<div class="section-label">GYMPULSE AI · SALES</div>'
+            '<div style="font-size:clamp(1.9rem,4vw,2.65rem);font-weight:800;'
+            'line-height:1.12;letter-spacing:-0.035em;margin:.35rem 0 .65rem;">'
+            'Good work starts with good conversations.</div>'
+            f'<div style="font-size:1.18rem;font-weight:650;margin:0 0 1.15rem;">'
+            f'Your sales workspace · {html.escape(name)}</div>',
+            unsafe_allow_html=True
+        )
+        _render_partner_commissions(db, pid)
         _render_partner_milestones(db, pid)
         today = _today()
         start = today - timedelta(days=today.weekday())
