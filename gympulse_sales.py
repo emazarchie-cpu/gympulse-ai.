@@ -119,7 +119,7 @@ def _render_sales_checkin(db, pid):
                 db.table("sales_daily_checkins").update({
                     "clock_out_at": now.isoformat(), "work_status": "clocked_out",
                     "updated_at": now.isoformat()
-                }).eq("partner_user_id", pid).eq("checkin_date", today.isoformat()).not_.is_("clock_out_at", "not null").execute()
+                }).eq("partner_user_id", pid).eq("checkin_date", today.isoformat()).is_("clock_out_at", "null").execute()
                 st.success("You're clocked out. Your workday has been recorded.")
                 st.rerun()
             except Exception as error:
