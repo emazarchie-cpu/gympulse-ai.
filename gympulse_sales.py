@@ -594,15 +594,44 @@ def render_admin(sc):
                  hide_index=True, use_container_width=True)
     checkins = _safe(sc.table("sales_daily_checkins").select("*").eq("partner_user_id", selected)
                      .order("checkin_date", desc=True).limit(180).execute().data)
-    st.markdown("#### Daily check-ins")
+    st.markdown("#### Attendance & daily work log")
     if checkins:
+        attendance_rows = []
         for item in checkins:
-            with st.expander(item["checkin_date"]):
-                for label, key in [("Focus","start_note"),("Wins","wins"),("Blockers","blockers"),("End of day","end_note")]:
+            cin = item.get("clock_in_at")
+            cout = item.get("clock_out_at")
+            duration = "—"
+            if cin and cout:
+                try:
+                    seconds = (datetime.fromisoformat(cout.replace("Z", "+00:00")) -
+                               datetime.fromisoformat(cin.replace("Z", "+00:00"))).total_seconds()
+                    duration = f"{max(0, seconds) / 3600:.1f} hrs"
+                except Exception:
+                    pass
+            attendance_rows.append({"Date": item.get("checkin_date"), "Status": item.get("work_status") or ("Clocked out" if cout else "Clocked in" if cin else "No clock record"),
+                                    "Clock in": str(cin).replace("T", " ")[:19] if cin else "—",
+                                    "Clock out": str(cout).replace("T", " ")[:19] if cout else "—", "Duration": duration})
+        st.dataframe(pd.DataFrame(attendance_rows), hide_index=True, use_container_width=True)
+        for item in checkins:
+            with st.expander("Workday · " + str(item.get("checkin_date"))):
+                for label, key in [("Focus", "start_note"), ("Wins", "wins"), ("Blockers", "blockers"), ("End of day", "end_note")]:
                     if item.get(key):
                         st.markdown(f"**{label}:** {item[key]}")
     else:
-        st.caption("No daily check-ins yet.")
+        st.caption("No attendance or daily work records yet.")
+
+    st.markdown("#### Logged sales activities")
+    activity_rows = _safe(sc.table("sales_activities").select("activity_date,activity_type,notes,created_at,prospect_id")
+                          .eq("partner_user_id", selected).order("created_at", desc=True).limit(250).execute().data)
+    if activity_rows:
+        activity_prospects = {p.get("id"): p.get("gym_name") for p in _safe(sc.table("sales_prospects").select("id,gym_name").eq("partner_user_id", selected).execute().data)}
+        st.dataframe(pd.DataFrame([{"Date": a.get("activity_date"), "Time": str(a.get("created_at") or "")[11:19],
+                                    "Gym": activity_prospects.get(a.get("prospect_id"), "—"),
+                                    "Activity": str(a.get("activity_type") or "").replace("_", " ").title(),
+                                    "Notes / next step": a.get("notes") or "—"} for a in activity_rows]),
+                     hide_index=True, use_container_width=True)
+    else:
+        st.caption("No sales activities have been logged yet.")
     st.markdown("#### Gym pipeline and discovery notes")
     prospects = _safe(sc.table("sales_prospects").select("*").eq("partner_user_id", selected)
                       .order("updated_at", desc=True).execute().data)
