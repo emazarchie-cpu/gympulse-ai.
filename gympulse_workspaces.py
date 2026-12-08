@@ -2764,6 +2764,42 @@ def render_member_profile(supabase, gym_id, member_id, assess_fn):
           </div>
         </div>
         """)
+        # Generate a fresh signed online-renewal link for this member.
+        st.markdown("#### Online renewal link")
+        st.caption("Generate a secure renewal link, then copy it into WhatsApp or a message.")
+        if st.button("Generate renewal link", key=f"generate_pay_link_{member_id}",
+                     type="primary", icon=":material/link:", use_container_width=True):
+            try:
+                import gympulse_memberpay as _gmp
+                _sc = _gmp._service()
+                if not _sc or not _gmp.gym_account(_sc, gym_id):
+                    raise RuntimeError("Online payments are not enabled for this gym yet.")
+                st.session_state[f"member_pay_link_{member_id}"] = _gmp.pay_url(member_id)
+                st.session_state[f"member_pay_link_error_{member_id}"] = ""
+            except Exception as _link_error:
+                st.session_state.pop(f"member_pay_link_{member_id}", None)
+                st.session_state[f"member_pay_link_error_{member_id}"] = str(_link_error)
+            st.rerun()
+        _link_error = st.session_state.get(f"member_pay_link_error_{member_id}")
+        if _link_error:
+            st.error(f"Could not generate the renewal link: {_link_error}")
+        _member_pay_link = st.session_state.get(f"member_pay_link_{member_id}")
+        if _member_pay_link:
+            st.success("Link generated. Tap the copy icon on the link below to copy it.")
+            st.code(_member_pay_link, language=None)
+            if st.button("Generate a fresh link", key=f"refresh_pay_link_{member_id}",
+                         icon=":material/refresh:", use_container_width=True):
+                try:
+                    import gympulse_memberpay as _gmp
+                    _sc = _gmp._service()
+                    if not _sc or not _gmp.gym_account(_sc, gym_id):
+                        raise RuntimeError("Online payments are not enabled for this gym yet.")
+                    st.session_state[f"member_pay_link_{member_id}"] = _gmp.pay_url(member_id)
+                    st.session_state[f"member_pay_link_error_{member_id}"] = ""
+                except Exception as _link_error:
+                    st.session_state[f"member_pay_link_error_{member_id}"] = str(_link_error)
+                st.rerun()
+
         fee = _num(act.get("monthly_fee") if act else None, None)
         renewed = _text(m["last_renewed_on"])[:10]
         try:                                    # plan name / member number from an import (phase 16)
