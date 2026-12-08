@@ -46,7 +46,10 @@ def _paystack(method, path, **kw):
 
 def _secret():
     import gympulse_admin as gadm
-    return (gadm._env("SUPABASE_SERVICE_ROLE_KEY") or "gympulse").encode()
+    secret = gadm._env("GYMPULSE_PAYMENT_LINK_SECRET")
+    if not secret:
+        raise RuntimeError("GYMPULSE_PAYMENT_LINK_SECRET is not configured.")
+    return secret.encode()
 
 
 def _sign(member_id):
