@@ -281,26 +281,37 @@ def dispatch(supabase, job):
     return False, "Unsupported channel.", None
 
 
-def process_queue(supabase, *, limit=50, dry_run=False, logger=print):
-    """Claim due jobs with compare-and-set, deliver, and retry temporary failures safely."""
+def retry_delay_seconds(attempts):
+    """Short, bounded retry delays keep transient provider failures from missing their window."""
+    attempt = max(1, int(attempts or 1))
+    return min(1800, 30 * (2 ** (attempt - 1)))
+
+
+def process_queue(supabase, *, limit=50, dry_run=False, logger=print, recover_stale=True):
+    """Claim due jobs with compare-and-set, deliver, and retry temporary failures safely.
+
+    Jobs are ordered by intended delivery time. A continuous worker calls this with
+    limit=1 so independent consumers can claim jobs in parallel.
+    """
     now_dt = now_utc()
     now = now_dt.isoformat()
-    # Recover jobs abandoned by a terminated runner. Provider idempotency protects email retries.
-    try:
-        stale_before = (now_dt - timedelta(minutes=20)).isoformat()
-        stale = (supabase.table(QUEUE_TABLE).select("id").eq("status", "processing")
-                 .lt("locked_at", stale_before).limit(200).execute().data or [])
-        for item in stale:
-            supabase.table(QUEUE_TABLE).update({
-                "status": "queued", "next_attempt_at": now, "locked_at": None,
-                "lock_token": None, "last_error": "Recovered after worker lease expired.",
-                "updated_at": now,
-            }).eq("id", item["id"]).eq("status", "processing").execute()
-    except Exception:
-        log.exception("Could not recover stale communication queue leases")
+    # Recover abandoned jobs periodically, not on every short polling pass.
+    if recover_stale:
+        try:
+            stale_before = (now_dt - timedelta(minutes=2)).isoformat()
+            stale = (supabase.table(QUEUE_TABLE).select("id").eq("status", "processing")
+                     .lt("locked_at", stale_before).limit(200).execute().data or [])
+            for item in stale:
+                supabase.table(QUEUE_TABLE).update({
+                    "status": "queued", "next_attempt_at": now, "locked_at": None,
+                    "lock_token": None, "last_error": "Recovered after worker lease expired.",
+                    "updated_at": now,
+                }).eq("id", item["id"]).eq("status", "processing").execute()
+        except Exception:
+            log.exception("Could not recover stale communication queue leases")
     rows = (supabase.table(QUEUE_TABLE).select("*").eq("status", "queued")
-            .lte("next_attempt_at", now).order("created_at").limit(max(1, min(int(limit), 200)))
-            .execute().data or [])
+            .lte("next_attempt_at", now).order("scheduled_for").order("created_at")
+            .limit(max(1, min(int(limit), 200))).execute().data or [])
     totals = {"sent": 0, "failed": 0, "skipped": 0, "retried": 0}
     for candidate in rows:
         if dry_run:
@@ -337,8 +348,8 @@ def process_queue(supabase, *, limit=50, dry_run=False, logger=print):
                 attempts = int(job.get("attempts") or 1)
                 retry = not permanent and attempts < int(job.get("max_attempts") or 5)
                 if retry:
-                    delay = min(360, 2 ** attempts * 5)
-                    next_at = now_utc() + timedelta(minutes=delay)
+                    delay = retry_delay_seconds(attempts)
+                    next_at = now_utc() + timedelta(seconds=delay)
                     totals["retried"] += 1
                     _record_event(supabase, job, "failed", f"Attempt {attempts}: {detail}")
                     supabase.table(QUEUE_TABLE).update({
@@ -360,7 +371,7 @@ def process_queue(supabase, *, limit=50, dry_run=False, logger=print):
             retry = attempts < int(job.get("max_attempts") or 5)
             _record_event(supabase, job, "failed", f"Attempt {attempts}: {exc}")
             if retry:
-                next_at = now_utc() + timedelta(minutes=min(360, 2 ** attempts * 5))
+                next_at = now_utc() + timedelta(seconds=retry_delay_seconds(attempts))
                 totals["retried"] += 1
                 supabase.table(QUEUE_TABLE).update({
                     "status": "queued", "next_attempt_at": next_at.isoformat(),
