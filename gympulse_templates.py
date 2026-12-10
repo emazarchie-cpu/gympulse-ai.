@@ -641,7 +641,8 @@ def render_templates(supabase, gym_id, assess_fn):
                 good, _msg = gcamp.email_member(supabase, gym_id, {"id": r["id"], "email": r["email"],
                                                                    "full_name": r["full_name"]},
                                                 fill(subject, v), fill(body, v), _button(btn, r["id"], design),
-                                                fill_design(design, v))
+                                                fill_design(design, v),
+                                                category="operational" if t.get("group") == "Renewals and money" else "marketing")
                 sent += good
                 failed += not good
                 bar.progress(i / len(ok), text=f"Sent {sent} of {len(ok)}")
