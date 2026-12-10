@@ -615,11 +615,10 @@ def prerender():
     body = (f'<div id="gp-pre"><style>{CSS}</style>'
             f'<div class="w">{_nav()}<h1>Keep more gym members. Keep more revenue.</h1>'
             f'<p class="lead">{html.escape(DESCRIPTION)}</p>{feats}{_faq_html(FAQ)}{_cta()}{_foot()}</div></div>'
-            # app links (member portal, HMO check-in, machine guides…) never show this
-            # People never see it: the app's own landing page (same words) loads a moment later, so it
-            # stays hidden for browsers and is only read by search engines and link previews.
-            '<script>if(location.search||!/bot|crawl|spider|slurp|preview|facebookexternalhit|lighthouse/i'
-            '.test(navigator.userAgent))document.getElementById("gp-pre").style.display="none"</script>')
+            # Public homepage: keep this lightweight first paint visible while Streamlit starts.
+            # Streamlit replaces the contents of #root with the interactive landing page when ready.
+            # Query-string routes (member links, check-in pages, etc.) do not show this homepage.
+            '')
     return ROOT_START + body + ROOT_END
 
 
