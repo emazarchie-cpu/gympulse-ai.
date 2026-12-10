@@ -1783,7 +1783,6 @@ MAIN_PAGES = [
 ]
 
 MORE_PAGES = [
-    "Follow-ups",
     "Prediction check",
     "Subscription",
     "FAQs",
@@ -2668,6 +2667,10 @@ elif page == "Payments & Renewals":
 elif page == "Smart Communications":
     import gympulse_smart_comms as gsc
     gsc.render(supabase, st.session_state.gym_id, assess_members, owner_id, business_name)
+elif page == "Follow-ups":  # Backward-compatible route for old saved links
+    import gympulse_smart_comms as gsc
+    gsc.render(supabase, st.session_state.gym_id, assess_members, owner_id, business_name,
+               initial_section="Follow-ups")
 elif page == "Grow":
     gg.render_grow(supabase, st.session_state.gym_id, assess_members, owner_id)
 elif page == "Admin":
@@ -2683,14 +2686,6 @@ elif page == "Sales workspace":
     gps.render_partner(supabase, st.session_state.get("sales_partner") or {})
 elif page == "Subscription":
     gbill.render_subscription_page(supabase, st.session_state.get("gym_id"))
-elif page == "Follow-ups":
-    fu.render_followups(
-        supabase,
-        st.session_state.gym_id,
-        assess_members,
-        user_name,
-        business_name
-    )
 elif page == "Archie":
     gw.render_archie(
         supabase,
