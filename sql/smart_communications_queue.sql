@@ -44,7 +44,19 @@ create policy communication_queue_owner_read on public.communication_queue
     for select to authenticated
     using (exists (select 1 from public.gyms g where g.id = communication_queue.gym_id
                    and g.owner_id = auth.uid()));
-grant select on public.communication_queue to authenticated;
+drop policy if exists communication_queue_owner_insert on public.communication_queue;
+create policy communication_queue_owner_insert on public.communication_queue
+    for insert to authenticated
+    with check (exists (select 1 from public.gyms g where g.id = communication_queue.gym_id
+                        and g.owner_id = auth.uid()));
+drop policy if exists communication_queue_owner_update on public.communication_queue;
+create policy communication_queue_owner_update on public.communication_queue
+    for update to authenticated
+    using (exists (select 1 from public.gyms g where g.id = communication_queue.gym_id
+                   and g.owner_id = auth.uid()))
+    with check (exists (select 1 from public.gyms g where g.id = communication_queue.gym_id
+                        and g.owner_id = auth.uid()));
+grant select, insert, update on public.communication_queue to authenticated;
 grant all on public.communication_queue to service_role;
 grant all on public.communication_events to service_role;
 
