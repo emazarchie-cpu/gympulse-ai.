@@ -40,7 +40,9 @@ class FakeTable:
         return self
 
     def select(self, _columns):
-        self.operation = "select"
+        # PostgREST permits select() after update() to return changed rows.
+        if self.operation is None:
+            self.operation = "select"
         return self
 
     def update(self, payload):
