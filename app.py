@@ -1799,6 +1799,7 @@ elif gteam.is_staff():
     MORE_PAGES = [p for p in MORE_PAGES if p not in gteam.OWNER_ONLY and gteam.page_allowed(p)]
 else:
     MAIN_PAGES = ["Owner" if p == "Business Insights" else p for p in MAIN_PAGES]
+    MAIN_PAGES.append("Smart Communications")
     MORE_PAGES.insert(0, "Branches")             # a chain's HQ view, and where new branches are added
 import gympulse_admin as gadm
 if gadm.is_admin():
@@ -2664,6 +2665,9 @@ elif page == "Business Insights":
     gw.render_business_insights(supabase, st.session_state.gym_id, assess_members)
 elif page == "Payments & Renewals":
     gw.render_payments(supabase, st.session_state.gym_id, assess_members)
+elif page == "Smart Communications":
+    import gympulse_smart_comms as gsc
+    gsc.render(supabase, st.session_state.gym_id, assess_members, owner_id, business_name)
 elif page == "Grow":
     gg.render_grow(supabase, st.session_state.gym_id, assess_members, owner_id)
 elif page == "Admin":
