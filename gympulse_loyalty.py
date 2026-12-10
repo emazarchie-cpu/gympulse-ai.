@@ -718,13 +718,13 @@ def _send_now(supabase, gym_id):
     s, k, f = send_due(supabase, gym_id, log=lines.append)
     gw.bump_data_version()
     st.session_state["grow_flash" if not f else "grow_error"] = (
-        f"Sent {s} automatic message{'s' if s != 1 else ''}" + (f", skipped {k}" if k else "")
+        f"Queued {s} automatic message{'s' if s != 1 else ''}" + (f", skipped {k}" if k else "")
         + (f", {f} failed: " + "; ".join(l for l in lines if "failed" in l) if f else "") + ".")
 
 
 def render_auto(supabase, gym_id, owner_id):
     import gympulse_grow as gg
-    gw.intro("Automatic messages", ":material/schedule_send:", "Turn these on and GymPulse emails your members for you every morning at 8:30, with your logo. "
+    gw.intro("Automatic messages", ":material/schedule_send:", "Turn these on and GymPulse AI prepares member messages automatically and delivers them through the central communications queue. "
                "You don't have to press send. Nobody gets the same email twice.")
     auto = auto_cfg()
     with st.form("auto_form", border=False):
@@ -837,7 +837,7 @@ def render_auto(supabase, gym_id, owner_id):
             import streamlit.components.v1 as components
             st.markdown(f"**Subject:** {subj}")
             components.html(gcamp.render_message(gcamp.brand(), subj, body, "#", b), height=640, scrolling=True)
-        st.button(f"Send these {len(with_email)} now instead of waiting", type="primary", key="auto_now",
+        st.button(f"Queue these {len(with_email)} now instead of waiting", type="primary", key="auto_now",
                   icon=":material/mail:",
                   disabled=not with_email, on_click=_send_now, args=(supabase, gym_id))
         no_email = [d for d in due if "@" not in gw._text(d[1].get("email"))]
