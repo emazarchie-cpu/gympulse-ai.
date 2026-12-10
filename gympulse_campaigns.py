@@ -770,7 +770,7 @@ def email_member(supabase, gym_id, member, subject, body, button=None, design=No
         pid = send(to, clean, render_message(b, clean, body, unsub, button, design=design),
                    no_emoji(body) + (f"\n\n{no_emoji(sign)}" if sign else "")
                    + "".join(f"\n\n{l}: {u}" for l, u in _buttons(button))
-                   + (f"\n\nUnsubscribe: {unsub}" if unsub else ""), b, unsub)
+                   + (f"\n\nUnsubscribe: {unsub}" if unsub else ""), b, unsub, idempotency_key=idempotency_key)
     except Exception as error:
         return False, str(error)
     try:
@@ -810,7 +810,9 @@ def send(to, subject, html, text, b, unsub_url="", attachments=None, idempotency
         payload["reply_to"] = reply
     if unsub_url:
         payload["headers"] = {"List-Unsubscribe": f"<{unsub_url}>"}
-    if idempotency_key:\n        payload["headers"] = {**payload.get("headers", {}), "Idempotency-Key": str(idempotency_key)[:256]}\n    if attachments:      # [(filename, bytes)]
+    if idempotency_key:
+        payload["headers"] = {**payload.get("headers", {}), "Idempotency-Key": str(idempotency_key)[:256]}
+    if attachments:      # [(filename, bytes)]
         payload["attachments"] = [{"filename": n, "content": base64.b64encode(d).decode()}
                                   for n, d in attachments]
     r = requests.post("https://api.resend.com/emails", json=payload, timeout=20,
