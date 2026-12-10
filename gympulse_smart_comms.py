@@ -200,7 +200,7 @@ def _send_email_campaign(supabase, gym_id, campaign, recipients):
             subject = _clean(campaign.get("subject")).replace("{first}", first).replace("{gym}", _clean(campaign.get("gym_name")) or "your gym")
             body = _clean(campaign.get("body")).replace("{first}", first).replace("{gym}", _clean(campaign.get("gym_name")) or "your gym")
             ok, detail = gcamp.email_member(
-                supabase, gym_id, member.to_dict(), subject, body
+                supabase, gym_id, member.to_dict(), subject, body, category=campaign["category"]
             )
             if ok:
                 _record_event(supabase, gym_id, mid, campaign["id"], campaign["category"], "email", "sent", detail)
