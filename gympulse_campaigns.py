@@ -751,7 +751,7 @@ def render_message(b, subject, body, unsub_url="", button=None, preheader="", th
 </td></tr></table></body></html>"""
 
 
-def email_member(supabase, gym_id, member, subject, body, button=None, design=None, idempotency_key=None):
+def email_member(supabase, gym_id, member, subject, body, button=None, design=None, idempotency_key=None, profile=None):
     """Send one branded letter to a member. Returns (sent, message for the owner)."""
     to = gw._text(member.get("email"))
     name = gw._text(member.get("full_name") or member.get("name"), "this member")
@@ -762,7 +762,7 @@ def email_member(supabase, gym_id, member, subject, body, button=None, design=No
     opted, token = member_flags(supabase, gym_id, [member["id"]]).get(member["id"], (False, None))
     if opted:
         return False, f"{name} unsubscribed from emails, so GymPulse won't email them. Use WhatsApp instead."
-    b = brand()
+    b = brand(profile)
     unsub = unsub_link(token)
     clean = no_emoji(subject)
     try:
