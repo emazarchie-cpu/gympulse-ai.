@@ -1,4 +1,4 @@
-"""GymPulse AI · The gym's own email templates (Follow-ups → Templates).
+"""GymPulse AI · The gym's own email templates (Smart Communications → Templates).
 
 The owner writes an email once, with fields such as {First name} or {Plan ends} that are filled in for each
 member, sees it exactly as a chosen member will (the gym's branded letter, gympulse_campaigns.render_message),
