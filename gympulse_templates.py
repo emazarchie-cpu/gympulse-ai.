@@ -1,4 +1,4 @@
-"""GymPulse AI · The gym's own email templates (Follow-ups → Templates).
+"""GymPulse AI · The gym's own email templates (Smart Communications → Templates).
 
 The owner writes an email once, with fields such as {First name} or {Plan ends} that are filled in for each
 member, sees it exactly as a chosen member will (the gym's branded letter, gympulse_campaigns.render_message),
@@ -641,7 +641,8 @@ def render_templates(supabase, gym_id, assess_fn):
                 good, _msg = gcamp.email_member(supabase, gym_id, {"id": r["id"], "email": r["email"],
                                                                    "full_name": r["full_name"]},
                                                 fill(subject, v), fill(body, v), _button(btn, r["id"], design),
-                                                fill_design(design, v))
+                                                fill_design(design, v),
+                                                category="operational" if t.get("group") == "Renewals and money" else "marketing")
                 sent += good
                 failed += not good
                 bar.progress(i / len(ok), text=f"Sent {sent} of {len(ok)}")

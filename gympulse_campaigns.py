@@ -751,8 +751,19 @@ def render_message(b, subject, body, unsub_url="", button=None, preheader="", th
 </td></tr></table></body></html>"""
 
 
-def email_member(supabase, gym_id, member, subject, body, button=None, design=None):
-    """Send one branded letter to a member. Returns (sent, message for the owner)."""
+def email_member(supabase, gym_id, member, subject, body, button=None, design=None, idempotency_key=None, profile=None, category="operational", queue_id=None):
+    """Queue a member email for central delivery; worker calls this adapter with queue_id."""
+    if not queue_id:
+        try:
+            import gympulse_communications as comms
+            comms.queue_email(
+                supabase, gym_id, member, subject, body, category=category,
+                purpose="Manual member email", key=idempotency_key, button=button,
+                design=design,
+            )
+            return True, f"Email queued for {gw._text(member.get('full_name') or member.get('name'), 'member')}. Delivery status will appear in Message History."
+        except Exception as error:
+            return False, f"Email could not be queued: {error}"
     to = gw._text(member.get("email"))
     name = gw._text(member.get("full_name") or member.get("name"), "this member")
     if "@" not in to:
@@ -762,7 +773,31 @@ def email_member(supabase, gym_id, member, subject, body, button=None, design=No
     opted, token = member_flags(supabase, gym_id, [member["id"]]).get(member["id"], (False, None))
     if opted:
         return False, f"{name} unsubscribed from emails, so GymPulse won't email them. Use WhatsApp instead."
-    b = brand()
+    if category == "marketing":
+        since = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+        verified = False
+        try:
+            recent = (supabase.table("communication_events").select("id").eq("gym_id", gym_id)
+                      .eq("member_id", member["id"]).eq("category", "marketing").eq("status", "sent")
+                      .gte("created_at", since).limit(1).execute().data or [])
+            verified = True
+            if recent:
+                return False, f"{name} received a marketing message within the last seven days."
+        except Exception:
+            pass
+        try:
+            recent = (supabase.table("messages").select("id").eq("gym_id", gym_id)
+                      .eq("member_id", member["id"]).eq("direction", "out")
+                      .contains("meta", {"category": "marketing"})
+                      .gte("created_at", since).limit(1).execute().data or [])
+            verified = True
+            if recent:
+                return False, f"{name} received a marketing message within the last seven days."
+        except Exception:
+            pass
+        if not verified:
+            return False, "Marketing history could not be verified, so this message was not sent."
+    b = brand(profile)
     unsub = unsub_link(token)
     clean = no_emoji(subject)
     try:
@@ -770,12 +805,14 @@ def email_member(supabase, gym_id, member, subject, body, button=None, design=No
         pid = send(to, clean, render_message(b, clean, body, unsub, button, design=design),
                    no_emoji(body) + (f"\n\n{no_emoji(sign)}" if sign else "")
                    + "".join(f"\n\n{l}: {u}" for l, u in _buttons(button))
-                   + (f"\n\nUnsubscribe: {unsub}" if unsub else ""), b, unsub)
+                   + (f"\n\nUnsubscribe: {unsub}" if unsub else ""), b, unsub, idempotency_key=idempotency_key)
     except Exception as error:
         return False, str(error)
     try:
         import gympulse_followups as fu
-        fu.log_message(supabase, gym_id, member["id"], "email", "out", no_emoji(body), clean, provider_id=pid)
+        fu.log_message(supabase, gym_id, member["id"], "email", "out", no_emoji(body), clean,
+                       provider_id=pid, meta={"category": category,
+                                             **({"queue_id": str(queue_id)} if queue_id else {})})
     except Exception:
         pass
     return True, f"Email sent to {name} ({to})."
@@ -799,7 +836,7 @@ def ready():
     return bool(_resend_key())
 
 
-def send(to, subject, html, text, b, unsub_url="", attachments=None):
+def send(to, subject, html, text, b, unsub_url="", attachments=None, idempotency_key=None):
     import requests
     key = _resend_key()
     if not key:
@@ -813,8 +850,11 @@ def send(to, subject, html, text, b, unsub_url="", attachments=None):
     if attachments:      # [(filename, bytes)]
         payload["attachments"] = [{"filename": n, "content": base64.b64encode(d).decode()}
                                   for n, d in attachments]
+    request_headers = {"Authorization": f"Bearer {key}"}
+    if idempotency_key:
+        request_headers["Idempotency-Key"] = str(idempotency_key)[:256]
     r = requests.post("https://api.resend.com/emails", json=payload, timeout=20,
-                      headers={"Authorization": f"Bearer {key}"})
+                      headers=request_headers)
     if r.status_code >= 300:
         raise RuntimeError(f"Email was not sent ({r.status_code}): {r.text[:200]}")
     return r.json().get("id", "")

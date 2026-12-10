@@ -13,6 +13,8 @@ on:
       - "cron_renewal_worker.py"
       - "scripts/process_communication_queue.py"
       - "scripts/send_auto_messages.py"
+      - "scripts/send_weekly_summary.py"
+      - "tests/test_communications_queue.py"
       - "sql/smart_communications*.sql"
       - ".github/workflows/smart-communications-*.yml"
 
@@ -26,4 +28,6 @@ jobs:
           python-version: "3.12"
       - name: Compile communication modules
         run: |
-          python -m py_compile gympulse_communications.py gympulse_smart_comms.py gympulse_campaigns.py gympulse_followups.py gympulse_whatsapp.py gympulse_loyalty.py gympulse_memberpay.py cron_renewal_worker.py scripts/process_communication_queue.py scripts/send_auto_messages.py
+          python -m py_compile gympulse_communications.py gympulse_smart_comms.py gympulse_campaigns.py gympulse_followups.py gympulse_whatsapp.py gympulse_loyalty.py gympulse_memberpay.py cron_renewal_worker.py scripts/process_communication_queue.py scripts/send_auto_messages.py scripts/send_weekly_summary.py
+      - name: Run queue unit tests
+        run: python -m unittest discover -s tests -p "test_communications_queue.py"

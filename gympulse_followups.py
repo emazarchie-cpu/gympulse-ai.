@@ -135,15 +135,25 @@ def send_whatsapp(digits, body, use_template=False):
 
 
 def log_message(supabase, gym_id, member_id, channel, direction, body,
-                subject=None, status="sent", provider_id=None):
+                subject=None, status="sent", provider_id=None, meta=None):
+    row = {
+        "gym_id": gym_id, "member_id": member_id, "channel": channel,
+        "direction": direction, "subject": subject, "body": body,
+        "status": status, "provider_id": provider_id or None,
+        "is_read": direction == "out", "meta": meta or {},
+    }
     try:
-        supabase.table("messages").insert({
-            "gym_id": gym_id, "member_id": member_id, "channel": channel,
-            "direction": direction, "subject": subject, "body": body,
-            "status": status, "provider_id": provider_id or None,
-            "is_read": direction == "out"}).execute()
+        supabase.table("messages").insert(row).execute()
         return True
-    except Exception:
+    except Exception as error:
+        # Older deployments may not yet have phase-17 JSON metadata columns.
+        if "meta" in str(error).lower():
+            row.pop("meta", None)
+            try:
+                supabase.table("messages").insert(row).execute()
+                return True
+            except Exception:
+                pass
         return False
 
 
@@ -314,13 +324,24 @@ def _compose(supabase, gym_id, members, owner, gym):
             if c2.button("Send on WhatsApp", key="fu_send", use_container_width=True):
                 use_t = bool(_secret("WHATSAPP_TEMPLATE")) and not _in_whatsapp_window(supabase, mid)
                 try:
-                    pid = send_whatsapp(digits, body, use_template=use_t)
+                    import gympulse_communications as comms
+                    if use_t:
+                        job = comms.queue_whatsapp_template(
+                            supabase, gym_id, {"id": mid}, _secret("WHATSAPP_TEMPLATE"),
+                            [re.sub(r"\\s+", " ", body)[:900]],
+                            category="operational", purpose="Manual Follow-up",
+                        )
+                    else:
+                        job = comms.queue_whatsapp_text(
+                            supabase, gym_id, {"id": mid}, body,
+                            category="operational", purpose="Manual Follow-up",
+                        )
                 except Exception as error:
                     log_message(supabase, gym_id, mid, "whatsapp", "out", body, status="failed")
                     st.error(str(error))
                 else:
-                    log_message(supabase, gym_id, mid, "whatsapp", "out", body, provider_id=pid)
                     _after_send(supabase, mid, name, "WhatsApp")
+                    st.success("WhatsApp message queued. Delivery status will appear in Message History.")
         else:
             url = f"https://wa.me/{digits}?text={urllib.parse.quote(body)}"
             c2.link_button("Open in WhatsApp", url, use_container_width=True)
@@ -470,23 +491,17 @@ def render_followups(supabase, gym_id, assess_fn, owner_name, gym_name):
         calls = gch.open_count(supabase, gym_id)
     except Exception:
         calls = 0
-    label = {"Compose": "Compose", "Campaigns": "Email campaigns", "Templates": "Templates",
-             "Inbox": f"Inbox ({unread})" if unread else "Inbox", "Sent": "Sent",
-             "Calls": f"Calls ({calls})" if calls else "Calls"}
-    view = st.radio("View", ["Compose", "Calls", "Campaigns", "Templates", "Inbox", "Sent"], horizontal=True,
+    if st.session_state.get("fu_view") in ("Templates", "Campaigns"):
+        st.session_state["fu_view"] = "Compose"
+    label = {"Compose": "Compose", "Inbox": f"Inbox ({unread})" if unread else "Inbox",
+             "Sent": "Sent", "Calls": f"Calls ({calls})" if calls else "Calls"}
+    view = st.radio("View", ["Compose", "Calls", "Inbox", "Sent"], horizontal=True,
                     key="fu_view", format_func=lambda v: label[v],
                     label_visibility="collapsed")
     if view == "Compose":
         _compose(supabase, gym_id, members, owner_name, gym_name)
     elif view == "Calls":
         gch.render_calls(supabase, gym_id, gym_name, owner_name)
-    elif view == "Campaigns":
-        import gympulse_campaigns as gcamp
-        roster = st.session_state.get("_fu_roster")
-        gcamp.render_campaigns(supabase, gym_id, roster if roster is not None else pd.DataFrame())
-    elif view == "Templates":
-        import gympulse_templates as gtpl
-        gtpl.render_templates(supabase, gym_id, assess_fn)
     elif view == "Inbox":
         import gympulse_inbox as gibx
         gibx.render_inbox(supabase, gym_id, members, owner_name, gym_name)

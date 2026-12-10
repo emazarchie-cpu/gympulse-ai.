@@ -1783,7 +1783,6 @@ MAIN_PAGES = [
 ]
 
 MORE_PAGES = [
-    "Follow-ups",
     "Prediction check",
     "Subscription",
     "FAQs",
@@ -1797,6 +1796,8 @@ elif gteam.is_trainer():                     # a personal trainer's own login: t
 elif gteam.is_staff():
     MAIN_PAGES = [p for p in MAIN_PAGES if p not in gteam.OWNER_ONLY and gteam.page_allowed(p)]
     MORE_PAGES = [p for p in MORE_PAGES if p not in gteam.OWNER_ONLY and gteam.page_allowed(p)]
+    if gteam.page_allowed("Follow-ups"):
+        MORE_PAGES.insert(0, "Follow-ups")  # Staff retain their limited member-inbox access
 else:
     MAIN_PAGES = ["Owner" if p == "Business Insights" else p for p in MAIN_PAGES]
     MAIN_PAGES.append("Smart Communications")
@@ -1853,6 +1854,14 @@ def on_main_nav():
         _h.append(cur)
         del _h[:-15]
         st.session_state["current_page"] = choice
+
+
+def open_smart_followups():
+    if gteam.is_staff():
+        show_page("Follow-ups")
+    else:
+        st.session_state["smart_comms_section"] = "Follow-ups"
+        show_page("Smart Communications")
 
 
 def go_back():
@@ -2392,7 +2401,7 @@ with st.container(key="top_nav"):
             with st.container(key="top_msg"):
                 st.button(
                     f":material/forum: {unread_replies}" if unread_replies else ":material/forum:",
-                    key="top_msg_btn", on_click=show_page, args=("Follow-ups",),
+                    key="top_msg_btn", on_click=open_smart_followups,
                     help="Follow-ups"
                 )
 
@@ -2462,8 +2471,6 @@ with st.container(key="top_nav"):
                                           args=(name,), use_container_width=True)
                         with st.container(key="pop_more"):
                             for name in MORE_PAGES:
-                                if name == "Follow-ups":
-                                    continue
                                 st.button(name, key=f"mob_more_{name}", on_click=show_page,
                                           args=(name,), use_container_width=True)
                         with st.container(key="pop_acct"):
@@ -2524,7 +2531,8 @@ with st.container(key="top_nav"):
                 if count and count > st.session_state.get("last_unread", 0):
                     st.session_state["last_unread"] = count
                     _notify_replies(count)
-                    if st.session_state.get("current_page") == "Follow-ups":
+                    if (st.session_state.get("current_page") in ("Follow-ups", "Smart Communications")
+                            and st.session_state.get("smart_comms_section") == "Follow-ups"):
                         st.rerun()
                 gid = st.session_state.get("gym_id")
                 if gid:
@@ -2666,8 +2674,16 @@ elif page == "Business Insights":
 elif page == "Payments & Renewals":
     gw.render_payments(supabase, st.session_state.gym_id, assess_members)
 elif page == "Smart Communications":
+    # All owner-facing member communications live in this workspace; delivery is coordinated by gympulse_communications.
     import gympulse_smart_comms as gsc
     gsc.render(supabase, st.session_state.gym_id, assess_members, owner_id, business_name)
+elif page == "Follow-ups":  # Backward-compatible owner route; staff keep their limited inbox view
+    if gteam.is_staff():
+        fu.render_followups(supabase, st.session_state.gym_id, assess_members, user_name, business_name)
+    else:
+        import gympulse_smart_comms as gsc
+        gsc.render(supabase, st.session_state.gym_id, assess_members, owner_id, business_name,
+                   initial_section="Follow-ups")
 elif page == "Grow":
     gg.render_grow(supabase, st.session_state.gym_id, assess_members, owner_id)
 elif page == "Admin":
@@ -2683,14 +2699,6 @@ elif page == "Sales workspace":
     gps.render_partner(supabase, st.session_state.get("sales_partner") or {})
 elif page == "Subscription":
     gbill.render_subscription_page(supabase, st.session_state.get("gym_id"))
-elif page == "Follow-ups":
-    fu.render_followups(
-        supabase,
-        st.session_state.gym_id,
-        assess_members,
-        user_name,
-        business_name
-    )
 elif page == "Archie":
     gw.render_archie(
         supabase,

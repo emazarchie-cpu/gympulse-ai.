@@ -409,11 +409,13 @@ def _compose(supabase, gym_id, c, m):
                             "subject": subj, "body": body, "status": "sent", "provider_id": pid or None,
                             "is_read": True, "meta": {"to": email}}).execute()
                 elif how == "WhatsApp":
-                    wamid = fu.send_whatsapp(phone, body)
-                    supabase.table("messages").insert({
-                        "gym_id": gym_id, "member_id": m["id"] if m else None, "channel": "whatsapp",
-                        "direction": "out", "body": body, "status": "sent", "provider_id": wamid or None,
-                        "is_read": True, "wa_to": phone}).execute()
+                    if not m:
+                        raise RuntimeError("Choose a linked member to send WhatsApp through GymPulse AI.")
+                    import gympulse_communications as comms
+                    comms.queue_whatsapp_text(
+                        supabase, gym_id, m, body, category="operational",
+                        purpose="Inbox manual reply",
+                    )
                 else:
                     supabase.table("messages").insert({
                         "gym_id": gym_id, "member_id": m["id"], "channel": "portal", "direction": "out",
@@ -421,7 +423,7 @@ def _compose(supabase, gym_id, c, m):
             except Exception as error:
                 st.session_state["ibx_flash"] = ("err", f"Not sent: {error}")
                 st.rerun()
-            _done(f"Sent to {c['name']} by {how.lower() if how != 'Member app' else 'the member app'}.")
+            _done(f"{'Queued for delivery to' if how in ('Email', 'WhatsApp') and m else 'Sent to'} {c['name']} by {how.lower() if how != 'Member app' else 'the member app'}.")
         b.caption({"Email": "Sent as your gym's email. Their reply comes back here.",
                    "WhatsApp": "Sent from your gym's WhatsApp number.",
                    "Member app": "Shows in their member app under Messages."}[how])

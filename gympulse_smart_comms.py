@@ -82,6 +82,72 @@ def _num(value):
         return None
 
 
+def recommend_audience(roster, purpose):
+    """Return explainable, purpose-led audience segments from the live scored roster.
+
+    Segment membership is mutually exclusive within a purpose so displayed counts
+    can be added without double-counting members.
+    """
+    if roster is None or not isinstance(roster, pd.DataFrame) or roster.empty:
+        return [], pd.DataFrame()
+
+    frame = roster.copy()
+    for col in ("days_since_last_visit", "visits_last_30_days",
+                "visits_previous_30_days", "attendance_change", "renewal_due_days"):
+        if col not in frame:
+            frame[col] = pd.NA
+        frame[col] = pd.to_numeric(frame[col], errors="coerce")
+
+    def mask(condition):
+        return condition.fillna(False) if hasattr(condition, "fillna") else pd.Series(False, index=frame.index)
+
+    used = pd.Series(False, index=frame.index)
+    segments = []
+
+    def add(label, reason, condition):
+        nonlocal used
+        selected = mask(condition) & ~used
+        group = frame.loc[selected].copy()
+        used = used | selected
+        if not group.empty:
+            segments.append({"name": label, "reason": reason, "count": len(group), "members": group})
+
+    if purpose == "Win-back":
+        add("Inactive for 14+ days", "No recorded visit for at least 14 days.",
+            frame["days_since_last_visit"] >= 14)
+        decline = ((frame["attendance_change"] <= -3) |
+                   ((frame["visits_previous_30_days"] >= 3) &
+                    (frame["visits_last_30_days"] <= frame["visits_previous_30_days"] * 0.65)))
+        add("Declining attendance", "Visits have fallen materially versus the previous 30 days.", decline)
+        add("Previously consistent, now inactive",
+            "Previously attended at least 6 times in 30 days and has not visited in the last 7 days.",
+            (frame["visits_previous_30_days"] >= 6) &
+            (frame["visits_last_30_days"] <= 1) &
+            (frame["days_since_last_visit"] >= 7))
+    elif purpose == "Consistency recognition":
+        add("Attendance milestone", "At least 12 visits in the last 30 days.",
+            frame["visits_last_30_days"] >= 12)
+        add("Consistent attendance", "At least 8 visits in the last 30 days.",
+            frame["visits_last_30_days"].between(8, 11))
+        add("Improving consistency", "Attendance increased by at least 3 visits.",
+            frame["attendance_change"] >= 3)
+    elif purpose == "Seasonal greeting":
+        add("Current members", "Members in the current scored roster.", pd.Series(True, index=frame.index))
+    elif purpose == "Promotion":
+        add("Members with an active membership", "Members in the current scored roster; tailor the offer before approval.",
+            pd.Series(True, index=frame.index))
+    elif purpose == "Newsletter":
+        has_email = frame.get("email", pd.Series("", index=frame.index)).fillna("").astype(str).str.contains("@")
+        add("Members with an email address", "Email address is available; unsubscribe and marketing safeguards are checked at send time.",
+            has_email)
+    else:
+        add("All current members", "General purpose audience from the current scored roster.",
+            pd.Series(True, index=frame.index))
+
+    selected = frame.loc[used].copy()
+    return segments, selected
+
+
 def draft_message(member, purpose, gym_name):
     """Context-led starter copy. Owner must review before any send."""
     ctx = member_intelligence(member)
@@ -200,7 +266,7 @@ def _send_email_campaign(supabase, gym_id, campaign, recipients):
             subject = _clean(campaign.get("subject")).replace("{first}", first).replace("{gym}", _clean(campaign.get("gym_name")) or "your gym")
             body = _clean(campaign.get("body")).replace("{first}", first).replace("{gym}", _clean(campaign.get("gym_name")) or "your gym")
             ok, detail = gcamp.email_member(
-                supabase, gym_id, member.to_dict(), subject, body
+                supabase, gym_id, member.to_dict(), subject, body, category=campaign["category"]
             )
             if ok:
                 _record_event(supabase, gym_id, mid, campaign["id"], campaign["category"], "email", "sent", detail)
@@ -217,7 +283,7 @@ def _send_email_campaign(supabase, gym_id, campaign, recipients):
     return sent, skipped, failed
 
 
-def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
+def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial_section=None):
     st.markdown('<div class="section-label">SMART COMMUNICATIONS</div>', unsafe_allow_html=True)
     gw.page_header(
         "Smart Communications",
@@ -228,22 +294,168 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
         st.warning("No gym workspace is connected to this account.")
         return
 
-    # app.py passes the shared assess_members scoring function, not a DataFrame.
+    assess_fn = roster if callable(roster) else None
+    sections = ["Overview", "Automation", "Follow-ups", "Templates", "Campaigns", "Gym updates",
+                "Scheduled Messages", "Message History", "Communication Settings"]
+    if initial_section in sections:
+        st.session_state["smart_comms_section"] = initial_section
+    st.session_state.setdefault("smart_comms_section", "Overview")
+    selected = st.segmented_control("Communications", sections,
+                                    key="smart_comms_section",
+                                    label_visibility="collapsed")
+    selected = selected or "Overview"
+    st.markdown("---")
+
+    if selected == "Automation":
+        import gympulse_loyalty as gloyalty
+        gloyalty.render_auto(supabase, gym_id, owner_id)
+        return
+    if selected == "Follow-ups":
+        import gympulse_followups as fu
+        fu.render_followups(supabase, gym_id, assess_fn, st.session_state.get("user_name", ""), gym_name)
+        return
+    if selected == "Templates":
+        import gympulse_templates as gtemplates
+        gtemplates.render_templates(supabase, gym_id, assess_fn)
+        return
+    if selected == "Gym updates":
+        import gympulse_updates as gupdates
+        gupdates.render_updates(supabase, gym_id)
+        return
+
+    campaigns = _campaigns(supabase, gym_id)
+    events, messages, queue_rows = [], [], []
+    queue_available = True
+    member_names = {}
+    try:
+        events = (supabase.table(EVENT_TABLE).select("*").eq("gym_id", gym_id)
+                  .order("created_at", desc=True).limit(200).execute().data or [])
+    except Exception:
+        pass
+    try:
+        messages = (supabase.table("messages").select("*").eq("gym_id", gym_id)
+                    .order("created_at", desc=True).limit(500).execute().data or [])
+    except Exception:
+        pass
+    try:
+        queue_rows = (supabase.table("communication_queue").select("*").eq("gym_id", gym_id)
+                      .order("created_at", desc=True).limit(200).execute().data or [])
+    except Exception:
+        queue_available = False
+    try:
+        member_rows = (supabase.table("members").select("id,full_name").eq("gym_id", gym_id)
+                       .limit(2000).execute().data or [])
+        member_names = {str(m["id"]): _clean(m.get("full_name")) for m in member_rows}
+    except Exception:
+        member_names = {}
+
+    if selected == "Overview":
+        queue_sent = sum(1 for q in queue_rows if q.get("status") == "sent")
+        queue_failed = sum(1 for q in queue_rows if q.get("status") == "failed")
+        queue_pending = sum(1 for q in queue_rows if q.get("status") in ("queued", "processing"))
+        scheduled = sum(1 for q in queue_rows if q.get("status") == "queued")
+        pending = sum(1 for c in campaigns if c.get("status") in ("draft", "approved"))
+        if not queue_available:
+            st.warning("The background queue is not available yet. Run sql/smart_communications.sql followed by sql/smart_communications_queue.sql in Supabase.")
+        cols = st.columns(4)
+        cols[0].metric("Messages logged", len(messages))
+        cols[1].metric("Queued / processing", queue_pending)
+        cols[2].metric("Sent by queue", queue_sent)
+        cols[3].metric("Failed by queue", queue_failed)
+        st.markdown("#### Recent communication activity")
+        combined = []
+        for row in messages:
+            meta = row.get("meta") if isinstance(row.get("meta"), dict) else {}
+            combined.append({"created_at": row.get("created_at"), "member_id": row.get("member_id"),
+                             "member": member_names.get(str(row.get("member_id")), "Member"),
+                             "category": meta.get("category", "operational"), "channel": row.get("channel"),
+                             "status": row.get("status") or "sent", "detail": row.get("subject") or row.get("body") or "",
+                             "source": "Member message log"})
+        for row in events:
+            if row.get("status") == "sent":
+                continue
+            combined.append({"created_at": row.get("created_at"), "member_id": row.get("member_id"),
+                             "member": member_names.get(str(row.get("member_id")), "Member"),
+                             "category": row.get("category"), "channel": row.get("channel"),
+                             "status": row.get("status"), "detail": row.get("detail") or "",
+                             "source": row.get("source") or "Smart Communications"})
+        combined.sort(key=lambda x: str(x.get("created_at") or ""), reverse=True)
+        if combined:
+            frame = pd.DataFrame(combined[:100])
+            st.dataframe(frame, use_container_width=True, hide_index=True)
+        else:
+            st.info("No outbound member messages have been recorded yet.")
+        st.caption(f"{scheduled} queued message(s) · {pending} draft or approved campaign(s).")
+        return
+
+    if selected == "Scheduled Messages":
+        if not queue_available:
+            st.warning("Run sql/smart_communications.sql followed by sql/smart_communications_queue.sql in Supabase to enable background delivery.")
+        scheduled_rows = [q for q in queue_rows if q.get("status") in ("queued", "processing")]
+        if not scheduled_rows:
+            st.info("There are no queued or scheduled member messages.")
+        for item in scheduled_rows:
+            with st.container(border=True):
+                payload = item.get("payload") or {}
+                st.markdown(f"**{_clean(item.get('purpose'))}** · {_clean(item.get('status')).upper()}")
+                st.caption(f"{_clean(item.get('scheduled_for'))} · {_clean(item.get('channel')).upper()} · {_clean(item.get('category')).title()}")
+                st.write(_clean(payload.get("subject") or payload.get("template_name") or payload.get("body")))
+                if item.get("status") == "queued" and st.button("Cancel message", key=f"cancel_queue_{item['id']}"):
+                    supabase.table("communication_queue").update({"status": "cancelled", "updated_at": _now().isoformat()}).eq("id", item["id"]).eq("gym_id", gym_id).eq("status", "queued").execute()
+                    st.rerun()
+        return
+
+    if selected == "Message History":
+        combined = []
+        for row in messages:
+            meta = row.get("meta") if isinstance(row.get("meta"), dict) else {}
+            combined.append({"created_at": row.get("created_at"), "member_id": row.get("member_id"),
+                             "member": member_names.get(str(row.get("member_id")), "Member"),
+                             "category": meta.get("category", "operational"), "channel": row.get("channel"),
+                             "direction": row.get("direction"), "status": row.get("status") or "sent",
+                             "subject": row.get("subject") or "", "message": row.get("body") or "",
+                             "provider_id": row.get("provider_id"), "source": "Unified member message log"})
+        for row in events:
+            if row.get("status") == "sent":
+                continue
+            combined.append({"created_at": row.get("created_at"), "member_id": row.get("member_id"),
+                             "member": member_names.get(str(row.get("member_id")), "Member"),
+                             "category": row.get("category"), "channel": row.get("channel"),
+                             "direction": "out", "status": row.get("status"),
+                             "subject": "", "message": row.get("detail") or "",
+                             "provider_id": row.get("provider_id"), "source": row.get("source") or "Smart Communications"})
+        combined.sort(key=lambda x: str(x.get("created_at") or ""), reverse=True)
+        if combined:
+            st.dataframe(pd.DataFrame(combined[:500]), use_container_width=True, hide_index=True)
+        else:
+            st.info("No member communication has been recorded yet.")
+        st.caption("History combines the existing member inbox log (email, WhatsApp and SMS) with Smart Communications delivery events.")
+        return
+
+    if selected == "Communication Settings":
+        st.markdown("#### Channel availability")
+        st.write("Email delivery uses the gym's existing email configuration and unsubscribe controls.")
+        st.write("WhatsApp delivery remains governed by the existing Meta configuration, approved templates and member opt-out controls.")
+        st.markdown("#### Communication policy")
+        st.write("Operational notices must remain separate from marketing frequency limits. Marketing messages should respect member consent and unsubscribe preferences.")
+        st.info("Centralised channel preferences and per-member consent controls are part of the communications-engine migration; this page does not change member preferences yet.")
+        return
+
+    # Campaigns page: existing campaign builder and approval workflow.
     # Load the same scored roster used by Risk Radar and Payments & Renewals.
-    if callable(roster):
+    if callable(assess_fn):
         try:
-            roster, _missing_members = gw.load_roster(supabase, gym_id, roster)
+            roster, _missing_members = gw.load_roster(supabase, gym_id, assess_fn)
         except Exception as exc:
             st.error("Couldn't load member data for Smart Communications.")
             with st.expander("Technical details"):
                 st.code(str(exc))
             return
-
     if roster is None or not isinstance(roster, pd.DataFrame) or roster.empty:
-        st.info("Add members with an active membership before creating a communication.")
+        st.info("Add members before creating a campaign.")
         return
 
-    t_create, t_queue, t_rules = st.tabs(["Create communication", "Campaign history", "Communication rules"])
+    t_create, t_queue, t_rules, t_legacy = st.tabs(["Create communication", "Campaign history", "Communication rules", "Email campaigns"])
     with t_create:
         st.markdown("#### What do you need to communicate?")
         c1, c2 = st.columns(2)
@@ -259,17 +471,36 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
         if channel == "WhatsApp":
             st.caption("WhatsApp sends require an approved Meta template and member consent. This builder saves WhatsApp communications for review; it does not send free-form WhatsApp campaigns.")
 
-        audiences = {
-            "All active members": roster,
-            "Members away 14+ days": roster[pd.to_numeric(roster.get("days_since_last_visit"), errors="coerce").fillna(0) >= 14],
-            "High retention risk": roster[roster.get("risk_category", pd.Series("", index=roster.index)).astype(str).str.lower() == "high"],
-            "Renewal due within 14 days": roster[pd.to_numeric(roster.get("renewal_due_days"), errors="coerce").fillna(999).between(0, 14)],
-        }
-        audience_name = st.selectbox("Who should receive it?", list(audiences))
-        group = audiences[audience_name].copy()
+        st.markdown("#### Who should receive this?")
+        st.caption("GymPulse AI analyses the current member roster and recommends an audience based on the communication purpose.")
+        segments, recommended_group = recommend_audience(roster, purpose)
+        if segments:
+            segment_rows = [{"Recommended segment": item["name"], "Members": item["count"]} for item in segments]
+            st.dataframe(pd.DataFrame(segment_rows), use_container_width=True, hide_index=True)
+            st.write(f"**Recommended audience: {len(recommended_group)} members**")
+            with st.expander("Why these members?"):
+                for item in segments:
+                    st.markdown(f"**{item['name']} · {item['count']} members**")
+                    st.caption(item["reason"])
+            audience_mode = st.radio("Audience selection", ["Use recommended audience", "Adjust audience"], horizontal=True)
+        else:
+            st.info("No members currently match this purpose.")
+            audience_mode = "Adjust audience"
+        if audience_mode == "Adjust audience":
+            manual_options = {
+                "All current members": roster,
+                "Members away 14+ days": roster[pd.to_numeric(roster.get("days_since_last_visit"), errors="coerce").fillna(0) >= 14],
+                "High retention risk": roster[roster.get("risk_category", pd.Series("", index=roster.index)).astype(str).str.lower() == "high"],
+                "Renewal due within 14 days": roster[pd.to_numeric(roster.get("renewal_due_days"), errors="coerce").fillna(999).between(0, 14)],
+            }
+            audience_name = st.selectbox("Adjust recipient group", list(manual_options))
+            group = manual_options[audience_name].copy()
+        else:
+            group = recommended_group.copy()
+            audience_name = "AI recommended · " + purpose
         if category == MARKETING:
             group = group[group.get("email", pd.Series("", index=group.index)).fillna("").astype(str).str.contains("@")]
-        st.write(f"**{len(group)}** matching member(s) in this audience.")
+        st.write(f"**{len(group)}** matching member(s) will be included before final delivery safeguards.")
         if group.empty:
             st.info("No members currently match this audience.")
         sample = group.iloc[0].to_dict() if not group.empty else roster.iloc[0].to_dict()
@@ -293,7 +524,10 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
             st.write(body.replace("{first}", member_intelligence(row)["first"]).replace("{gym}", gym_name))
             st.caption("Review all member-specific details before sending. This is a draft, not an automatically generated final message.")
 
-        schedule_choice = st.radio("Next step", ["Save draft", "Approve for sending", "Schedule for later"], horizontal=True)
+        next_steps = ["Save draft", "Approve for sending"] + (["Schedule for later"] if channel == "Email" else [])
+        schedule_choice = st.radio("Next step", next_steps, horizontal=True)
+        if channel == "WhatsApp":
+            st.caption("WhatsApp sends are handled only through approved Meta templates and existing opt-out rules. Scheduled WhatsApp campaigns are disabled until template mapping is configured.")
         scheduled_for = None
         if schedule_choice == "Schedule for later":
             when_date = st.date_input("Scheduled date")
@@ -310,7 +544,30 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
                     "approved_at": _now().isoformat() if status == "approved" else None,
                 })
                 if saved:
-                    st.success(f"Saved as {status}.")
+                    if status == "scheduled" and channel.lower() == "email":
+                        import gympulse_communications as comms
+                        queued = 0
+                        queue_errors = []
+                        for _, recipient in group.iterrows():
+                            md = recipient.to_dict()
+                            try:
+                                comms.queue_email(
+                                    supabase, gym_id, md,
+                                    _clean(subject).replace("{first}", member_intelligence(md)["first"]).replace("{gym}", gym_name),
+                                    _clean(body).replace("{first}", member_intelligence(md)["first"]).replace("{gym}", gym_name),
+                                    category=category, purpose=purpose, scheduled_for=scheduled_for,
+                                    key=comms.idempotency_key("campaign", saved["id"], md.get("id"), "email"),
+                                    campaign_id=saved["id"])
+                                queued += 1
+                            except Exception as queue_error:
+                                queue_errors.append(str(queue_error))
+                        if queue_errors:
+                            st.warning(f"Campaign saved, but {len(queue_errors)} recipient(s) could not be queued. Check the queue before relying on this schedule.")
+                        st.success(f"Saved and queued for {queued} member(s). The background worker checks every five minutes.")
+                    elif status == "scheduled" and channel.lower() == "whatsapp":
+                        st.warning("WhatsApp campaigns are not automatically queued: only approved Meta templates can be sent outside the 24-hour service window. Save as a draft or schedule an email campaign.")
+                    else:
+                        st.success(f"Saved as {status}.")
                     st.rerun()
                 st.error("The campaign was not saved. Check the Smart Communications database migration.")
             except Exception as exc:
@@ -329,8 +586,10 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
                 if item.get("status") == "approved" and item.get("channel") == "email":
                     if st.button("Send approved email campaign", key=f"smart_send_{item['id']}", type="primary"):
                         group = roster.copy()
-                        audience_key = item.get("audience")
-                        if audience_key == "Members away 14+ days":
+                        audience_key = item.get("audience") or ""
+                        if str(audience_key).startswith("AI recommended"):
+                            _segments, group = recommend_audience(roster, item.get("purpose") or "")
+                        elif audience_key == "Members away 14+ days":
                             group = group[pd.to_numeric(group.get("days_since_last_visit"), errors="coerce").fillna(0) >= 14]
                         elif audience_key == "High retention risk":
                             group = group[group.get("risk_category", pd.Series("", index=group.index)).astype(str).str.lower() == "high"]
@@ -345,7 +604,11 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
                         st.success(f"Sent: {sent} · Skipped: {skipped} · Failed: {failed}")
                         st.rerun()
                 elif item.get("status") == "scheduled":
-                    st.caption("Scheduled and saved. Automatic scheduled dispatch requires the scheduler worker to be enabled; this queue will not send it early.")
+                    st.caption("Scheduled campaign recipients are placed into the background delivery queue when saved.")
+    with t_legacy:
+        import gympulse_campaigns as gcamp
+        gcamp.render_campaigns(supabase, gym_id, roster)
+
     with t_rules:
         st.markdown("#### Operational messages")
         st.write("Renewals, payment issues, closures and essential service updates take priority. Marketing cooldowns must never suppress these.")
@@ -357,4 +620,4 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
         st.write("Campaign sends are recorded per member to prevent duplicate sends on retry. Existing WhatsApp STOP and email unsubscribe handling remain authoritative.")
 
 
-__all__ = ["render", "member_intelligence", "draft_message", "recommend_channel"]
+__all__ = ["render", "member_intelligence", "draft_message", "recommend_channel", "recommend_audience"]

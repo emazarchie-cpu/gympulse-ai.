@@ -1,12 +1,12 @@
-"""The Sunday summary to members: their week at the gym, in one short email.
+"""The Sunday summary to members: queue their weekly gym activity email.
 
-Runs every Sunday evening from .github/workflows/weekly-summary.yml, only for gyms whose owner switched it on
-(Settings -> Preferences -> "Sunday summary to members"). Members who came get a well done with their numbers;
-members on a current plan who didn't come get a gentle nudge. Unsubscribed members, archived members and plans
-that ended more than 14 days ago are skipped. Email only for now (WhatsApp needs an approved template).
+Runs every Sunday evening from .github/workflows/weekly-summary.yml. The owner must enable
+Settings -> Preferences -> Sunday summary to members. This script only creates durable
+Smart Communications jobs; the central queue worker performs delivery and records history.
+Archived members, invalid addresses and plans ended more than 14 days ago are skipped.
 
-  python scripts/send_weekly_summary.py            # send
-  python scripts/send_weekly_summary.py --dry-run  # list what would be sent
+  python scripts/send_weekly_summary.py            # queue
+  python scripts/send_weekly_summary.py --dry-run  # list what would be queued
 """
 import argparse
 import logging
@@ -20,9 +20,9 @@ import gympulse_monitoring as gmon   # noqa: E402
 gmon.init("scheduled job")
 
 import pandas as pd                  # noqa: E402
-import streamlit as st               # noqa: E402
 
 import gympulse_admin as gadm        # noqa: E402
+import gympulse_communications as comms  # noqa: E402
 import gympulse_workspaces as gw     # noqa: E402
 
 
@@ -46,15 +46,13 @@ def main():
     if sc is None:
         print("Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.")
         return 1
-    import gympulse_campaigns as gcamp
     today = gw.today_local()
     week_start = today - timedelta(days=today.weekday())
-    sent = skipped = failed = 0
+    queued = skipped = failed = 0
     for g in sc.table("gyms").select("id, owner_id, business_name").execute().data or []:
         prof = (sc.table("profiles").select("*").eq("id", g["owner_id"]).limit(1).execute().data or [{}])[0]
         if not dict(dict(prof.get("settings") or {}).get("weekly_summary") or {}).get("on"):
             continue
-        st.session_state["user_profile"] = prof          # the gym's email look (gympulse_campaigns.brand)
         gym = gw._text(prof.get("business_name") or g.get("business_name"), "the gym")
         members = gw.fetch_all(sc.table("members").select("id, full_name, email, membership_end, archived")
                                .eq("gym_id", g["id"]).order("id"))
@@ -68,8 +66,12 @@ def main():
                 days.setdefault(r["member_id"], set()).add(t.tz_convert(gw.APP_TZ).date())
         for m in members:
             end = pd.to_datetime(m.get("membership_end"), errors="coerce")
-            if m.get("archived") or "@" not in gw._text(m.get("email")) or pd.isna(end) \
-                    or end.date() < today - timedelta(days=14):
+            if (
+                m.get("archived")
+                or "@" not in gw._text(m.get("email"))
+                or pd.isna(end)
+                or end.date() < today - timedelta(days=14)
+            ):
                 skipped += 1
                 continue
             d = days.get(m["id"], set())
@@ -82,15 +84,23 @@ def main():
             first = (gw._text(m.get("full_name")).split() or ["there"])[0]
             subject = (f"Your week: {visits} visit{'s' if visits != 1 else ''}" if visits
                        else "Let's get back on track this week")
+            body = body_for(first, visits, last, month, gym)
             if args.dry_run:
                 print(f"  {gym}: {m['full_name']} <{m['email']}>: {subject}")
-                sent += 1
+                queued += 1
                 continue
-            ok, _msg = gcamp.email_member(sc, g["id"], m, subject, body_for(first, visits, last, month, gym))
-            sent += ok
-            failed += not ok
-    print(f"Done: {sent} {'would send' if args.dry_run else 'sent'}, {skipped} skipped, {failed} not sent.")
-    return 0
+            try:
+                comms.queue_email(
+                    sc, g["id"], m, subject, body,
+                    category="marketing", purpose="Weekly member engagement summary",
+                    key=comms.idempotency_key(g["id"], m["id"], "weekly-summary", week_start.isoformat()),
+                )
+                queued += 1
+            except Exception as error:
+                print(f"  Could not queue {m.get('full_name')}: {error}")
+                failed += 1
+    print(f"Done: {queued} {'would queue' if args.dry_run else 'queued'}, {skipped} skipped, {failed} failed to queue.")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
