@@ -317,7 +317,7 @@ def process_queue(supabase, *, limit=50, dry_run=False, logger=print):
                         "status": "queued", "next_attempt_at": next_at.isoformat(),
                         "last_error": str(detail)[:500], "locked_at": None, "lock_token": None,
                         "updated_at": now_utc().isoformat(),
-                    }).eq("id", job["id"]).eq("lock_token", job["lock_token"]).execute()
+                    }).eq("id", job["id"]).eq("status", "processing").eq("lock_token", job["lock_token"]).execute()
                 else:
                     totals["skipped" if permanent else "failed"] += 1
                     final_status = "skipped" if permanent else "failed"
@@ -326,7 +326,7 @@ def process_queue(supabase, *, limit=50, dry_run=False, logger=print):
                     supabase.table(QUEUE_TABLE).update({
                         "status": final_status, "last_error": str(detail)[:500],
                         "locked_at": None, "lock_token": None, "updated_at": now_utc().isoformat(),
-                    }).eq("id", job["id"]).eq("lock_token", job["lock_token"]).execute()
+                    }).eq("id", job["id"]).eq("status", "processing").eq("lock_token", job["lock_token"]).execute()
         except Exception as exc:
             attempts = int(job.get("attempts") or 1)
             retry = attempts < int(job.get("max_attempts") or 5)
@@ -338,14 +338,14 @@ def process_queue(supabase, *, limit=50, dry_run=False, logger=print):
                     "status": "queued", "next_attempt_at": next_at.isoformat(),
                     "last_error": str(exc)[:500], "locked_at": None, "lock_token": None,
                     "updated_at": now_utc().isoformat(),
-                }).eq("id", job["id"]).eq("lock_token", job["lock_token"]).execute()
+                }).eq("id", job["id"]).eq("status", "processing").eq("lock_token", job["lock_token"]).execute()
             else:
                 totals["failed"] += 1
                 _mark_auto_message(supabase, job, "failed")
                 supabase.table(QUEUE_TABLE).update({
                     "status": "failed", "last_error": str(exc)[:500],
                     "locked_at": None, "lock_token": None, "updated_at": now_utc().isoformat(),
-                }).eq("id", job["id"]).eq("lock_token", job["lock_token"]).execute()
+                }).eq("id", job["id"]).eq("status", "processing").eq("lock_token", job["lock_token"]).execute()
     # Close scheduled campaigns only when every recipient job has reached a terminal state.
     campaign_ids = {r.get("campaign_id") for r in rows if r.get("campaign_id")}
     for campaign_id in campaign_ids:
