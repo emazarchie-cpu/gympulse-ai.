@@ -789,8 +789,8 @@ def render_auto(supabase, gym_id, owner_id):
                                format_func=lambda v: "Every 3 months" if v == "quarter" else "Every month")
             cap = st.number_input("Most emails in one day", 10, 500, int(auto["daily_cap"]),
                                   help="A limit so you don't send too many at once. The free email plan allows 100 a day.")
-        if st.form_submit_button("Save", type="primary"):
-            gg._save_settings(supabase, owner_id, {"auto_messages": {
+        if st.form_submit_button("Save", type="primary", use_container_width=True):
+            saved = gg._save_settings(supabase, owner_id, {"auto_messages": {
                 "renewal": {"on": bool(r_on), "days": int(r_days), "on_day": bool(r_day), "lapsed": bool(r_lap),
                             "lapsed_days": int(r_lap_days)},
                 "missed": {"on": bool(m_on), "days": int(m_days), "pause": bool(pause_on)},
@@ -800,7 +800,8 @@ def render_auto(supabase, gym_id, owner_id):
                 "pulse": {"on": bool(hp_on), "freq": hp_freq},
                 "reward": {"on": bool(rw_on)}, "daily_cap": int(cap)},
                 "chase": {"on": bool(ch_on), "wait": int(ch_wait)}}, "Automatic messages saved.")
-            st.rerun()
+            if saved:
+                st.rerun()
     import gympulse_whatsapp as gwa
     gwa.render_gym_setting(supabase, owner_id, gym_id)
     if not any(auto[k]["on"] for k in AUTO_KINDS):
