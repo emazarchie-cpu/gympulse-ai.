@@ -60,4 +60,55 @@ grant select, insert, update on public.communication_queue to authenticated;
 grant all on public.communication_queue to service_role;
 grant all on public.communication_events to service_role;
 
+-- Context changes invalidate stale follow-ups before the worker can send them.
+create or replace function public.gp_cancel_member_communication_jobs()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $
+begin
+    if tg_table_name = 'checkins' then
+        update public.communication_queue
+           set status = 'cancelled', locked_at = null, lock_token = null,
+               last_error = 'Cancelled because the member checked in again.',
+               updated_at = now()
+         where gym_id = new.gym_id and member_id = new.member_id
+           and status in ('queued', 'processing')
+           and (
+               payload ->> 'auto_kind' = 'missed'
+               or purpose ilike '%attendance%'
+               or purpose ilike '%win-back%'
+               or purpose ilike '%missed%'
+           );
+    elsif tg_table_name = 'members'
+          and new.membership_end is distinct from old.membership_end
+          and new.membership_end is not null
+          and new.membership_end >= current_date then
+        update public.communication_queue
+           set status = 'cancelled', locked_at = null, lock_token = null,
+               last_error = 'Cancelled because the member renewed or their membership dates changed.',
+               updated_at = now()
+         where gym_id = new.gym_id and member_id = new.id
+           and status in ('queued', 'processing')
+           and (
+               payload ->> 'auto_kind' = 'renewal'
+               or purpose ilike '%renewal%'
+               or purpose ilike '%membership renewal%'
+           );
+    end if;
+    return new;
+end;
+$;
+
+drop trigger if exists gp_cancel_communication_on_checkin on public.checkins;
+create trigger gp_cancel_communication_on_checkin
+after insert on public.checkins
+for each row execute function public.gp_cancel_member_communication_jobs();
+
+drop trigger if exists gp_cancel_communication_on_renewal on public.members;
+create trigger gp_cancel_communication_on_renewal
+after update of membership_end on public.members
+for each row execute function public.gp_cancel_member_communication_jobs();
+
 commit;
