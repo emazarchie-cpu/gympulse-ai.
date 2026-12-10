@@ -229,7 +229,7 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
         return
 
     assess_fn = roster if callable(roster) else None
-    sections = ["Overview", "Automation", "Follow-ups", "Templates", "Campaigns",
+    sections = ["Overview", "Automation", "Follow-ups", "Templates", "Campaigns", "Gym updates",
                 "Scheduled Messages", "Message History", "Communication Settings"]
     if initial_section in sections:
         st.session_state["smart_comms_section"] = initial_section
@@ -251,6 +251,10 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
     if selected == "Templates":
         import gympulse_templates as gtemplates
         gtemplates.render_templates(supabase, gym_id, assess_fn)
+        return
+    if selected == "Gym updates":
+        import gympulse_updates as gupdates
+        gupdates.render_updates(supabase, gym_id)
         return
 
     # app.py passes the shared assess_members scoring function, not a DataFrame.
@@ -331,7 +335,7 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
         return
 
     # Campaigns page: existing campaign builder and approval workflow.
-    t_create, t_queue, t_rules = st.tabs(["Create communication", "Campaign history", "Communication rules"])
+    t_create, t_queue, t_rules, t_legacy = st.tabs(["Create communication", "Campaign history", "Communication rules", "Email campaigns"])
     with t_create:
         st.markdown("#### What do you need to communicate?")
         c1, c2 = st.columns(2)
@@ -434,6 +438,10 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
                         st.rerun()
                 elif item.get("status") == "scheduled":
                     st.caption("Scheduled and saved. Automatic scheduled dispatch requires the scheduler worker to be enabled; this queue will not send it early.")
+    with t_legacy:
+        import gympulse_campaigns as gcamp
+        gcamp.render_campaigns(supabase, gym_id, roster)
+
     with t_rules:
         st.markdown("#### Operational messages")
         st.write("Renewals, payment issues, closures and essential service updates take priority. Marketing cooldowns must never suppress these.")
