@@ -586,8 +586,10 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
                 if item.get("status") == "approved" and item.get("channel") == "email":
                     if st.button("Send approved email campaign", key=f"smart_send_{item['id']}", type="primary"):
                         group = roster.copy()
-                        audience_key = item.get("audience")
-                        if audience_key == "Members away 14+ days":
+                        audience_key = item.get("audience") or ""
+                        if str(audience_key).startswith("AI recommended"):
+                            _segments, group = recommend_audience(roster, item.get("purpose") or "")
+                        elif audience_key == "Members away 14+ days":
                             group = group[pd.to_numeric(group.get("days_since_last_visit"), errors="coerce").fillna(0) >= 14]
                         elif audience_key == "High retention risk":
                             group = group[group.get("risk_category", pd.Series("", index=group.index)).astype(str).str.lower() == "high"]
