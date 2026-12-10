@@ -159,7 +159,7 @@ def _record_event(supabase, gym_id, member_id, campaign_id, category, channel, s
 def _save_campaign(supabase, gym_id, owner_id, payload):
     row = {
         "gym_id": gym_id, "owner_id": owner_id,
-        "name": payload["name"], "category": payload["category"],
+        "name": payload["name"], "gym_name": payload.get("gym_name", ""), "category": payload["category"],
         "purpose": payload["purpose"], "channel": payload["channel"],
         "subject": payload["subject"], "body": payload["body"],
         "audience": payload["audience"], "status": payload["status"],
@@ -290,7 +290,7 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
                       "Schedule for later": "scheduled"}[schedule_choice]
             try:
                 saved = _save_campaign(supabase, gym_id, owner_id, {
-                    "name": name.strip(), "category": category, "purpose": purpose,
+                    "name": name.strip(), "gym_name": gym_name, "category": category, "purpose": purpose,
                     "channel": channel.lower(), "subject": subject.strip(), "body": body.strip(),
                     "audience": audience_name, "status": status, "scheduled_for": scheduled_for,
                     "approved_at": _now().isoformat() if status == "approved" else None,
