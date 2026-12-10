@@ -135,13 +135,13 @@ def send_whatsapp(digits, body, use_template=False):
 
 
 def log_message(supabase, gym_id, member_id, channel, direction, body,
-                subject=None, status="sent", provider_id=None):
+                subject=None, status="sent", provider_id=None, meta=None):
     try:
         supabase.table("messages").insert({
             "gym_id": gym_id, "member_id": member_id, "channel": channel,
             "direction": direction, "subject": subject, "body": body,
             "status": status, "provider_id": provider_id or None,
-            "is_read": direction == "out"}).execute()
+            "is_read": direction == "out", "meta": meta or {}}).execute()
         return True
     except Exception:
         return False
