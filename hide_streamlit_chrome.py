@@ -55,12 +55,12 @@ SPLASH = (
     # first real content on pages without them; 30 s at most whatever happens. A page that marks itself
     # .gp-hold (a form still being built) stays hidden until it adds .gp-done.
     "function check(){if(d.querySelector('.gp-hold')&&!d.querySelector('.gp-done'))return;"
-    # On the public homepage, keep the logo visible until the real interactive landing page
-    # has injected its styles. The SEO prerender is hidden behind the splash and is never shown.
-    "if(!location.search&&!d.querySelector('.gp-css-ready'))return;"
+    # On the public homepage, reveal the pre-rendered first paint immediately instead of
+    # making visitors wait behind the logo while Streamlit boots. Other routes retain the splash.
+    "if(!location.search&&d.querySelector('#gp-pre')){ready();return}"
     "if(d.querySelector('.gp-css-ready')){ready();return}"
     "if(!t&&d.querySelector('[data-testid=\"stMain\"] :is(h1,h2,h3,button,input,img)'))t=setTimeout(ready,1500)}"
-    "new MutationObserver(check).observe(h,{childList:true,subtree:true});setTimeout(function(){if(!location.search&&!d.querySelector('.gp-css-ready')){if(s)s.innerHTML=`<div style='max-width:320px;padding:24px;text-align:center;color:#F4F7FB;font:500 15px Inter,Arial,sans-serif'><img src='/gympulse-icon-v4-192.png' alt='' style='width:56px;height:56px'><p>GymPulse AI is taking longer than expected to load.</p><button onclick='location.reload()' style='padding:12px 20px;border:0;border-radius:10px;background:#B7F34A;color:#0B1020;font-weight:700'>Tap to retry</button></div>`;return}ready()},30000)})()</script>"
+    "new MutationObserver(check).observe(h,{childList:true,subtree:true});setTimeout(ready,30000)})()</script>"
 )
 # Site ownership tags read by crawlers in the page <head> (raw HTML, before any script runs).
 # Meta domain verification for usegympulseai.com (Business settings -> Brand safety -> Domains).
