@@ -155,6 +155,18 @@ def dispatch(supabase, job):
     if not member or member.get("archived"):
         return False, "Member no longer exists or is archived.", None
     payload = job.get("payload") or {}
+    # A provider may have accepted a message immediately before a worker crash.
+    prior = (supabase.table("messages").select("provider_id")
+             .contains("meta", {"queue_id": str(job.get("id"))}).limit(1).execute().data or [])
+    if prior:
+        return True, "Already delivered by an earlier queue attempt.", prior[0].get("provider_id")
+    if job["category"] == "marketing":
+        since = (now_utc() - timedelta(days=7)).isoformat()
+        recent = (supabase.table(EVENT_TABLE).select("id").eq("gym_id", job["gym_id"])
+                  .eq("member_id", job["member_id"]).eq("category", "marketing")
+                  .eq("status", "sent").gte("created_at", since).limit(1).execute().data or [])
+        if recent:
+            return False, "Marketing frequency cap: a marketing message was sent within the last seven days.", None
     if job["category"] == "marketing":
         if job["channel"] == "email" and member.get("email_opt_out"):
             return False, "Member has unsubscribed from email.", None
@@ -200,7 +212,7 @@ def dispatch(supabase, job):
                          payload.get("body") or f"Template: {payload['template_name']}",
                          provider_id, digits, {"template": payload["template_name"],
                                                 "kind": "smart_communications_queue",
-                                                "queue_id": str(job.get("id")), **(payload.get("meta") or {})})
+                                                "queue_id": str(job.get("id")), "category": job["category"], **(payload.get("meta") or {})})
             return True, "WhatsApp template sent.", provider_id
         except Exception as wa_error:
             if member.get("email"):
@@ -275,7 +287,7 @@ def process_queue(supabase, *, limit=50, dry_run=False, logger=print):
             else:
                 permanent = any(x in str(detail).lower() for x in (
                     "unsubscribed", "opted out", "no valid", "no email", "archived",
-                    "no longer exists", "requires a recorded", "not configured"))
+                    "no longer exists", "requires a recorded", "not configured", "frequency cap"))
                 attempts = int(job.get("attempts") or 1)
                 retry = not permanent and attempts < int(job.get("max_attempts") or 5)
                 if retry:
