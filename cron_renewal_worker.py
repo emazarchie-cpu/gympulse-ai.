@@ -110,42 +110,29 @@ def automate_daily_expiry_payouts(dry_run=False):
                           f"Renew securely through Paystack here: {link} "
                           "Your membership updates automatically after Paystack confirms payment.")
 
-            sent_channels = []
-            if not member.get("whatsapp_opt_out"):
-                ok, info = gwa.send_member(
-                    supabase=sc, gym_id=gym_id, m=member, kind="renewal",
-                    ref=ref, subject="Membership renewal due today", body="",
-                    buttons=[], profile=profile or {"business_name": biz},
-                )
-                if ok:
-                    sent_channels.append("WhatsApp")
-                    _tag_latest_outgoing(sc, mid, ref)
-                else:
-                    logging.warning("WhatsApp renewal reminder failed for %s: %s",
-                                    member.get("full_name"), info)
-
+            import gympulse_communications as comms
+            queued_channels = []
+            if not member.get("whatsapp_opt_out") and gwa.to_digits(member.get("phone")):
+                comms.enqueue(
+                    sc, gym_id=gym_id, member_id=mid, channel="whatsapp", category="operational",
+                    purpose="Membership renewal due today", payload={
+                        "automation_kind": "renewal", "auto_ref": ref, "subject": "Membership renewal due today",
+                        "body": "", "buttons": [],
+                    }, key=comms.idempotency_key("expiry-renewal", mid, today_iso, "whatsapp"))
+                queued_channels.append("WhatsApp")
             if member.get("email"):
-                try:
-                    import gympulse_campaigns as gcamp
-                    ok, info = gcamp.email_member(
-                        sc, gym_id, member, f"Your membership at {biz} renews today", email_body
-                    )
-                    if ok:
-                        sent_channels.append("email")
-                        _tag_latest_outgoing(sc, mid, ref)
-                    else:
-                        logging.warning("Email renewal reminder unavailable for %s: %s",
-                                        member.get("full_name"), info)
-                except Exception:
-                    logging.exception("Email renewal reminder failed for %s", mid)
-
-            if sent_channels:
+                comms.queue_email(
+                    sc, gym_id, member, f"Your membership at {biz} renews today", email_body,
+                    category="operational", purpose="Membership renewal due today",
+                    key=comms.idempotency_key("expiry-renewal", mid, today_iso, "email"))
+                queued_channels.append("email")
+            if queued_channels:
                 sent += 1
-                logging.info("Renewal options sent to %s via %s",
-                             member.get("full_name"), " and ".join(sent_channels))
+                logging.info("Renewal reminder queued for %s via %s",
+                             member.get("full_name"), " and ".join(queued_channels))
             else:
-                failed_messages += 1
-                logging.error("No renewal reminder channel succeeded for %s", member.get("full_name"))
+                skipped += 1
+                logging.info("No permitted renewal reminder channel for %s", member.get("full_name"))
         except Exception:
             failed_messages += 1
             logging.exception("Renewal message failed for member %s", mid)
