@@ -1524,11 +1524,11 @@ def landing3_top(lockup_uri):
         <div class="l3-links"><a href="#how" target="_self">How it works</a><a href="#calculator" target="_self">Calculator</a>
         <a href="#pricing" target="_self">Pricing</a><a href="#get-started" target="_self">Sign in</a></div></div>
       <div class="l3-hero">
-        <p class="l3-k">Member retention for Nigerian gyms</p>
-        <div class="l3-h1 l3-serif" role="heading" aria-level="1">Members don't cancel. <em>They stop coming.</em></div>
+        <p class="l3-k">Member retention and operating management software for Nigerian gyms</p>
+        <div class="l3-h1 l3-serif" role="heading" aria-level="1">Run your gym better. <em>Keep more members.</em></div>
         <div class="l3-demo">{_l3_strip("110101101101101011000000000000")}
           <div class="l3-axis"><span>1 Oct</span><span>Last visit 18 Oct</span><span>Today</span></div></div>
-        <p class="l3-lead">GymPulse AI spots the gaps in your check-ins and tells you who to call, while one call is still enough.</p>
+        <p class="l3-lead">Manage members, check-ins, payments, renewals and staff workflows in one place. Risk Radar helps your team spot members drifting away and act before they leave.</p>
         <div class="l3-cta"><a class="l3-btn" href="?start=1" target="_self">Start your free trial</a></div>
       </div>
       <div class="l3-works"><small>Works alongside what your gym already uses</small>

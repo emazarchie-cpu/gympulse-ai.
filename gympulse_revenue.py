@@ -203,17 +203,19 @@ def record_payment(supabase, gym_id, member_id, name, amount, plan, start, metho
     # 3. a confirmed payment is what closes the play as Retained
     msg = (f"Joining payment saved. {name} is active until {new_end:%d %b %Y}." if first
            else f"Renewal saved. {name} is active until {new_end:%d %b %Y}.")
-    if play:
+    if play and saved:
         if play.get("status") != "Done":
             gw.close_action(supabase, play["id"], "Retained",
                             (gw._text(play.get("note")) + " · " if play.get("note") else "")
                             + f"Renewed: {float(amount):,.0f} paid on {paid_on:%d %b}.")
-        msg += (f" Credited to their {play['action_type']} play." if saved
-                else f" Their {play['action_type']} play is marked Retained.")
+        msg += f" Credited to their {play['action_type']} play."
+    elif play and not saved:
+        # Never mark a retention play as successful when its payment row failed.
+        msg += f" Payment history could not be saved; their {play['action_type']} play remains open for review."
     if kind == "recovered":
         msg += " Recorded as recovered revenue (their membership had lapsed)."
     if not saved:
-        msg += " Run sql/phase3_revenue.sql to keep a full payment history."
+        msg += " Payment history could not be saved; this payment needs reconciliation."
     gw.bump_data_version()
     return msg
 

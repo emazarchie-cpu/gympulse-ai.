@@ -197,10 +197,16 @@ async def paystack_webhook(request: Request):
                 age_seconds = 0
             if age_seconds < 600:
                 return {"received": True, "duplicate": True, "processing": True}
-        sb.table("paystack_webhook_events").update({
+        # Claim a retry with compare-and-set semantics. Without matching the
+        # observed status and timestamp, two stale retries could both take over
+        # the same event and apply its side effects concurrently.
+        claim = (sb.table("paystack_webhook_events").update({
             "status": "processing", "payload": audit_payload,
             "received_at": datetime.now(timezone.utc).isoformat(), "error": None,
-        }).eq("event_key", key).execute()
+        }).eq("event_key", key).eq("status", prior.get("status"))
+          .eq("received_at", prior.get("received_at")).select("event_key").execute().data or [])
+        if not claim:
+            return {"received": True, "duplicate": True, "processing": True}
 
     try:
         metadata = data.get("metadata") or {}
