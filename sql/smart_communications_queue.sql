@@ -93,9 +93,7 @@ begin
           from cancelled
         on conflict (queue_id, status) where queue_id is not null do nothing;
     elsif tg_table_name = 'members'
-          and new.membership_end is distinct from old.membership_end
-          and new.membership_end is not null
-          and new.membership_end >= current_date then
+          and new.membership_end is distinct from old.membership_end then
         with cancelled as (
             update public.communication_queue
                set status = 'cancelled', locked_at = null, lock_token = null,
