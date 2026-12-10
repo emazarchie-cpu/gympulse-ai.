@@ -25,8 +25,13 @@ def main():
         logging.error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required.")
         return 1
     client = create_client(url, key)
-    totals = communications.process_queue(client, limit=args.limit, dry_run=args.dry_run,
-                                          logger=logging.info)
+    try:
+        totals = communications.process_queue(client, limit=args.limit, dry_run=args.dry_run,
+                                              logger=logging.info)
+    except Exception as error:
+        logging.error("Communication queue is unavailable. Run sql/smart_communications.sql and "
+                      "sql/smart_communications_queue.sql in Supabase: %s", error)
+        return 1
     return 1 if totals["failed"] else 0
 
 
