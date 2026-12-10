@@ -546,7 +546,7 @@ def send_due(supabase, gym_id, profile=None, dry_run=False, log=print, door_only
         use_sms = False
         if not (use_wa or use_email):
             import gympulse_sms as gsms
-            use_sms = gsms.ready() and bool(gsms.digits(m.get("phone"))) and mid not in opted
+            use_sms = category == "operational" and gsms.ready() and bool(gsms.digits(m.get("phone"))) and mid not in opted
         if not (use_wa or use_email or use_sms):
             skipped += 1
             continue
