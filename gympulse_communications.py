@@ -301,7 +301,7 @@ def process_queue(supabase, *, limit=50, dry_run=False, logger=print):
                     "status": "sent", "provider_id": provider_id, "last_error": None,
                     "sent_at": now_utc().isoformat(), "updated_at": now_utc().isoformat(),
                     "locked_at": None, "lock_token": None,
-                }).eq("id", job["id"]).eq("lock_token", job["lock_token"]).execute()
+                }).eq("id", job["id"]).eq("status", "processing").eq("lock_token", job["lock_token"]).execute()
             else:
                 permanent = any(x in str(detail).lower() for x in (
                     "unsubscribed", "opted out", "no valid", "no email", "archived",
