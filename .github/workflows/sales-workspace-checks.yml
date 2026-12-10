@@ -33,6 +33,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - name: Compile changed Python modules
-        run: python -m py_compile app.py gympulse_admin.py gympulse_sales.py gympulse_sales_crm.py gympulse_milestones.py scripts/send_sales_weekly.py gympulse_communications.py gympulse_smart_comms.py gympulse_campaigns.py gympulse_followups.py gympulse_whatsapp.py gympulse_loyalty.py gympulse_memberpay.py cron_renewal_worker.py scripts/process_communication_queue.py scripts/send_auto_messages.py
+      - name: Compile Python modules and run communications queue tests
+        run: |
+          python -m py_compile app.py gympulse_admin.py gympulse_sales.py gympulse_sales_crm.py gympulse_milestones.py scripts/send_sales_weekly.py gympulse_communications.py gympulse_smart_comms.py gympulse_campaigns.py gympulse_followups.py gympulse_whatsapp.py gympulse_loyalty.py gympulse_memberpay.py cron_renewal_worker.py scripts/process_communication_queue.py scripts/send_auto_messages.py
           python -m unittest discover -s tests -p "test_communications_queue.py"
