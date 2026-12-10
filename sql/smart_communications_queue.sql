@@ -37,6 +37,8 @@ create index if not exists communication_queue_due_idx
     where status in ('queued','processing');
 create index if not exists communication_queue_gym_idx
     on public.communication_queue(gym_id, created_at desc);
+create unique index if not exists communication_events_queue_status_uidx
+    on public.communication_events(queue_id, status) where queue_id is not null;
 
 alter table public.communication_queue enable row level security;
 drop policy if exists communication_queue_owner_read on public.communication_queue;
@@ -69,33 +71,51 @@ set search_path = public
 as $
 begin
     if tg_table_name = 'checkins' then
-        update public.communication_queue
-           set status = 'cancelled', locked_at = null, lock_token = null,
-               last_error = 'Cancelled because the member checked in again.',
-               updated_at = now()
-         where gym_id = new.gym_id and member_id = new.member_id
-           and status in ('queued', 'processing')
-           and (
-               payload ->> 'auto_kind' = 'missed'
-               or purpose ilike '%attendance%'
-               or purpose ilike '%win-back%'
-               or purpose ilike '%missed%'
-           );
+        with cancelled as (
+            update public.communication_queue
+               set status = 'cancelled', locked_at = null, lock_token = null,
+                   last_error = 'Cancelled because the member checked in again.',
+                   updated_at = now()
+             where gym_id = new.gym_id and member_id = new.member_id
+               and status in ('queued', 'processing')
+               and (
+                   payload ->> 'auto_kind' = 'missed'
+                   or purpose ilike '%attendance%'
+                   or purpose ilike '%win-back%'
+                   or purpose ilike '%missed%'
+               )
+            returning id, gym_id, member_id, campaign_id, channel, category
+        )
+        insert into public.communication_events
+            (gym_id, member_id, campaign_id, category, channel, status, detail, source, queue_id, created_at)
+        select gym_id, member_id, campaign_id, category, channel, 'skipped',
+               'Cancelled because the member checked in again.', 'queue', id, now()
+          from cancelled
+        on conflict (queue_id, status) where queue_id is not null do nothing;
     elsif tg_table_name = 'members'
           and new.membership_end is distinct from old.membership_end
           and new.membership_end is not null
           and new.membership_end >= current_date then
-        update public.communication_queue
-           set status = 'cancelled', locked_at = null, lock_token = null,
-               last_error = 'Cancelled because the member renewed or their membership dates changed.',
-               updated_at = now()
-         where gym_id = new.gym_id and member_id = new.id
-           and status in ('queued', 'processing')
-           and (
-               payload ->> 'auto_kind' = 'renewal'
-               or purpose ilike '%renewal%'
-               or purpose ilike '%membership renewal%'
-           );
+        with cancelled as (
+            update public.communication_queue
+               set status = 'cancelled', locked_at = null, lock_token = null,
+                   last_error = 'Cancelled because the member renewed or their membership dates changed.',
+                   updated_at = now()
+             where gym_id = new.gym_id and member_id = new.id
+               and status in ('queued', 'processing')
+               and (
+                   payload ->> 'auto_kind' = 'renewal'
+                   or purpose ilike '%renewal%'
+                   or purpose ilike '%membership renewal%'
+               )
+            returning id, gym_id, member_id, campaign_id, channel, category
+        )
+        insert into public.communication_events
+            (gym_id, member_id, campaign_id, category, channel, status, detail, source, queue_id, created_at)
+        select gym_id, member_id, campaign_id, category, channel, 'skipped',
+               'Cancelled because the member renewed or their membership dates changed.', 'queue', id, now()
+          from cancelled
+        on conflict (queue_id, status) where queue_id is not null do nothing;
     end if;
     return new;
 end;
