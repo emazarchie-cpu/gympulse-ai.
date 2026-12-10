@@ -569,13 +569,13 @@ def send_due(supabase, gym_id, profile=None, dry_run=False, log=print, door_only
             if use_email:
                 comms.queue_email(
                     supabase, gym_id, m, subject, body, category=category,
-                    purpose=f"Automatic {kind}",
+                    purpose=f"Automatic {kind}", auto_kind=kind, auto_ref=ref,
                     key=comms.idempotency_key("auto", gym_id, mid, kind, ref, "email"))
                 queued_channels.append("email")
             if use_sms:
                 comms.queue_sms(
                     supabase, gym_id, m, body, category=category,
-                    purpose=f"Automatic {kind}",
+                    purpose=f"Automatic {kind}", auto_kind=kind, auto_ref=ref,
                     key=comms.idempotency_key("auto", gym_id, mid, kind, ref, "sms"))
                 queued_channels.append("SMS")
             if queued_channels:
