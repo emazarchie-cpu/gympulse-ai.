@@ -295,7 +295,9 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
                              "status": row.get("status") or "sent", "detail": row.get("subject") or row.get("body") or "",
                              "source": "Member message log"})
         for row in events:
-            if row.get("status") == "sent":\n                continue\n            combined.append({"created_at": row.get("created_at"), "member_id": row.get("member_id"),
+            if row.get("status") == "sent":
+                continue
+            combined.append({"created_at": row.get("created_at"), "member_id": row.get("member_id"),
                              "category": row.get("category"), "channel": row.get("channel"),
                              "status": row.get("status"), "detail": row.get("detail") or "",
                              "source": row.get("source") or "Smart Communications"})
