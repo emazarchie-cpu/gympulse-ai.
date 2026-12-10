@@ -1299,9 +1299,11 @@ if st.session_state.auth_user is None:
     )
 
     # Landing: navigation, hero and live product preview
-    st.markdown("<style>" + gd.LANDING3_CSS + "</style><span class=\"gp-css-ready\"></span>", unsafe_allow_html=True)
+    st.markdown("<style>" + gd.LANDING3_CSS + "</style>", unsafe_allow_html=True)
     html(gd.landing3_top(lockup_data_uri(900)))
     html(gd.landing3_story())
+    # Release the public-homepage splash only after the real landing hero and story are rendered.
+    st.markdown("<span class=\"gp-css-ready\"></span>", unsafe_allow_html=True)
     try:
         import gympulse_landing as glanding
         glanding.render_calculator()
