@@ -66,8 +66,12 @@ def main():
                 days.setdefault(r["member_id"], set()).add(t.tz_convert(gw.APP_TZ).date())
         for m in members:
             end = pd.to_datetime(m.get("membership_end"), errors="coerce")
-            if m.get("archived") or "@" not in gw._text(m.get("email")) or pd.isna(end) \\
-                    or end.date() < today - timedelta(days=14):
+            if (
+                m.get("archived")
+                or "@" not in gw._text(m.get("email"))
+                or pd.isna(end)
+                or end.date() < today - timedelta(days=14)
+            ):
                 skipped += 1
                 continue
             d = days.get(m["id"], set())
