@@ -386,12 +386,13 @@ def send_member(supabase, gym_id, m, kind, ref, subject, body, buttons, profile=
     try:
         wamid = send_template(digits, name, params, payloads, url_suffix=url_suffix)
     except Exception as error:
-        return _sms_instead(supabase, gym_id, m, kind, body, str(error), queue_id=queue_id)
+        return _sms_instead(supabase, gym_id, m, kind, body, str(error), queue_id=queue_id, allow_sms_fallback=allow_sms_fallback)
     text = TEMPLATES[name]["body"]
     for i, p in enumerate(params, 1):
         text = text.replace("{{%d}}" % i, _clean(p))
     log(supabase, gym_id, m["id"], text, wamid, digits,
         {"kind": kind, "template": name, "actions": actions, "source_ref": str(ref or ""),
+         "category": TEMPLATES[name].get("category", "UTILITY").lower(),
          **({"queue_id": str(queue_id)} if queue_id else {})})
     return True, wamid
 
