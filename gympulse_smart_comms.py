@@ -217,7 +217,7 @@ def _send_email_campaign(supabase, gym_id, campaign, recipients):
     return sent, skipped, failed
 
 
-def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
+def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial_section=None):
     st.markdown('<div class="section-label">SMART COMMUNICATIONS</div>', unsafe_allow_html=True)
     gw.page_header(
         "Smart Communications",
@@ -226,6 +226,30 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
     )
     if not gym_id:
         st.warning("No gym workspace is connected to this account.")
+        return
+
+    assess_fn = roster if callable(roster) else None
+    sections = ["Overview", "Automation", "Follow-ups", "Templates", "Campaigns",
+                "Scheduled Messages", "Message History", "Communication Settings"]
+    if initial_section in sections:
+        st.session_state["smart_comms_section"] = initial_section
+    selected = st.segmented_control("Communications", sections,
+                                    key="smart_comms_section", default="Overview",
+                                    label_visibility="collapsed")
+    selected = selected or "Overview"
+    st.markdown("---")
+
+    if selected == "Automation":
+        import gympulse_loyalty as gloyalty
+        gloyalty.render_auto(supabase, gym_id, owner_id)
+        return
+    if selected == "Follow-ups":
+        import gympulse_followups as fu
+        fu.render_followups(supabase, gym_id, assess_fn, st.session_state.get("user_name", ""), gym_name)
+        return
+    if selected == "Templates":
+        import gympulse_templates as gtemplates
+        gtemplates.render_templates(supabase, gym_id, assess_fn)
         return
 
     # app.py passes the shared assess_members scoring function, not a DataFrame.
@@ -243,6 +267,69 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
         st.info("Add members with an active membership before creating a communication.")
         return
 
+    campaigns = _campaigns(supabase, gym_id)
+    events = []
+    try:
+        events = (supabase.table(EVENT_TABLE).select("*").eq("gym_id", gym_id)
+                  .order("created_at", desc=True).limit(200).execute().data or [])
+    except Exception:
+        events = []
+
+    if selected == "Overview":
+        sent = sum(1 for e in events if e.get("status") == "sent")
+        failed = sum(1 for e in events if e.get("status") == "failed")
+        scheduled = sum(1 for c in campaigns if c.get("status") == "scheduled")
+        pending = sum(1 for c in campaigns if c.get("status") in ("draft", "approved"))
+        cols = st.columns(4)
+        cols[0].metric("Messages recorded", len(events))
+        cols[1].metric("Sent", sent)
+        cols[2].metric("Scheduled campaigns", scheduled)
+        cols[3].metric("Failed", failed)
+        st.markdown("#### Recent communication activity")
+        if events:
+            frame = pd.DataFrame(events)
+            cols_to_show = [c for c in ("created_at", "member_id", "category", "channel", "status", "detail") if c in frame.columns]
+            st.dataframe(frame[cols_to_show], use_container_width=True, hide_index=True)
+        else:
+            st.info("Communication activity will appear here as messages are recorded.")
+        st.caption(f"{pending} draft or approved campaign(s) awaiting the next action.")
+        return
+
+    if selected == "Scheduled Messages":
+        scheduled_rows = [c for c in campaigns if c.get("status") == "scheduled"]
+        if not scheduled_rows:
+            st.info("There are no scheduled campaigns saved.")
+        for item in scheduled_rows:
+            with st.container(border=True):
+                st.markdown(f"**{_clean(item.get('name'))}**")
+                st.caption(f"{_clean(item.get('scheduled_for'))} · {_clean(item.get('channel')).upper()} · {_clean(item.get('audience'))}")
+                st.write(_clean(item.get("subject")))
+                if st.button("Cancel scheduled campaign", key=f"cancel_schedule_{item['id']}"):
+                    supabase.table(CAMPAIGN_TABLE).update({"status": "cancelled", "updated_at": _now().isoformat()}).eq("id", item["id"]).eq("gym_id", gym_id).execute()
+                    st.rerun()
+        st.warning("These are saved schedule records. Automatic dispatch still requires the background scheduler; saving a schedule does not send it.")
+        return
+
+    if selected == "Message History":
+        if events:
+            frame = pd.DataFrame(events)
+            cols_to_show = [c for c in ("created_at", "member_id", "campaign_id", "category", "channel", "status", "detail") if c in frame.columns]
+            st.dataframe(frame[cols_to_show], use_container_width=True, hide_index=True)
+        else:
+            st.info("No Smart Communications delivery events have been recorded yet.")
+        st.caption("This ledger currently shows Smart Communications campaign events. Other legacy message senders are not yet fully unified into this history.")
+        return
+
+    if selected == "Communication Settings":
+        st.markdown("#### Channel availability")
+        st.write("Email delivery uses the gym's existing email configuration and unsubscribe controls.")
+        st.write("WhatsApp delivery remains governed by the existing Meta configuration, approved templates and member opt-out controls.")
+        st.markdown("#### Communication policy")
+        st.write("Operational notices must remain separate from marketing frequency limits. Marketing messages should respect member consent and unsubscribe preferences.")
+        st.info("Centralised channel preferences and per-member consent controls are part of the communications-engine migration; this page does not change member preferences yet.")
+        return
+
+    # Campaigns page: existing campaign builder and approval workflow.
     t_create, t_queue, t_rules = st.tabs(["Create communication", "Campaign history", "Communication rules"])
     with t_create:
         st.markdown("#### What do you need to communicate?")
