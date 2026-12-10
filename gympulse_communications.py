@@ -85,12 +85,12 @@ def queue_whatsapp_template(supabase, gym_id, member, template_name, params, *, 
 
 
 def queue_sms(supabase, gym_id, member, body, *, category="operational", purpose="Member SMS",
-              scheduled_for=None, key=None):
+              scheduled_for=None, key=None, auto_kind=None, auto_ref=None):
     mid = member.get("id")
     if not mid:
         raise ValueError("A member id is required to queue a member SMS.")
     return enqueue(supabase, gym_id=gym_id, member_id=mid, channel="sms", category=category,
-                   purpose=purpose, payload={"body": str(body or "")},
+                   purpose=purpose, payload={"body": str(body or ""), "auto_kind": auto_kind, "auto_ref": auto_ref},
                    scheduled_for=scheduled_for, key=key)
 
 
