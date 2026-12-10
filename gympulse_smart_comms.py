@@ -82,6 +82,72 @@ def _num(value):
         return None
 
 
+def recommend_audience(roster, purpose):
+    """Return explainable, purpose-led audience segments from the live scored roster.
+
+    Segment membership is mutually exclusive within a purpose so displayed counts
+    can be added without double-counting members.
+    """
+    if roster is None or not isinstance(roster, pd.DataFrame) or roster.empty:
+        return [], pd.DataFrame()
+
+    frame = roster.copy()
+    for col in ("days_since_last_visit", "visits_last_30_days",
+                "visits_previous_30_days", "attendance_change", "renewal_due_days"):
+        if col not in frame:
+            frame[col] = pd.NA
+        frame[col] = pd.to_numeric(frame[col], errors="coerce")
+
+    def mask(condition):
+        return condition.fillna(False) if hasattr(condition, "fillna") else pd.Series(False, index=frame.index)
+
+    used = pd.Series(False, index=frame.index)
+    segments = []
+
+    def add(label, reason, condition):
+        nonlocal used
+        selected = mask(condition) & ~used
+        group = frame.loc[selected].copy()
+        used = used | selected
+        if not group.empty:
+            segments.append({"name": label, "reason": reason, "count": len(group), "members": group})
+
+    if purpose == "Win-back":
+        add("Inactive for 14+ days", "No recorded visit for at least 14 days.",
+            frame["days_since_last_visit"] >= 14)
+        decline = ((frame["attendance_change"] <= -3) |
+                   ((frame["visits_previous_30_days"] >= 3) &
+                    (frame["visits_last_30_days"] <= frame["visits_previous_30_days"] * 0.65)))
+        add("Declining attendance", "Visits have fallen materially versus the previous 30 days.", decline)
+        add("Previously consistent, now inactive",
+            "Previously attended at least 6 times in 30 days and has not visited in the last 7 days.",
+            (frame["visits_previous_30_days"] >= 6) &
+            (frame["visits_last_30_days"] <= 1) &
+            (frame["days_since_last_visit"] >= 7))
+    elif purpose == "Consistency recognition":
+        add("Attendance milestone", "At least 12 visits in the last 30 days.",
+            frame["visits_last_30_days"] >= 12)
+        add("Consistent attendance", "At least 8 visits in the last 30 days.",
+            frame["visits_last_30_days"].between(8, 11))
+        add("Improving consistency", "Attendance increased by at least 3 visits.",
+            frame["attendance_change"] >= 3)
+    elif purpose == "Seasonal greeting":
+        add("Current members", "Members in the current scored roster.", pd.Series(True, index=frame.index))
+    elif purpose == "Promotion":
+        add("Members with an active membership", "Members in the current scored roster; tailor the offer before approval.",
+            pd.Series(True, index=frame.index))
+    elif purpose == "Newsletter":
+        has_email = frame.get("email", pd.Series("", index=frame.index)).fillna("").astype(str).str.contains("@")
+        add("Members with an email address", "Email address is available; unsubscribe and marketing safeguards are checked at send time.",
+            has_email)
+    else:
+        add("All current members", "General purpose audience from the current scored roster.",
+            pd.Series(True, index=frame.index))
+
+    selected = frame.loc[used].copy()
+    return segments, selected
+
+
 def draft_message(member, purpose, gym_name):
     """Context-led starter copy. Owner must review before any send."""
     ctx = member_intelligence(member)
@@ -405,17 +471,36 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
         if channel == "WhatsApp":
             st.caption("WhatsApp sends require an approved Meta template and member consent. This builder saves WhatsApp communications for review; it does not send free-form WhatsApp campaigns.")
 
-        audiences = {
-            "All active members": roster,
-            "Members away 14+ days": roster[pd.to_numeric(roster.get("days_since_last_visit"), errors="coerce").fillna(0) >= 14],
-            "High retention risk": roster[roster.get("risk_category", pd.Series("", index=roster.index)).astype(str).str.lower() == "high"],
-            "Renewal due within 14 days": roster[pd.to_numeric(roster.get("renewal_due_days"), errors="coerce").fillna(999).between(0, 14)],
-        }
-        audience_name = st.selectbox("Who should receive it?", list(audiences))
-        group = audiences[audience_name].copy()
+        st.markdown("#### Who should receive this?")
+        st.caption("GymPulse AI analyses the current member roster and recommends an audience based on the communication purpose.")
+        segments, recommended_group = recommend_audience(roster, purpose)
+        if segments:
+            segment_rows = [{"Recommended segment": item["name"], "Members": item["count"]} for item in segments]
+            st.dataframe(pd.DataFrame(segment_rows), use_container_width=True, hide_index=True)
+            st.write(f"**Recommended audience: {len(recommended_group)} members**")
+            with st.expander("Why these members?"):
+                for item in segments:
+                    st.markdown(f"**{item['name']} · {item['count']} members**")
+                    st.caption(item["reason"])
+            audience_mode = st.radio("Audience selection", ["Use recommended audience", "Adjust audience"], horizontal=True)
+        else:
+            st.info("No members currently match this purpose.")
+            audience_mode = "Adjust audience"
+        if audience_mode == "Adjust audience":
+            manual_options = {
+                "All current members": roster,
+                "Members away 14+ days": roster[pd.to_numeric(roster.get("days_since_last_visit"), errors="coerce").fillna(0) >= 14],
+                "High retention risk": roster[roster.get("risk_category", pd.Series("", index=roster.index)).astype(str).str.lower() == "high"],
+                "Renewal due within 14 days": roster[pd.to_numeric(roster.get("renewal_due_days"), errors="coerce").fillna(999).between(0, 14)],
+            }
+            audience_name = st.selectbox("Adjust recipient group", list(manual_options))
+            group = manual_options[audience_name].copy()
+        else:
+            group = recommended_group.copy()
+            audience_name = "AI recommended · " + purpose
         if category == MARKETING:
             group = group[group.get("email", pd.Series("", index=group.index)).fillna("").astype(str).str.contains("@")]
-        st.write(f"**{len(group)}** matching member(s) in this audience.")
+        st.write(f"**{len(group)}** matching member(s) will be included before final delivery safeguards.")
         if group.empty:
             st.info("No members currently match this audience.")
         sample = group.iloc[0].to_dict() if not group.empty else roster.iloc[0].to_dict()
@@ -533,4 +618,4 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
         st.write("Campaign sends are recorded per member to prevent duplicate sends on retry. Existing WhatsApp STOP and email unsubscribe handling remain authoritative.")
 
 
-__all__ = ["render", "member_intelligence", "draft_message", "recommend_channel"]
+__all__ = ["render", "member_intelligence", "draft_message", "recommend_channel", "recommend_audience"]
