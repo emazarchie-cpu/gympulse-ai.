@@ -2674,6 +2674,7 @@ elif page == "Business Insights":
 elif page == "Payments & Renewals":
     gw.render_payments(supabase, st.session_state.gym_id, assess_members)
 elif page == "Smart Communications":
+    # All owner-facing member communications live in this workspace; delivery is coordinated by gympulse_communications.
     import gympulse_smart_comms as gsc
     gsc.render(supabase, st.session_state.gym_id, assess_members, owner_id, business_name)
 elif page == "Follow-ups":  # Backward-compatible owner route; staff keep their limited inbox view
