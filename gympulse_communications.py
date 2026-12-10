@@ -100,6 +100,36 @@ def _member(supabase, job):
     return rows[0] if rows else None
 
 
+def _gym_profile(supabase, gym_id):
+    gyms = (supabase.table("gyms").select("id,business_name,owner_id")
+            .eq("id", gym_id).limit(1).execute().data or [])
+    if not gyms:
+        return {"gym_id": gym_id, "business_name": "your gym", "settings": {}}
+    gym = gyms[0]
+    profile = {}
+    if gym.get("owner_id"):
+        rows = (supabase.table("profiles").select("id,business_name,full_name,settings,created_at")
+                .eq("id", gym["owner_id"]).limit(1).execute().data or [])
+        if rows:
+            profile = rows[0]
+    profile["gym_id"] = gym_id
+    profile["business_name"] = profile.get("business_name") or gym.get("business_name") or "your gym"
+    return profile
+
+
+def _mark_auto_message(supabase, job, status):
+    payload = job.get("payload") or {}
+    kind, ref = payload.get("auto_kind"), payload.get("auto_ref")
+    if not kind or not ref:
+        return
+    try:
+        supabase.table("auto_messages").update({
+            "status": status, "sent_at": now_utc().isoformat()
+        }).eq("gym_id", job["gym_id"]).eq("member_id", job["member_id"]).eq("kind", kind).eq("ref", ref).execute()
+    except Exception:
+        log.exception("Could not update automatic-message ledger for queue job %s", job.get("id"))
+
+
 def _record_event(supabase, job, status, detail="", provider_id=None):
     row = {"gym_id": job["gym_id"], "member_id": job["member_id"], "campaign_id": job.get("campaign_id"),
            "category": job["category"], "channel": job["channel"], "status": status,
@@ -129,14 +159,33 @@ def dispatch(supabase, job):
             return False, "Member has opted out of WhatsApp.", None
     if job["channel"] == "email":
         import gympulse_campaigns as campaigns
+        profile = _gym_profile(supabase, job["gym_id"])
         ok, detail = campaigns.email_member(supabase, job["gym_id"], member,
                                              payload.get("subject", ""), payload.get("body", ""),
-                                             payload.get("button"), idempotency_key=job.get("idempotency_key"))
+                                             payload.get("button"), idempotency_key=job.get("idempotency_key"),
+                                             profile=profile)
         return bool(ok), detail, None
     if job["channel"] == "whatsapp":
         import gympulse_whatsapp as whatsapp
         if member.get("whatsapp_opt_out"):
             return False, "Member has opted out of WhatsApp.", None
+        # A previous attempt may have reached Meta even if the worker lost its response.
+        prior = (supabase.table("messages").select("provider_id")
+                 .contains("meta", {"queue_id": str(job.get("id"))}).limit(1).execute().data or [])
+        if prior:
+            return True, "Already delivered by an earlier queue attempt.", prior[0].get("provider_id")
+        profile = _gym_profile(supabase, job["gym_id"])
+        if payload.get("automation_kind"):
+            ok, detail = whatsapp.send_member(
+                supabase, job["gym_id"], member, payload["automation_kind"], payload.get("auto_ref"),
+                payload.get("subject", ""), payload.get("body", ""), payload.get("buttons") or [],
+                profile=profile, queue_id=str(job.get("id")))
+            if not ok and member.get("email"):
+                import gympulse_campaigns as campaigns
+                ok, detail = campaigns.email_member(supabase, job["gym_id"], member,
+                    payload.get("subject", ""), payload.get("body", ""),
+                    idempotency_key=job.get("idempotency_key"), profile=profile)
+            return bool(ok), detail, None
         if not whatsapp.ready():
             return False, "WhatsApp is not configured.", None
         digits = whatsapp.to_digits(member.get("phone"))
@@ -147,7 +196,7 @@ def dispatch(supabase, job):
                      payload.get("body") or f"Template: {payload['template_name']}",
                      provider_id, digits, {"template": payload["template_name"],
                                             "kind": "smart_communications_queue",
-                                            "queue_id": job.get("id"), **(payload.get("meta") or {})})
+                                            "queue_id": str(job.get("id")), **(payload.get("meta") or {})})
         return True, "WhatsApp template sent.", provider_id
     if job["channel"] == "sms":
         if job["category"] == "marketing":
@@ -197,6 +246,7 @@ def process_queue(supabase, *, limit=50, dry_run=False, logger=print):
                 status = "sent"
                 totals["sent"] += 1
                 _record_event(supabase, job, status, detail, provider_id)
+                _mark_auto_message(supabase, job, "sent")
                 supabase.table(QUEUE_TABLE).update({
                     "status": "sent", "provider_id": provider_id, "last_error": None,
                     "sent_at": now_utc().isoformat(), "updated_at": now_utc().isoformat(),
@@ -222,6 +272,7 @@ def process_queue(supabase, *, limit=50, dry_run=False, logger=print):
                     totals["skipped" if permanent else "failed"] += 1
                     final_status = "skipped" if permanent else "failed"
                     _record_event(supabase, job, final_status, detail)
+                    _mark_auto_message(supabase, job, final_status)
                     supabase.table(QUEUE_TABLE).update({
                         "status": final_status, "last_error": str(detail)[:500],
                         "locked_at": None, "lock_token": None, "updated_at": now_utc().isoformat(),
