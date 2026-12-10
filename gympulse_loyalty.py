@@ -511,87 +511,81 @@ def _log(supabase, gym_id, member_id, kind, ref, status):
 
 
 def send_due(supabase, gym_id, profile=None, dry_run=False, log=print, door_only=False):
-    """Send today's automatic messages for one gym (door_only: just the renewal messages for members
-    stopped at the door). Returns (sent, skipped, failed)."""
-    import gympulse_campaigns as gcamp
+    """Queue today's automatic messages for central background delivery.
+    Returns (queued, skipped, failed-to-queue). The queue worker updates auto_messages
+    only after a provider confirms delivery.
+    """
+    import gympulse_communications as comms
+    import gympulse_whatsapp as gwa
     due = door_due(supabase, gym_id, profile) if door_only else due_messages(supabase, gym_id, profile)
     if due is None:
         log("  auto_messages table missing: run sql/phase9_loyalty.sql")
         return 0, 0, 0
     cap = int(auto_cfg(profile).get("daily_cap") or 80)
-    import gympulse_whatsapp as gwa
     wcfg = gwa.wa_settings(profile)
     mode = wcfg["mode"]
-    # Renewal communications always attempt both channels where each is available.
-    # Other automatic message kinds continue to respect the gym's channel preference.
     wa_on = gwa.ready()
     opted = gwa.opt_outs(supabase, gym_id, [d[1]["id"] for d in due]) if wa_on and due else set()
     import gympulse_billing as gbill
     allow = gbill.wa_allowance(supabase, gym_id) if wa_on else {"wa_renew": 0, "wa_promo": 0}
     used = gwa.month_usage(supabase, gym_id) if wa_on else {"utility": 0, "marketing": 0}
     left = {"UTILITY": allow["wa_renew"] - used["utility"], "MARKETING": allow["wa_promo"] - used["marketing"]}
-    sent = skipped = failed = 0
+    queued = skipped = failed = 0
     for kind, m, ref, subject, body, buttons in due:
-        if sent >= cap:
+        if queued >= cap:
             skipped += 1
             continue
+        mid = str(m["id"])
         has_email = "@" in gw._text(m.get("email"))
         cat = gwa.TEMPLATES.get(gwa.KIND_TEMPLATE.get(kind), {}).get("category", "UTILITY")
+        category = "operational" if kind in ("renewal", "hmo_cover") else "marketing"
         use_wa = bool(wa_on and (kind == "renewal" or mode != "email")
-                      and gwa.to_digits(m.get("phone")) and m["id"] not in opted
+                      and gwa.to_digits(m.get("phone")) and mid not in opted
                       and kind in gwa.KIND_TEMPLATE and gwa.allowed(kind, wcfg) and left[cat] > 0)
         use_email = has_email and (kind == "renewal" or mode in ("email", "both") or not use_wa)
         use_sms = False
-        if not (use_wa or use_email):                 # no WhatsApp and no email: SMS if it's set up
+        if not (use_wa or use_email):
             import gympulse_sms as gsms
-            use_sms = gsms.ready() and bool(gsms.digits(m.get("phone"))) and m["id"] not in opted
-            if not use_sms:
-                skipped += 1
-                continue
-            if not dry_run:
-                ok, msg = gsms.send_member(supabase, gym_id, m, body, {"kind": kind})
-                if ok:
-                    sent += 1
-                    _log(supabase, gym_id, m["id"], kind, ref, "sent")
-                    log(f"  sent {kind:8} -> {m.get('full_name')} by SMS")
-                else:
-                    failed += 1
-                    log(f"  SMS not sent {kind:8} -> {m.get('full_name')}: {msg}")
-                continue
+            use_sms = gsms.ready() and bool(gsms.digits(m.get("phone"))) and mid not in opted
+        if not (use_wa or use_email or use_sms):
+            skipped += 1
+            continue
         if dry_run:
             how = " + ".join(x for x, on in (("WhatsApp", use_wa), ("email", use_email), ("SMS", use_sms)) if on)
-            log(f"  would send {kind:8} -> {m.get('full_name')} by {how}")
-            left[cat] -= 1 if use_wa else 0
-            sent += 1
+            log(f"  would queue {kind:8} -> {m.get('full_name')} by {how}")
+            queued += 1
             continue
-        ok_any, why = False, []
-        if use_wa:
-            ok, msg = gwa.send_member(supabase, gym_id, m, kind, ref, subject, body, buttons, profile)
-            ok_any = ok_any or ok
-            left[cat] -= 1 if ok else 0
-            if not ok:
-                why.append(f"WhatsApp: {msg}")
-                use_email = has_email            # WhatsApp didn't go: fall back to email
-        if use_email:
-            ok, msg = gcamp.email_member(supabase, gym_id, m, subject, body, buttons)
-            ok_any = ok_any or ok
-            if not ok:
-                why.append(msg)
-        if ok_any:
-            sent += 1
-            _log(supabase, gym_id, m["id"], kind, ref, "sent")
-            log(f"  sent {kind:8} -> {m.get('full_name')}")
-        else:
-            msg = "; ".join(why)
-            if not use_wa and ("unsubscribed" in msg or "no email" in msg):
-                skipped += 1
-                _log(supabase, gym_id, m["id"], kind, ref, "skipped")
-            else:
-                failed += 1
-                log(f"  failed {kind:8} -> {m.get('full_name')}: {msg}")
-                import gympulse_monitoring as gmon
-                gmon.capture(RuntimeError(f"automatic {kind} message failed: {msg}"), "automatic messages")
-    return sent, skipped, failed
+        queued_channels = []
+        try:
+            if use_wa:
+                comms.enqueue(
+                    supabase, gym_id=gym_id, member_id=mid, channel="whatsapp", category=category,
+                    purpose=f"Automatic {kind}", payload={
+                        "automation_kind": kind, "auto_ref": ref, "auto_kind": kind,
+                        "subject": subject, "body": body, "buttons": buttons or [],
+                    }, key=comms.idempotency_key("auto", gym_id, mid, kind, ref, "whatsapp"))
+                queued_channels.append("WhatsApp")
+                left[cat] -= 1
+            if use_email:
+                comms.queue_email(
+                    supabase, gym_id, m, subject, body, category=category,
+                    purpose=f"Automatic {kind}",
+                    key=comms.idempotency_key("auto", gym_id, mid, kind, ref, "email"))
+                queued_channels.append("email")
+            if use_sms:
+                comms.queue_sms(
+                    supabase, gym_id, m, body, category=category,
+                    purpose=f"Automatic {kind}",
+                    key=comms.idempotency_key("auto", gym_id, mid, kind, ref, "sms"))
+                queued_channels.append("SMS")
+            if queued_channels:
+                _log(supabase, gym_id, m["id"], kind, ref, "queued")
+                queued += 1
+                log(f"  queued {kind:8} -> {m.get('full_name')} via {' + '.join(queued_channels)}")
+        except Exception as error:
+            failed += 1
+            log(f"  could not queue {kind:8} -> {m.get('full_name')}: {error}")
+    return queued, skipped, failed
 
 
 # ================================================================== UI: loyalty
