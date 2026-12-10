@@ -259,6 +259,8 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
 
     campaigns = _campaigns(supabase, gym_id)
     events, messages, queue_rows = [], [], []
+    queue_available = True
+    member_names = {}
     try:
         events = (supabase.table(EVENT_TABLE).select("*").eq("gym_id", gym_id)
                   .order("created_at", desc=True).limit(200).execute().data or [])
@@ -273,7 +275,13 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
         queue_rows = (supabase.table("communication_queue").select("*").eq("gym_id", gym_id)
                       .order("created_at", desc=True).limit(200).execute().data or [])
     except Exception:
-        queue_rows = []
+        queue_available = False
+    try:
+        member_rows = (supabase.table("members").select("id,full_name").eq("gym_id", gym_id)
+                       .limit(2000).execute().data or [])
+        member_names = {str(m["id"]): _clean(m.get("full_name")) for m in member_rows}
+    except Exception:
+        member_names = {}
 
     if selected == "Overview":
         queue_sent = sum(1 for q in queue_rows if q.get("status") == "sent")
@@ -281,6 +289,8 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
         queue_pending = sum(1 for q in queue_rows if q.get("status") in ("queued", "processing"))
         scheduled = sum(1 for q in queue_rows if q.get("status") == "queued")
         pending = sum(1 for c in campaigns if c.get("status") in ("draft", "approved"))
+        if not queue_available:
+            st.warning("The background queue is not available yet. Run sql/smart_communications.sql followed by sql/smart_communications_queue.sql in Supabase.")
         cols = st.columns(4)
         cols[0].metric("Messages logged", len(messages))
         cols[1].metric("Queued / processing", queue_pending)
@@ -291,6 +301,7 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
         for row in messages:
             meta = row.get("meta") if isinstance(row.get("meta"), dict) else {}
             combined.append({"created_at": row.get("created_at"), "member_id": row.get("member_id"),
+                             "member": member_names.get(str(row.get("member_id")), "Member"),
                              "category": meta.get("category", "operational"), "channel": row.get("channel"),
                              "status": row.get("status") or "sent", "detail": row.get("subject") or row.get("body") or "",
                              "source": "Member message log"})
@@ -298,6 +309,7 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
             if row.get("status") == "sent":
                 continue
             combined.append({"created_at": row.get("created_at"), "member_id": row.get("member_id"),
+                             "member": member_names.get(str(row.get("member_id")), "Member"),
                              "category": row.get("category"), "channel": row.get("channel"),
                              "status": row.get("status"), "detail": row.get("detail") or "",
                              "source": row.get("source") or "Smart Communications"})
@@ -311,6 +323,8 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
         return
 
     if selected == "Scheduled Messages":
+        if not queue_available:
+            st.warning("Run sql/smart_communications.sql followed by sql/smart_communications_queue.sql in Supabase to enable background delivery.")
         scheduled_rows = [q for q in queue_rows if q.get("status") in ("queued", "processing")]
         if not scheduled_rows:
             st.info("There are no queued or scheduled member messages.")
@@ -330,6 +344,7 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
         for row in messages:
             meta = row.get("meta") if isinstance(row.get("meta"), dict) else {}
             combined.append({"created_at": row.get("created_at"), "member_id": row.get("member_id"),
+                             "member": member_names.get(str(row.get("member_id")), "Member"),
                              "category": meta.get("category", "operational"), "channel": row.get("channel"),
                              "direction": row.get("direction"), "status": row.get("status") or "sent",
                              "subject": row.get("subject") or "", "message": row.get("body") or "",
@@ -338,6 +353,7 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
             if row.get("status") == "sent":
                 continue
             combined.append({"created_at": row.get("created_at"), "member_id": row.get("member_id"),
+                             "member": member_names.get(str(row.get("member_id")), "Member"),
                              "category": row.get("category"), "channel": row.get("channel"),
                              "direction": "out", "status": row.get("status"),
                              "subject": "", "message": row.get("detail") or "",
