@@ -86,6 +86,15 @@ def queue_whatsapp_template(supabase, gym_id, member, template_name, params, *, 
                    scheduled_for=scheduled_for, key=key)
 
 
+def queue_whatsapp_text(supabase, gym_id, member, body, *, category="operational",
+                         purpose="Manual member WhatsApp", key=None):
+    mid = member.get("id")
+    if not mid:
+        raise ValueError("A member id is required to queue a member WhatsApp message.")
+    return enqueue(supabase, gym_id=gym_id, member_id=mid, channel="whatsapp", category=category,
+                   purpose=purpose, payload={"text_body": str(body or "")}, key=key)
+
+
 def queue_sms(supabase, gym_id, member, body, *, category="operational", purpose="Member SMS",
               scheduled_for=None, key=None, auto_kind=None, auto_ref=None):
     mid = member.get("id")
@@ -199,6 +208,20 @@ def dispatch(supabase, job):
         return bool(ok), detail, None
     if job["channel"] == "whatsapp":
         import gympulse_whatsapp as whatsapp
+        if "text_body" in payload:
+            # Free-form WhatsApp text is only valid inside Meta's 24-hour customer-care window.
+            import gympulse_followups as followups
+            if not followups._in_whatsapp_window(supabase, member["id"]):
+                return False, "WhatsApp customer-care window expired before delivery; use an approved template.", None
+            digits = whatsapp.to_digits(member.get("phone"))
+            if not digits or not whatsapp.ready():
+                return False, "WhatsApp is not configured or the member has no valid WhatsApp number.", None
+            provider_id = whatsapp.send_text(digits, payload.get("text_body", ""))
+            whatsapp.log(supabase, job["gym_id"], member["id"], payload.get("text_body", ""),
+                         provider_id, digits, {"kind": "smart_communications_queue",
+                         "queue_id": str(job.get("id")), "category": job["category"]})
+            return True, "WhatsApp message sent.", provider_id
+
         if member.get("whatsapp_opt_out"):
             return False, "Member has opted out of WhatsApp.", None
         # A previous attempt may have reached Meta even if the worker lost its response.
