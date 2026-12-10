@@ -233,8 +233,9 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
                 "Scheduled Messages", "Message History", "Communication Settings"]
     if initial_section in sections:
         st.session_state["smart_comms_section"] = initial_section
+    st.session_state.setdefault("smart_comms_section", "Overview")
     selected = st.segmented_control("Communications", sections,
-                                    key="smart_comms_section", default="Overview",
+                                    key="smart_comms_section",
                                     label_visibility="collapsed")
     selected = selected or "Overview"
     st.markdown("---")
