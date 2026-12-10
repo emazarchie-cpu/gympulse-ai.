@@ -400,16 +400,26 @@ def apply(reference, sc=None):
                                      "Paystack (online)", current_end=end_now,
                                      note=f"Paid online, Paystack {reference}.")
     else:
-        grev.record_payment(sc, m["gym_id"], m["id"], m.get("full_name") or "Member", own_paid, plan, start_day,
-                            method="Paystack (online)", current_end=end_now, act=True,
-                            note=f"Paid online, Paystack {reference}"
-                                 + (f" ({int(m['_offer']['percent'])}% discount to stay)" if m.get("_offer") else ""))
+        saved_message = grev.record_payment(
+            sc, m["gym_id"], m["id"], m.get("full_name") or "Member", own_paid, plan, start_day,
+            method="Paystack (online)", current_end=end_now, act=True,
+            note=f"Paid online, Paystack {reference}"
+                 + (f" ({int(m['_offer']['percent'])}% discount to stay)" if m.get("_offer") else ""))
+        if "Payment history could not be saved" in saved_message:
+            import gympulse_billing as gbill
+            gbill._email_founder(f"Member renewal needs reconciliation: {reference}", saved_message)
+            return False, "Payment received, but the renewal record needs the gym's attention. Please contact the front desk.", info
     for fm, fplan, famount in family:                     # the family renewed in the same payment
         fend = date.fromisoformat(str(fm["membership_end"])[:10]) if fm.get("membership_end") else None
         fstart = fend if fend and fend >= today else today
-        grev.record_payment(sc, fm["gym_id"], fm["id"], fm.get("full_name") or "Member", famount, fplan, fstart,
-                            method="Paystack (online)", current_end=fend, act=True,
-                            note=f"Paid online by {gw._text(m.get('full_name'), 'their payer')}, Paystack {reference}")
+        family_saved = grev.record_payment(
+            sc, fm["gym_id"], fm["id"], fm.get("full_name") or "Member", famount, fplan, fstart,
+            method="Paystack (online)", current_end=fend, act=True,
+            note=f"Paid online by {gw._text(m.get('full_name'), 'their payer')}, Paystack {reference}")
+        if "Payment history could not be saved" in family_saved:
+            import gympulse_billing as gbill
+            gbill._email_founder(f"Family renewal needs reconciliation: {reference}", family_saved)
+            return False, "Payment received, but one family renewal needs the gym's attention. Please contact the front desk.", info
     if m.get("_offer"):
         try:
             import gympulse_saveoffer as gso
