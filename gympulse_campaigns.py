@@ -810,13 +810,14 @@ def send(to, subject, html, text, b, unsub_url="", attachments=None, idempotency
         payload["reply_to"] = reply
     if unsub_url:
         payload["headers"] = {"List-Unsubscribe": f"<{unsub_url}>"}
-    if idempotency_key:
-        payload["headers"] = {**payload.get("headers", {}), "Idempotency-Key": str(idempotency_key)[:256]}
     if attachments:      # [(filename, bytes)]
         payload["attachments"] = [{"filename": n, "content": base64.b64encode(d).decode()}
                                   for n, d in attachments]
+    request_headers = {"Authorization": f"Bearer {key}"}
+    if idempotency_key:
+        request_headers["Idempotency-Key"] = str(idempotency_key)[:256]
     r = requests.post("https://api.resend.com/emails", json=payload, timeout=20,
-                      headers={"Authorization": f"Bearer {key}"})
+                      headers=request_headers)
     if r.status_code >= 300:
         raise RuntimeError(f"Email was not sent ({r.status_code}): {r.text[:200]}")
     return r.json().get("id", "")
