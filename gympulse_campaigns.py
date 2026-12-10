@@ -751,7 +751,7 @@ def render_message(b, subject, body, unsub_url="", button=None, preheader="", th
 </td></tr></table></body></html>"""
 
 
-def email_member(supabase, gym_id, member, subject, body, button=None, design=None):
+def email_member(supabase, gym_id, member, subject, body, button=None, design=None, idempotency_key=None):
     """Send one branded letter to a member. Returns (sent, message for the owner)."""
     to = gw._text(member.get("email"))
     name = gw._text(member.get("full_name") or member.get("name"), "this member")
@@ -799,7 +799,7 @@ def ready():
     return bool(_resend_key())
 
 
-def send(to, subject, html, text, b, unsub_url="", attachments=None):
+def send(to, subject, html, text, b, unsub_url="", attachments=None, idempotency_key=None):
     import requests
     key = _resend_key()
     if not key:
