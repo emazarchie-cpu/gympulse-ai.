@@ -58,9 +58,9 @@ def main():
             print(f"  failed: {error}")
             total[2] += 1
             continue
-        print(f"  {s} {'would send' if args.dry_run else 'sent'}, {k} skipped, {f} failed")
+        print(f"  {s} {'would queue' if args.dry_run else 'queued'}, {k} skipped, {f} failed to queue")
         total = [total[0] + s, total[1] + k, total[2] + f]
-    print(f"Done: {total[0]} {'would send' if args.dry_run else 'sent'}, {total[1]} skipped, {total[2]} failed.")
+    print(f"Done: {total[0]} {'would queue' if args.dry_run else 'queued'}, {total[1]} skipped, {total[2]} failed to queue.")
     print("Trial and renewal reminders")
     n = gbill.trial_reminders(sc, gadm.all_gyms(sc, fresh=True), dry_run=args.dry_run)
     print(f"  {n} {'would send' if args.dry_run else 'sent'}")
