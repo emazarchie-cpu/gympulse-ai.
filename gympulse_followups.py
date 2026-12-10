@@ -136,14 +136,24 @@ def send_whatsapp(digits, body, use_template=False):
 
 def log_message(supabase, gym_id, member_id, channel, direction, body,
                 subject=None, status="sent", provider_id=None, meta=None):
+    row = {
+        "gym_id": gym_id, "member_id": member_id, "channel": channel,
+        "direction": direction, "subject": subject, "body": body,
+        "status": status, "provider_id": provider_id or None,
+        "is_read": direction == "out", "meta": meta or {},
+    }
     try:
-        supabase.table("messages").insert({
-            "gym_id": gym_id, "member_id": member_id, "channel": channel,
-            "direction": direction, "subject": subject, "body": body,
-            "status": status, "provider_id": provider_id or None,
-            "is_read": direction == "out", "meta": meta or {}}).execute()
+        supabase.table("messages").insert(row).execute()
         return True
-    except Exception:
+    except Exception as error:
+        # Older deployments may not yet have phase-17 JSON metadata columns.
+        if "meta" in str(error).lower():
+            row.pop("meta", None)
+            try:
+                supabase.table("messages").insert(row).execute()
+                return True
+            except Exception:
+                pass
         return False
 
 
