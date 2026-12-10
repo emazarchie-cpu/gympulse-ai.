@@ -1,4 +1,4 @@
-""""The Sunday summary to members: queue their weekly gym activity email.
+"""The Sunday summary to members: queue their weekly gym activity email.
 
 Runs every Sunday evening from .github/workflows/weekly-summary.yml. The owner must enable
 Settings -> Preferences -> Sunday summary to members. This script only creates durable
@@ -30,10 +30,10 @@ def body_for(first, visits, last_week, month, gym):
     if visits:
         more = (" That's more than last week." if visits > last_week else
                 " Same as last week: steady wins." if visits == last_week else "")
-        return (f"Hi {first},\\n\\nYou trained {visits} time{'s' if visits != 1 else ''} at {gym} this week."
-                f"{more} That's {month} visit{'s' if month != 1 else ''} this month.\\n\\n"
+        return (f"Hi {first},\n\nYou trained {visits} time{'s' if visits != 1 else ''} at {gym} this week."
+                f"{more} That's {month} visit{'s' if month != 1 else ''} this month.\n\n"
                 "Keep the rhythm going next week. Book your classes in your member app.")
-    return (f"Hi {first},\\n\\nIt was a busy week and we didn't see you at {gym}. That happens.\\n\\n"
+    return (f"Hi {first},\n\nIt was a busy week and we didn't see you at {gym}. That happens.\n\n"
             "Pick one session for tomorrow or the day after and put it in your diary now. "
             "Your member app shows how busy the gym is, so you can choose a quiet time.")
 
