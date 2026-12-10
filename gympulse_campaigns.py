@@ -762,6 +762,30 @@ def email_member(supabase, gym_id, member, subject, body, button=None, design=No
     opted, token = member_flags(supabase, gym_id, [member["id"]]).get(member["id"], (False, None))
     if opted:
         return False, f"{name} unsubscribed from emails, so GymPulse won't email them. Use WhatsApp instead."
+    if category == "marketing":
+        since = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+        verified = False
+        try:
+            recent = (supabase.table("communication_events").select("id").eq("gym_id", gym_id)
+                      .eq("member_id", member["id"]).eq("category", "marketing").eq("status", "sent")
+                      .gte("created_at", since).limit(1).execute().data or [])
+            verified = True
+            if recent:
+                return False, f"{name} received a marketing message within the last seven days."
+        except Exception:
+            pass
+        try:
+            recent = (supabase.table("messages").select("id").eq("gym_id", gym_id)
+                      .eq("member_id", member["id"]).eq("direction", "out")
+                      .contains("meta", {"category": "marketing"})
+                      .gte("created_at", since).limit(1).execute().data or [])
+            verified = True
+            if recent:
+                return False, f"{name} received a marketing message within the last seven days."
+        except Exception:
+            pass
+        if not verified:
+            return False, "Marketing history could not be verified, so this message was not sent."
     b = brand(profile)
     unsub = unsub_link(token)
     clean = no_emoji(subject)
