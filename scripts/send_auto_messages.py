@@ -1,7 +1,7 @@
 """Send every gym's automatic messages for today (renewal reminders, we missed you, reward ready).
 
 Runs every morning from .github/workflows/auto-messages.yml. Only gyms that switched a
-message on in Grow -> Automatic messages are affected; suspended owners are skipped.
+message on in Smart Communications -> Automation are affected; suspended owners are skipped.
 
   python scripts/send_auto_messages.py            # send
   python scripts/send_auto_messages.py --dry-run  # list what would be sent
