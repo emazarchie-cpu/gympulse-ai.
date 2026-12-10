@@ -241,9 +241,11 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
                     if category == OPERATIONAL else
                     ["Win-back", "Seasonal greeting", "Promotion", "Newsletter", "Consistency recognition"])
         purpose = c2.selectbox("Purpose", purposes)
-        channel = "WhatsApp" if category == OPERATIONAL else "Email"
         st.caption(recommend_channel(category, {}))
-        st.caption("WhatsApp delivery uses approved templates and member consent. This builder currently sends campaign drafts by email only; operational WhatsApp delivery continues through the existing approved-template workflows.")
+        channel_options = ["WhatsApp", "Email"] if category == OPERATIONAL else ["Email"]
+        channel = st.selectbox("Delivery channel", channel_options)
+        if channel == "WhatsApp":
+            st.caption("WhatsApp sends require an approved Meta template and member consent. This builder saves WhatsApp communications for review; it does not send free-form WhatsApp campaigns.")
 
         audiences = {
             "All active members": roster,
