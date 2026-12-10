@@ -195,8 +195,12 @@ def _send_email_campaign(supabase, gym_id, campaign, recipients):
                 skipped += 1
                 continue
         try:
+            member_name = _clean(member.get("full_name") or member.get("name")) or "there"
+            first = member_name.split()[0]
+            subject = _clean(campaign.get("subject")).replace("{first}", first).replace("{gym}", _clean(campaign.get("gym_name")) or "your gym")
+            body = _clean(campaign.get("body")).replace("{first}", first).replace("{gym}", _clean(campaign.get("gym_name")) or "your gym")
             ok, detail = gcamp.email_member(
-                supabase, gym_id, member.to_dict(), campaign["subject"], campaign["body"]
+                supabase, gym_id, member.to_dict(), subject, body
             )
             if ok:
                 _record_event(supabase, gym_id, mid, campaign["id"], campaign["category"], "email", "sent", detail)
@@ -256,12 +260,14 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
             st.info("No members currently match this audience.")
         sample = group.iloc[0].to_dict() if not group.empty else roster.iloc[0].to_dict()
         starter, intelligence = draft_message(sample, purpose, gym_name)
+        starter_template = starter.replace(intelligence["first"], "{first}", 1).replace(gym_name, "{gym}")
         st.markdown("#### Member context")
         st.write(" · ".join(intelligence["reasons"]))
         st.markdown("#### Message")
         name = st.text_input("Campaign name", value=f"{purpose} · {datetime.now().strftime('%d %b')}")
-        subject = st.text_input("Email subject", value=f"{intelligence['first']}, a message from {gym_name}")
-        body = st.text_area("Message body", value=starter, height=170)
+        subject = st.text_input("Email subject", value="{first}, a message from {gym}")
+        body = st.text_area("Message body", value=starter_template, height=170)
+        st.caption("Personalisation tokens: {first} and {gym}. They are filled separately for each recipient.")
         st.caption("The preview uses one member as an example. Personalised starter text is generated from available member context; review it before approval.")
         with st.expander("Preview for another member"):
             if len(group) > 1:
@@ -270,7 +276,7 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
             else:
                 row = sample
             st.write(f"**{_clean(row.get('full_name'))}**")
-            st.write(body.replace(intelligence["first"], member_intelligence(row)["first"], 1))
+            st.write(body.replace("{first}", member_intelligence(row)["first"]).replace("{gym}", gym_name))
             st.caption("Review all member-specific details before sending. This is a draft, not an automatically generated final message.")
 
         schedule_choice = st.radio("Next step", ["Save draft", "Approve for sending", "Schedule for later"], horizontal=True)
