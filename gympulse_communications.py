@@ -123,9 +123,12 @@ def _mark_auto_message(supabase, job, status):
     if not kind or not ref:
         return
     try:
-        supabase.table("auto_messages").update({
+        update = supabase.table("auto_messages").update({
             "status": status, "sent_at": now_utc().isoformat()
-        }).eq("gym_id", job["gym_id"]).eq("member_id", job["member_id"]).eq("kind", kind).eq("ref", ref).execute()
+        }).eq("gym_id", job["gym_id"]).eq("member_id", job["member_id"]).eq("kind", kind).eq("ref", ref)
+    if status != "sent":
+        update = update.neq("status", "sent")
+    update.execute()
     except Exception:
         log.exception("Could not update automatic-message ledger for queue job %s", job.get("id"))
 
