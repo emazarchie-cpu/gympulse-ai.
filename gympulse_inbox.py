@@ -84,9 +84,35 @@ html body .stApp .st-key-ibx_back { display: none; }
 
 /* ---- phones: one pane at a time ---- */
 @media (max-width: 760px) {
-  html body .stApp .st-key-ibx_list_open, html body .stApp .st-key-ibx_thread_auto { display: none !important; }
+  /* Hide the unused COLUMN, not just its inner container. Otherwise Streamlit
+     leaves the desktop column width reserved and the visible inbox sits in a
+     narrow strip on the phone. */
+  html body .stApp [data-testid="stHorizontalBlock"]:has(.st-key-ibx_list_open),
+  html body .stApp [data-testid="stHorizontalBlock"]:has(.st-key-ibx_list) {
+    flex-wrap: wrap !important;
+    gap: 0 !important;
+  }
+  html body .stApp [data-testid="column"]:has(.st-key-ibx_list_open),
+  html body .stApp [data-testid="column"]:has(.st-key-ibx_thread_auto) {
+    display: none !important;
+  }
+  html body .stApp [data-testid="column"]:has(.st-key-ibx_list),
+  html body .stApp [data-testid="column"]:has(.st-key-ibx_thread_open) {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    min-width: 100% !important;
+  }
   html body .stApp .st-key-ibx_back { display: block; }
-  .ibx-b { max-width: 88%; }
+  html body .stApp .ibx-b { max-width: 92%; }
+  html body .stApp [data-testid="stHorizontalBlock"]:has(.ibx-head) {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+  html body .stApp [data-testid="stHorizontalBlock"]:has(.ibx-head) > [data-testid="column"] {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    min-width: 100% !important;
+  }
 }
 </style>"""
 

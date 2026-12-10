@@ -676,6 +676,35 @@ html body .stApp.stApp button[data-variant="segmented_control"]:hover:not([aria-
     html body .stApp [data-testid="stButtonGroup"] [role="radiogroup"],
     html body .stApp [data-testid="stTabs"] [role="tablist"] { gap: 2px !important; padding: 3px !important; }
 }
+/* Mobile dashboard: give Today's priorities, Archie's brief and Renewal watch
+   the full available width instead of keeping the desktop 1.6:1 split. */
+@media (max-width: 760px) {
+  html body .stApp [data-testid="stHorizontalBlock"]:has(.cc-brief) {
+    flex-wrap: wrap !important;
+    gap: 18px !important;
+  }
+  html body .stApp [data-testid="stHorizontalBlock"]:has(.cc-brief) > [data-testid="column"] {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    min-width: 100% !important;
+  }
+  html body .stApp .cc-brief {
+    padding: 22px 20px 18px !important;
+  }
+  html body .stApp .cc-brief li {
+    font-size: 15px !important;
+    line-height: 1.7 !important;
+    margin-bottom: 10px !important;
+  }
+  html body .stApp .cc-brief-sub,
+  html body .stApp .cc-brief-foot {
+    line-height: 1.55 !important;
+  }
+  html body .stApp .st-key-cc_watch {
+    padding: 16px !important;
+  }
+}
+
 """
 
 
@@ -1525,7 +1554,7 @@ def landing3_top(lockup_uri):
         <a href="#pricing" target="_self">Pricing</a><a href="#get-started" target="_self">Sign in</a></div></div>
       <div class="l3-hero">
         <p class="l3-k">Member retention and operating management software for Nigerian gyms</p>
-        <div class="l3-h1 l3-serif" role="heading" aria-level="1">Run your gym better. <em>Keep more members.</em></div>
+        <div class="l3-h1 l3-serif" role="heading" aria-level="1">Members don't cancel. <em>They stop coming.</em></div>
         <div class="l3-demo">{_l3_strip("110101101101101011000000000000")}
           <div class="l3-axis"><span>1 Oct</span><span>Last visit 18 Oct</span><span>Today</span></div></div>
         <p class="l3-lead">Manage members, check-ins, payments, renewals and staff workflows in one place. Risk Radar helps your team spot members drifting away and act before they leave.</p>
