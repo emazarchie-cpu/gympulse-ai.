@@ -1,5 +1,7 @@
 """Central Smart Communications queue and delivery coordinator.
 
+This module is the shared orchestration boundary for automated and scheduled member messages.
+
 Queue jobs are durable, idempotent and processed by scripts/process_communication_queue.py.
 Existing channel adapters remain the source of truth for provider formatting, consent and inbox logging.
 """
