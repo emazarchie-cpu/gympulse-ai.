@@ -359,11 +359,11 @@ def opt_outs(supabase, gym_id, ids):
         return set()
 
 
-def send_member(supabase, gym_id, m, kind, ref, subject, body, buttons, profile=None, queue_id=None):
+def send_member(supabase, gym_id, m, kind, ref, subject, body, buttons, profile=None, queue_id=None, allow_sms_fallback=True):
     """Send one automatic message on WhatsApp and log it. Returns (ok, info).
     When WhatsApp can't send it (not set up, or the send fails), it goes by SMS if SMS is set up (gympulse_sms)."""
     if not ready():
-        return _sms_instead(supabase, gym_id, m, kind, body, "WhatsApp isn't set up", queue_id=queue_id)
+        return _sms_instead(supabase, gym_id, m, kind, body, "WhatsApp isn't set up", queue_id=queue_id, allow_sms_fallback=allow_sms_fallback)
     digits = to_digits(m.get("phone"))
     if not digits:
         return False, "no WhatsApp number"
@@ -396,7 +396,9 @@ def send_member(supabase, gym_id, m, kind, ref, subject, body, buttons, profile=
     return True, wamid
 
 
-def _sms_instead(supabase, gym_id, m, kind, body, why, queue_id=None):
+def _sms_instead(supabase, gym_id, m, kind, body, why, queue_id=None, allow_sms_fallback=True):
+    if not allow_sms_fallback:
+        return False, f"{why}; SMS fallback is disabled for marketing without recorded SMS consent."
     try:
         import gympulse_sms as gsms
         if gsms.ready() and body:
