@@ -21,13 +21,13 @@ import gympulse_workspaces as gw
 SQL_HINT = "Run sql/phase5_growth.sql in Supabase to switch this on."
 
 GROUPS = {
-    "Member care": ["Balances owed", "Automatic messages", "Gym updates"],
+    "Member care": ["Balances owed", "Gym updates"],
     "Engagement": ["Happiness", "Celebrate", "Loyalty", "Challenges", "Gym buddies", "Progress", "Class invites"],
     "New & leaving": ["Prospects", "New members", "Cancellations", "Freeze", "Why they left"],
     "Growth": ["Referrals", "HMO", "Corporate", "Season planner"],
     "Team & reports": ["Team", "Trainer results", "Monthly report"],
 }
-SECTIONS = ["Balances owed", "Prospects", "Cancellations", "Automatic messages", "Gym updates", "Happiness", "Celebrate", "Loyalty", "New members", "Class invites", "Freeze", "Why they left", "Progress",
+SECTIONS = ["Balances owed", "Prospects", "Cancellations", "Gym updates", "Happiness", "Celebrate", "Loyalty", "New members", "Class invites", "Freeze", "Why they left", "Progress",
             "Referrals", "HMO", "Challenges", "Gym buddies", "Corporate", "Team", "Trainer results", "Season planner", "Monthly report"]
 
 
@@ -2075,9 +2075,6 @@ def render_grow(supabase, gym_id, assess_fn, owner_id):
         import gympulse_frontdesk as gfd
         {"Prospects": gfd.render_prospects, "Cancellations": gfd.render_cancellations,
          "Balances owed": gfd.render_balances}[section](supabase, gym_id)
-    elif section == "Automatic messages":
-        import gympulse_loyalty as gl
-        gl.render_auto(supabase, gym_id, owner_id)
     elif section == "Gym updates":
         import gympulse_updates as gu
         gu.render_updates(supabase, gym_id)
