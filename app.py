@@ -1796,6 +1796,8 @@ elif gteam.is_trainer():                     # a personal trainer's own login: t
 elif gteam.is_staff():
     MAIN_PAGES = [p for p in MAIN_PAGES if p not in gteam.OWNER_ONLY and gteam.page_allowed(p)]
     MORE_PAGES = [p for p in MORE_PAGES if p not in gteam.OWNER_ONLY and gteam.page_allowed(p)]
+    if gteam.page_allowed("Follow-ups"):
+        MORE_PAGES.insert(0, "Follow-ups")  # Staff retain their limited member-inbox access
 else:
     MAIN_PAGES = ["Owner" if p == "Business Insights" else p for p in MAIN_PAGES]
     MAIN_PAGES.append("Smart Communications")
