@@ -276,8 +276,9 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
         schedule_choice = st.radio("Next step", ["Save draft", "Approve for sending", "Schedule for later"], horizontal=True)
         scheduled_for = None
         if schedule_choice == "Schedule for later":
-            when = st.datetime_input("Scheduled date and time")
-            scheduled_for = when.isoformat()
+            when_date = st.date_input("Scheduled date")
+            when_time = st.time_input("Scheduled time")
+            scheduled_for = datetime.combine(when_date, when_time).replace(tzinfo=gw.APP_TZ).isoformat()
         if st.button("Save communication", type="primary", use_container_width=True, disabled=not name.strip() or not body.strip()):
             status = {"Save draft": "draft", "Approve for sending": "approved",
                       "Schedule for later": "scheduled"}[schedule_choice]
