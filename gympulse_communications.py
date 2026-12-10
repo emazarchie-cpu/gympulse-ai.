@@ -27,14 +27,14 @@ def idempotency_key(*parts):
 
 
 def enqueue(supabase, *, gym_id, member_id, channel, category, purpose, payload,
-            scheduled_for=None, key=None, max_attempts=5):
+            scheduled_for=None, key=None, max_attempts=5, campaign_id=None):
     """Insert one delivery job. Repeated keys return the existing job, never duplicate it."""
     if channel not in ("email", "whatsapp", "sms"):
         raise ValueError("Unsupported communication channel.")
     if category not in ("operational", "marketing"):
         raise ValueError("Unsupported communication category.")
     row = {
-        "gym_id": str(gym_id), "member_id": str(member_id), "channel": channel,
+        "gym_id": str(gym_id), "member_id": str(member_id), "campaign_id": campaign_id, "channel": channel,
         "category": category, "purpose": str(purpose or "Member communication")[:120],
         "payload": payload if isinstance(payload, dict) else {},
         "status": "queued", "scheduled_for": (scheduled_for or now_utc()).isoformat(),
@@ -61,7 +61,7 @@ def enqueue(supabase, *, gym_id, member_id, channel, category, purpose, payload,
 
 
 def queue_email(supabase, gym_id, member, subject, body, *, category="operational",
-                purpose="Member email", scheduled_for=None, key=None, button=None):
+                purpose="Member email", scheduled_for=None, key=None, button=None, campaign_id=None):
     mid = member.get("id")
     if not mid:
         raise ValueError("A member id is required to queue a member email.")
@@ -131,7 +131,7 @@ def dispatch(supabase, job):
         import gympulse_campaigns as campaigns
         ok, detail = campaigns.email_member(supabase, job["gym_id"], member,
                                              payload.get("subject", ""), payload.get("body", ""),
-                                             payload.get("button"))
+                                             payload.get("button"), idempotency_key=job.get("idempotency_key"))
         return bool(ok), detail, None
     if job["channel"] == "whatsapp":
         import gympulse_whatsapp as whatsapp
