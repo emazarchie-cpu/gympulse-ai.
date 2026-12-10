@@ -626,9 +626,9 @@ def prerender():
 def llms_txt():
     """A plain summary for AI assistants and answer engines (llmstxt.org format)."""
     lines = [f"# {NAME}", "", f"> {DESCRIPTION}", "",
-             f"{NAME} ({COMPANY['legal']}, {COMPANY['rc']}, {COMPANY['city']}, {COMPANY['state']}, Nigeria) is a "
-             "member retention platform for gyms. It is not gym management software and does not replace "
-             "GymMaster or other gym software: it runs alongside them.", "", "## Questions", ""]
+             f"{NAME} ({COMPANY['legal']}, {COMPANY['rc']}, {COMPANY['city']}, {COMPANY['state']}, Nigeria) "
+             "provides member retention and operating management software for gyms. It can run alongside "
+             "GymMaster and other gym systems while managing members, check-ins, payments, renewals and staff workflows.", "", "## Questions", ""]
     lines += [f"- **{q}** {a}" for q, a in FAQ]
     lines += ["", "## Pages", "", f"- [Home]({SITE}/)"]
     lines += [f"- [{p['h1']}]({SITE}/{p['slug']}.html): {p['description']}" for p in PAGES]
