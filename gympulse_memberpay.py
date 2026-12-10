@@ -356,14 +356,41 @@ def apply(reference, sc=None):
                              f"A member paid NGN {paid:,.0f} for a {plan} plan that costs NGN {expected:,.0f} "
                              f"(gym {m['gym_id']}, member {m['id']}). Not applied automatically.")
         return False, "We've received your payment and the gym will confirm it shortly.", info
-    # Claim the verified, correctly-priced transaction only after validation.
-    # This keeps an underpayment from consuming the idempotency key.
+    # Payment history is required for a safe, auditable renewal. Do not
+    # extend a membership if the payments table/migration is unavailable.
+    if not grev.payments_ready(sc, m["gym_id"]):
+        import gympulse_billing as gbill
+        gbill._email_founder(f"Member renewal needs attention: {reference}",
+                             f"Verified Paystack payment for member {m['id']} at gym {m['gym_id']}, "
+                             "but the payments table is unavailable. Renewal was not applied.")
+        return False, "Payment received. The gym is confirming the renewal; please try again shortly.", info
+    # Claim only after Paystack status, member, plan and amount have been validated.
     try:
         sc.table("billing_events").insert({"gym_id": m["gym_id"], "kind": "paystack",
                                            "ref": f"member:{reference}"}).execute()
     except Exception:
-        info["until"] = end_now
-        return True, "Payment received. Your membership is renewed.", info          # already applied
+        # A previous attempt is complete only if its matching payment row exists.
+        # A billing_events marker alone is not proof that all renewal writes finished.
+        try:
+            prior_payments = (sc.table("payments").select("note,covers_until")
+                              .eq("gym_id", m["gym_id"]).eq("member_id", m["id"])
+                              .eq("method", "Paystack (online)")
+                              .order("created_at", desc=True).limit(25).execute().data or [])
+        except Exception:
+            prior_payments = []
+        prior = next((p for p in prior_payments if str(reference) in str(p.get("note") or "")), None)
+        if prior:
+            try:
+                info["until"] = date.fromisoformat(str(prior.get("covers_until"))[:10])
+            except (TypeError, ValueError):
+                info["until"] = end_now
+            return True, "Payment received. Your membership is renewed.", info
+        import gympulse_billing as gbill
+        gbill._email_founder(f"Member renewal needs reconciliation: {reference}",
+                             f"A Paystack renewal marker exists for member {m['id']} at gym {m['gym_id']}, "
+                             "but no matching payment-history row was found. Check the member's renewal date "
+                             "and payment record before applying it again.")
+        return False, "Payment received. The gym is confirming your renewal. Please contact the front desk if it does not update.", info
     today = gw.today_local()
     start_day = end_now if end_now and end_now >= today else today
     own_paid = paid - sum(a for _, _, a in family)
