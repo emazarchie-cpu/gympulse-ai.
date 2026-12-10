@@ -257,21 +257,6 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
         gupdates.render_updates(supabase, gym_id)
         return
 
-    # app.py passes the shared assess_members scoring function, not a DataFrame.
-    # Load the same scored roster used by Risk Radar and Payments & Renewals.
-    if callable(roster):
-        try:
-            roster, _missing_members = gw.load_roster(supabase, gym_id, roster)
-        except Exception as exc:
-            st.error("Couldn't load member data for Smart Communications.")
-            with st.expander("Technical details"):
-                st.code(str(exc))
-            return
-
-    if roster is None or not isinstance(roster, pd.DataFrame) or roster.empty:
-        st.info("Add members with an active membership before creating a communication.")
-        return
-
     campaigns = _campaigns(supabase, gym_id)
     events = []
     try:
@@ -335,6 +320,19 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
         return
 
     # Campaigns page: existing campaign builder and approval workflow.
+    # Load the same scored roster used by Risk Radar and Payments & Renewals.
+    if callable(assess_fn):
+        try:
+            roster, _missing_members = gw.load_roster(supabase, gym_id, assess_fn)
+        except Exception as exc:
+            st.error("Couldn't load member data for Smart Communications.")
+            with st.expander("Technical details"):
+                st.code(str(exc))
+            return
+    if roster is None or not isinstance(roster, pd.DataFrame) or roster.empty:
+        st.info("Add members before creating a campaign.")
+        return
+
     t_create, t_queue, t_rules, t_legacy = st.tabs(["Create communication", "Campaign history", "Communication rules", "Email campaigns"])
     with t_create:
         st.markdown("#### What do you need to communicate?")
