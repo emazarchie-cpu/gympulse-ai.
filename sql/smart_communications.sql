@@ -6,6 +6,7 @@ create table if not exists public.communication_campaigns (
     gym_id uuid not null references public.gyms(id) on delete cascade,
     owner_id uuid not null references auth.users(id) on delete cascade,
     name text not null,
+    gym_name text not null default '',
     category text not null check (category in ('operational', 'marketing')),
     purpose text not null,
     channel text not null check (channel in ('email', 'whatsapp')),
