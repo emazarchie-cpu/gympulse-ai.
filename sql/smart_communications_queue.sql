@@ -32,7 +32,8 @@ create table if not exists public.communication_queue (
     sent_at timestamptz
 );
 
-create index if not exists communication_queue_due_idx
+drop index if exists public.communication_queue_due_idx;
+create index communication_queue_due_idx
     on public.communication_queue(status, next_attempt_at, scheduled_for, created_at)
     where status in ('queued','processing');
 create index if not exists communication_queue_gym_idx
