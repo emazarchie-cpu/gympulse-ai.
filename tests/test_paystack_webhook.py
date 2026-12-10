@@ -140,6 +140,25 @@ class PaystackWebhookTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result["processing"])
         self.assertEqual(called, [])
 
+    async def test_stale_failed_event_is_claimed_once_for_retry(self):
+        payload = {"event": "charge.success", "data": {
+            "reference": "renewal-ref-retry", "metadata": {"source": "gympulse_member"},
+        }}
+        key = "charge.success:renewal-ref-retry"
+        old = (__import__("datetime").datetime.now(__import__("datetime").timezone.utc)
+               - __import__("datetime").timedelta(minutes=11)).isoformat()
+        self.db.tables["paystack_webhook_events"] = [{
+            "event_key": key, "event": "charge.success", "reference": "renewal-ref-retry",
+            "status": "failed", "received_at": old,
+        }]
+        calls = []
+        fake_gmp = types.SimpleNamespace(apply=lambda *_: (calls.append(True) or True, "renewed", {}))
+        with patch.dict(sys.modules, {"gympulse_memberpay": fake_gmp}):
+            result = await wr.paystack_webhook(signed_request(payload))
+        self.assertTrue(result["received"])
+        self.assertEqual(calls, [True])
+        self.assertEqual(self.db.tables["paystack_webhook_events"][0]["status"], "processed")
+
     async def test_failed_charge_is_recorded_and_not_applied(self):
         payload = {"event": "charge.failed", "data": {
             "reference": "renewal-ref-failed", "gateway_response": "Declined",
