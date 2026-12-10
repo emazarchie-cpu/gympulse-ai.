@@ -2471,8 +2471,6 @@ with st.container(key="top_nav"):
                                           args=(name,), use_container_width=True)
                         with st.container(key="pop_more"):
                             for name in MORE_PAGES:
-                                if name == "Follow-ups":
-                                    continue
                                 st.button(name, key=f"mob_more_{name}", on_click=show_page,
                                           args=(name,), use_container_width=True)
                         with st.container(key="pop_acct"):
