@@ -161,7 +161,21 @@ def dispatch(supabase, job):
 
 def process_queue(supabase, *, limit=50, dry_run=False, logger=print):
     """Claim due jobs with compare-and-set, deliver, and retry temporary failures safely."""
-    now = now_utc().isoformat()
+    now_dt = now_utc()
+    now = now_dt.isoformat()
+    # Recover jobs abandoned by a terminated runner. Provider idempotency protects email retries.
+    try:
+        stale_before = (now_dt - timedelta(minutes=20)).isoformat()
+        stale = (supabase.table(QUEUE_TABLE).select("id").eq("status", "processing")
+                 .lt("locked_at", stale_before).limit(200).execute().data or [])
+        for item in stale:
+            supabase.table(QUEUE_TABLE).update({
+                "status": "queued", "next_attempt_at": now, "locked_at": None,
+                "lock_token": None, "last_error": "Recovered after worker lease expired.",
+                "updated_at": now,
+            }).eq("id", item["id"]).eq("status", "processing").execute()
+    except Exception:
+        log.exception("Could not recover stale communication queue leases")
     rows = (supabase.table(QUEUE_TABLE).select("*").eq("status", "queued")
             .lte("next_attempt_at", now).order("created_at").limit(max(1, min(int(limit), 200)))
             .execute().data or [])
@@ -230,5 +244,18 @@ def process_queue(supabase, *, limit=50, dry_run=False, logger=print):
                     "status": "failed", "last_error": str(exc)[:500],
                     "locked_at": None, "lock_token": None, "updated_at": now_utc().isoformat(),
                 }).eq("id", job["id"]).eq("lock_token", job["lock_token"]).execute()
+    # Close scheduled campaigns only when every recipient job has reached a terminal state.
+    campaign_ids = {r.get("campaign_id") for r in rows if r.get("campaign_id")}
+    for campaign_id in campaign_ids:
+        try:
+            statuses = (supabase.table(QUEUE_TABLE).select("status").eq("campaign_id", campaign_id)
+                        .execute().data or [])
+            if statuses and all(r.get("status") in ("sent", "failed", "skipped", "cancelled") for r in statuses):
+                final = "sent" if any(r.get("status") == "sent" for r in statuses) else "failed"
+                supabase.table("communication_campaigns").update({
+                    "status": final, "updated_at": now_utc().isoformat()
+                }).eq("id", campaign_id).eq("status", "scheduled").execute()
+        except Exception:
+            log.exception("Could not finalise scheduled campaign %s", campaign_id)
     logger("Communication queue: " + ", ".join(f"{k}={v}" for k, v in totals.items()))
     return totals
