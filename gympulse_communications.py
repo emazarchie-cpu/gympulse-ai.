@@ -63,13 +63,13 @@ def enqueue(supabase, *, gym_id, member_id, channel, category, purpose, payload,
 
 
 def queue_email(supabase, gym_id, member, subject, body, *, category="operational",
-                purpose="Member email", scheduled_for=None, key=None, button=None, campaign_id=None, auto_kind=None, auto_ref=None):
+                purpose="Member email", scheduled_for=None, key=None, button=None, design=None, campaign_id=None, auto_kind=None, auto_ref=None):
     mid = member.get("id")
     if not mid:
         raise ValueError("A member id is required to queue a member email.")
     return enqueue(supabase, gym_id=gym_id, member_id=mid, channel="email", category=category,
                    purpose=purpose, payload={"subject": str(subject or ""), "body": str(body or ""),
-                                             "button": button, "auto_kind": auto_kind, "auto_ref": auto_ref, "member": {
+                                             "button": button, "design": design, "auto_kind": auto_kind, "auto_ref": auto_ref, "member": {
                                                  "id": mid, "email": member.get("email"),
                                                  "full_name": member.get("full_name") or member.get("name")}},
                    scheduled_for=scheduled_for, key=key, campaign_id=campaign_id)
@@ -194,7 +194,7 @@ def dispatch(supabase, job):
         profile = _gym_profile(supabase, job["gym_id"])
         ok, detail = campaigns.email_member(supabase, job["gym_id"], member,
                                              payload.get("subject", ""), payload.get("body", ""),
-                                             payload.get("button"), idempotency_key=job.get("idempotency_key"),
+                                             payload.get("button"), payload.get("design"), idempotency_key=job.get("idempotency_key"),
                                              profile=profile, category=job["category"], queue_id=str(job.get("id")))
         return bool(ok), detail, None
     if job["channel"] == "whatsapp":
