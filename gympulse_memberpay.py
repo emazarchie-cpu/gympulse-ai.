@@ -497,18 +497,21 @@ def _apply_pt(sc, d, md, reference):
         return False, "We couldn't find that PT package. The gym will confirm your payment.", {}
     p = rows[0]
     info = {"gym": _gym_name(sc, p["gym_id"]), "first": "there"}
+    paid = (d.get("amount") or 0) / 100
+    expected = gpp.next_amount(p)
+    # Validate the package and amount before claiming the reference. An invalid
+    # or underpaid transaction must remain eligible for manual reconciliation.
+    if p.get("status") != "active" or paid <= 0 or paid + 0.5 < expected:
+        import gympulse_billing as gbill
+        gbill._email_founder(f"PT payment to check: {reference}",
+                             f"A member paid NGN {paid:,.0f} towards PT package {p['id']} "
+                             f"(expected NGN {expected:,.0f}, gym {p['gym_id']}). Not applied automatically.")
+        return False, "We've received your payment and the gym will confirm it shortly.", info
     try:
         sc.table("billing_events").insert({"gym_id": p["gym_id"], "kind": "paystack",
                                            "ref": f"pt:{reference}"}).execute()
     except Exception:
         return True, "Payment received. Your next sessions are unlocked.", info       # already applied
-    paid = (d.get("amount") or 0) / 100
-    if p.get("status") != "active" or paid + 0.5 < gpp.next_amount(p):
-        import gympulse_billing as gbill
-        gbill._email_founder(f"PT payment to check: {reference}",
-                             f"A member paid NGN {paid:,.0f} towards PT package {p['id']} (gym {p['gym_id']}). "
-                             "Not applied automatically.")
-        return False, "We've received your payment and the gym will confirm it shortly.", info
     now = gpp.pay_pt_part(sc, p["gym_id"], p, paid, "Paystack (online)", note=f"Paid online, Paystack {reference}.")
     return True, f"Payment received. {now} of {p['sessions']} sessions are now paid for.", info
 
