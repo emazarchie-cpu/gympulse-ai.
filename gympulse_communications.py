@@ -189,19 +189,36 @@ def dispatch(supabase, job):
                     payload.get("subject", ""), payload.get("body", ""),
                     idempotency_key=job.get("idempotency_key"), profile=profile)
             return bool(ok), detail, None
-        if not whatsapp.ready():
-            return False, "WhatsApp is not configured.", None
         digits = whatsapp.to_digits(member.get("phone"))
-        if not digits:
-            return False, "Member has no valid WhatsApp number.", None
-        provider_id = whatsapp.send_template(digits, payload["template_name"], payload.get("params") or [])
-        whatsapp.log(supabase, job["gym_id"], member["id"],
-                     payload.get("body") or f"Template: {payload['template_name']}",
-                     provider_id, digits, {"template": payload["template_name"],
-                                            "kind": "smart_communications_queue",
-                                            "queue_id": str(job.get("id")), **(payload.get("meta") or {})})
-        return True, "WhatsApp template sent.", provider_id
+        try:
+            if not whatsapp.ready():
+                raise RuntimeError("WhatsApp is not configured.")
+            if not digits:
+                raise RuntimeError("Member has no valid WhatsApp number.")
+            provider_id = whatsapp.send_template(digits, payload["template_name"], payload.get("params") or [])
+            whatsapp.log(supabase, job["gym_id"], member["id"],
+                         payload.get("body") or f"Template: {payload['template_name']}",
+                         provider_id, digits, {"template": payload["template_name"],
+                                                "kind": "smart_communications_queue",
+                                                "queue_id": str(job.get("id")), **(payload.get("meta") or {})})
+            return True, "WhatsApp template sent.", provider_id
+        except Exception as wa_error:
+            if member.get("email"):
+                import gympulse_campaigns as campaigns
+                profile = _gym_profile(supabase, job["gym_id"])
+                ok, detail = campaigns.email_member(
+                    supabase, job["gym_id"], member,
+                    payload.get("subject") or "A message from your gym",
+                    payload.get("body") or f"Your gym has sent you an update: {wa_error}",
+                    idempotency_key=job.get("idempotency_key"), profile=profile)
+                if ok:
+                    return True, f"WhatsApp unavailable; email fallback sent. {detail}", None
+            return False, str(wa_error), None
     if job["channel"] == "sms":
+        prior = (supabase.table("messages").select("provider_id")
+                 .contains("meta", {"queue_id": str(job.get("id"))}).limit(1).execute().data or [])
+        if prior:
+            return True, "Already delivered by an earlier queue attempt.", prior[0].get("provider_id")
         if job["category"] == "marketing":
             return False, "Marketing SMS requires a recorded SMS consent preference.", None
         import gympulse_sms as sms
