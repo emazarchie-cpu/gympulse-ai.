@@ -751,7 +751,7 @@ def render_message(b, subject, body, unsub_url="", button=None, preheader="", th
 </td></tr></table></body></html>"""
 
 
-def email_member(supabase, gym_id, member, subject, body, button=None, design=None, idempotency_key=None, profile=None):
+def email_member(supabase, gym_id, member, subject, body, button=None, design=None, idempotency_key=None, profile=None, category="operational"):
     """Send one branded letter to a member. Returns (sent, message for the owner)."""
     to = gw._text(member.get("email"))
     name = gw._text(member.get("full_name") or member.get("name"), "this member")
@@ -775,7 +775,9 @@ def email_member(supabase, gym_id, member, subject, body, button=None, design=No
         return False, str(error)
     try:
         import gympulse_followups as fu
-        fu.log_message(supabase, gym_id, member["id"], "email", "out", no_emoji(body), clean, provider_id=pid)
+        fu.log_message(supabase, gym_id, member["id"], "email", "out", no_emoji(body), clean,
+                       provider_id=pid, meta={"category": category,
+                                             **({"queue_id": str(idempotency_key)} if idempotency_key else {})})
     except Exception:
         pass
     return True, f"Email sent to {name} ({to})."
