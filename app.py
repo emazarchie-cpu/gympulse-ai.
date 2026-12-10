@@ -1519,13 +1519,15 @@ if st.session_state.auth_user is None:
                                 st.warning("Enter your email address.")
                             else:
                                 try:
+                                    # Supabase sends a recovery OTP. Only advance to the
+                                    # confirmation form when the request was accepted.
                                     supabase.auth.reset_password_for_email(reset_email.strip())
                                 except Exception:
-                                    pass
-
-                                st.session_state.reset_email = reset_email.strip()
-                                st.session_state.reset_email_sent = True
-                                st.rerun()
+                                    st.error("We couldn't send a reset code right now. Check the email address and try again shortly.")
+                                else:
+                                    st.session_state.reset_email = reset_email.strip()
+                                    st.session_state.reset_email_sent = True
+                                    st.rerun()
 
                     else:
                         st.info(
