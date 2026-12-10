@@ -200,7 +200,7 @@ def dispatch(supabase, job):
             ok, detail = whatsapp.send_member(
                 supabase, job["gym_id"], member, payload["automation_kind"], payload.get("auto_ref"),
                 payload.get("subject", ""), payload.get("body", ""), payload.get("buttons") or [],
-                profile=profile, queue_id=str(job.get("id")))
+                profile=profile, queue_id=str(job.get("id")),\n                allow_sms_fallback=job["category"] == "operational")
             if not ok and member.get("email"):
                 import gympulse_campaigns as campaigns
                 ok, detail = campaigns.email_member(supabase, job["gym_id"], member,
