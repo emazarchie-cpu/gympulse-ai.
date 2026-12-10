@@ -466,30 +466,27 @@ def apply(reference, sc=None):
 
 
 def send_receipt(sc, m, paid, plan, until):
-    """Send a payment confirmation by WhatsApp, with email fallback."""
+    """Queue a payment confirmation through Smart Communications."""
     gym = _gym_name(sc, m["gym_id"])
     first = (gw._text(m.get("full_name")).split() or ["there"])[0]
     body = (f"Hi {first}, {gym} has received your payment of NGN {float(paid):,.0f} "
             f"for your {gw.plan_phrase(plan)} plan. Your membership now runs to {until:%-d %B %Y}.")
-    sent = False
+    import gympulse_communications as comms
+    key = comms.idempotency_key("payment-receipt", m["id"], until.isoformat() if until else "", paid)
     try:
         import gympulse_whatsapp as gwa
         digits = gwa.to_digits(m.get("phone"))
         if gwa.ready() and digits and until and not m.get("whatsapp_opt_out"):
-            wamid = gwa.send_template(digits, "gp_payment_receipt",
-                                      [first, gym, f"₦{float(paid):,.0f}",
-                                       f"your {gw.plan_phrase(plan)} plan", f"{until:%-d %B %Y}"])
-            gwa.log(sc, m["gym_id"], m["id"], body, wamid, digits,
-                    {"kind": "receipt", "template": "gp_payment_receipt"})
-            sent = True
+            comms.queue_whatsapp_template(
+                sc, m["gym_id"], m, "gp_payment_receipt",
+                [first, gym, f"₦{float(paid):,.0f}", f"your {gw.plan_phrase(plan)} plan", f"{until:%-d %B %Y}"],
+                category="operational", purpose="Payment receipt", key=key)
+            return
     except Exception:
         pass
-    if not sent and gw._text(m.get("email")):
-        try:
-            import gympulse_campaigns as gcamp
-            gcamp.email_member(sc, m["gym_id"], m, "Your GymPulse membership payment receipt", body)
-        except Exception:
-            pass
+    if gw._text(m.get("email")):
+        comms.queue_email(sc, m["gym_id"], m, "Your GymPulse membership payment receipt", body,
+                          category="operational", purpose="Payment receipt", key=key)
 
 
 # ------------------------------------------------------------------ paying off a balance owed (counter QR)
@@ -685,30 +682,29 @@ def charge_due(sc, dry_run=False, log=print, today=None):
 
 
 def _notify_renewal_failure(sc, member, reason):
-    """Notify a member about a failed charge, preferring WhatsApp then email."""
+    """Queue a failed-renewal notice, preferring the approved WhatsApp utility template."""
     detail = str(reason)[:120]
     first = (gw._text(member.get("full_name")).split() or ["there"])[0]
     link = pay_url(member["id"])
     body = (f"Hi {first}, we couldn't complete your automatic membership renewal ({detail}). "
             f"No renewal has been applied. Please renew manually here: {link}")
-    sent = False
+    import gympulse_communications as comms
+    day = datetime.now(timezone.utc).date().isoformat()
+    key = comms.idempotency_key("renewal-payment-failed", member["id"], day)
     try:
         import gympulse_whatsapp as gwa
         number = gwa.to_digits(member.get("phone"))
         if number and gwa.ready() and not member.get("whatsapp_opt_out"):
-            wamid = gwa.send_template(number, "gp_renewal_payment_failed", [first, detail, link])
-            gwa.log(sc, member["gym_id"], member["id"], body, wamid, number,
-                    {"kind": "renewal_failed"})
-            sent = True
+            comms.queue_whatsapp_template(sc, member["gym_id"], member, "gp_renewal_payment_failed",
+                                          [first, detail, link], category="operational",
+                                          purpose="Automatic renewal payment failed", key=key)
+            return
     except Exception:
         pass
-    if not sent and gw._text(member.get("email")):
-        try:
-            import gympulse_campaigns as gcamp
-            gcamp.email_member(sc, member["gym_id"], member,
-                               "Action needed: your membership renewal failed", body)
-        except Exception:
-            pass
+    if gw._text(member.get("email")):
+        comms.queue_email(sc, member["gym_id"], member,
+                          "Action needed: your membership renewal failed", body,
+                          category="operational", purpose="Automatic renewal payment failed", key=key)
 
 
 # ------------------------------------------------------------------ public pages
