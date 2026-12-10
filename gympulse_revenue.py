@@ -215,7 +215,7 @@ def record_payment(supabase, gym_id, member_id, name, amount, plan, start, metho
     if kind == "recovered":
         msg += " Recorded as recovered revenue (their membership had lapsed)."
     if not saved:
-        msg += " Run sql/phase3_revenue.sql to keep a full payment history."
+        msg += " Payment history could not be saved; this payment needs reconciliation."
     gw.bump_data_version()
     return msg
 
