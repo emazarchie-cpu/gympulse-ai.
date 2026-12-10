@@ -266,7 +266,7 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
         pass
     try:
         messages = (supabase.table("messages").select("*").eq("gym_id", gym_id)
-                    .eq("direction", "out").order("created_at", desc=True).limit(300).execute().data or [])
+                    .order("created_at", desc=True).limit(500).execute().data or [])
     except Exception:
         pass
     try:
@@ -282,7 +282,7 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
         scheduled = sum(1 for q in queue_rows if q.get("status") == "queued")
         pending = sum(1 for c in campaigns if c.get("status") in ("draft", "approved"))
         cols = st.columns(4)
-        cols[0].metric("Outbound messages", len(messages) + len(events))
+        cols[0].metric("Messages logged", len(messages))
         cols[1].metric("Queued / processing", queue_pending)
         cols[2].metric("Sent by queue", queue_sent)
         cols[3].metric("Failed by queue", queue_failed)
@@ -295,7 +295,7 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
                              "status": row.get("status") or "sent", "detail": row.get("subject") or row.get("body") or "",
                              "source": "Member message log"})
         for row in events:
-            combined.append({"created_at": row.get("created_at"), "member_id": row.get("member_id"),
+            if row.get("status") == "sent":\n                continue\n            combined.append({"created_at": row.get("created_at"), "member_id": row.get("member_id"),
                              "category": row.get("category"), "channel": row.get("channel"),
                              "status": row.get("status"), "detail": row.get("detail") or "",
                              "source": row.get("source") or "Smart Communications"})
@@ -333,7 +333,7 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
                              "subject": row.get("subject") or "", "message": row.get("body") or "",
                              "provider_id": row.get("provider_id"), "source": "Unified member message log"})
         for row in events:
-            combined.append({"created_at": row.get("created_at"), "member_id": row.get("member_id"),
+            if row.get("status") == "sent":\n                continue\n            combined.append({"created_at": row.get("created_at"), "member_id": row.get("member_id"),
                              "category": row.get("category"), "channel": row.get("channel"),
                              "direction": "out", "status": row.get("status"),
                              "subject": "", "message": row.get("detail") or "",
@@ -419,7 +419,10 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
             st.write(body.replace("{first}", member_intelligence(row)["first"]).replace("{gym}", gym_name))
             st.caption("Review all member-specific details before sending. This is a draft, not an automatically generated final message.")
 
-        schedule_choice = st.radio("Next step", ["Save draft", "Approve for sending", "Schedule for later"], horizontal=True)
+        next_steps = ["Save draft", "Approve for sending"] + (["Schedule for later"] if channel == "Email" else [])
+        schedule_choice = st.radio("Next step", next_steps, horizontal=True)
+        if channel == "WhatsApp":
+            st.caption("WhatsApp sends are handled only through approved Meta templates and existing opt-out rules. Scheduled WhatsApp campaigns are disabled until template mapping is configured.")
         scheduled_for = None
         if schedule_choice == "Schedule for later":
             when_date = st.date_input("Scheduled date")
