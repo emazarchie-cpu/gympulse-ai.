@@ -202,8 +202,10 @@ def _save_settings(supabase, owner_id, patch, message):
         profile["settings"] = s
         st.session_state["user_profile"] = profile
         st.session_state["grow_flash"] = message
+        return True
     except Exception as error:
-        st.error(f"Could not save: {error}")
+        st.error(f"Could not save automation settings: {error}")
+        return False
 
 
 # ================================================================== 1. Collect renewals
