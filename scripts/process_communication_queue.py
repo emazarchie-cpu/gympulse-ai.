@@ -1,5 +1,7 @@
 """Background worker for Smart Communications delivery queue.
 
+This worker is intentionally separate from the Streamlit process.
+
 Requires SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY. Safe to run repeatedly.
 """
 import argparse
