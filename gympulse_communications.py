@@ -70,7 +70,7 @@ def queue_email(supabase, gym_id, member, subject, body, *, category="operationa
                                              "button": button, "member": {
                                                  "id": mid, "email": member.get("email"),
                                                  "full_name": member.get("full_name") or member.get("name")}},
-                   scheduled_for=scheduled_for, key=key)
+                   scheduled_for=scheduled_for, key=key, campaign_id=campaign_id)
 
 
 def queue_whatsapp_template(supabase, gym_id, member, template_name, params, *, category="operational",
