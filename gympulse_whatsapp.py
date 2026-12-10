@@ -363,7 +363,7 @@ def send_member(supabase, gym_id, m, kind, ref, subject, body, buttons, profile=
     """Send one automatic message on WhatsApp and log it. Returns (ok, info).
     When WhatsApp can't send it (not set up, or the send fails), it goes by SMS if SMS is set up (gympulse_sms)."""
     if not ready():
-        return _sms_instead(supabase, gym_id, m, kind, body, "WhatsApp isn't set up")
+        return _sms_instead(supabase, gym_id, m, kind, body, "WhatsApp isn't set up", queue_id=queue_id)
     digits = to_digits(m.get("phone"))
     if not digits:
         return False, "no WhatsApp number"
@@ -386,7 +386,7 @@ def send_member(supabase, gym_id, m, kind, ref, subject, body, buttons, profile=
     try:
         wamid = send_template(digits, name, params, payloads, url_suffix=url_suffix)
     except Exception as error:
-        return _sms_instead(supabase, gym_id, m, kind, body, str(error))
+        return _sms_instead(supabase, gym_id, m, kind, body, str(error), queue_id=queue_id)
     text = TEMPLATES[name]["body"]
     for i, p in enumerate(params, 1):
         text = text.replace("{{%d}}" % i, _clean(p))
@@ -396,11 +396,11 @@ def send_member(supabase, gym_id, m, kind, ref, subject, body, buttons, profile=
     return True, wamid
 
 
-def _sms_instead(supabase, gym_id, m, kind, body, why):
+def _sms_instead(supabase, gym_id, m, kind, body, why, queue_id=None):
     try:
         import gympulse_sms as gsms
         if gsms.ready() and body:
-            ok, info = gsms.send_member(supabase, gym_id, m, body, {"kind": kind, "instead_of": "whatsapp"})
+            ok, info = gsms.send_member(supabase, gym_id, m, body, {"kind": kind, "instead_of": "whatsapp", **({"queue_id": str(queue_id)} if queue_id else {})})
             if ok:
                 return True, f"sent by SMS ({why})"
     except Exception:
