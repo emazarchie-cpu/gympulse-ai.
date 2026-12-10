@@ -291,6 +291,11 @@ def process_queue(supabase, *, limit=50, dry_run=False, logger=print):
             continue
         job = claimed[0]
         try:
+            # Re-check the lease after claiming: a renewal/check-in trigger may have cancelled it.
+            live = (supabase.table(QUEUE_TABLE).select("status,lock_token").eq("id", job["id"])
+                    .limit(1).execute().data or [])
+            if not live or live[0].get("status") != "processing" or live[0].get("lock_token") != job.get("lock_token"):
+                continue
             ok, detail, provider_id = dispatch(supabase, job)
             if ok:
                 status = "sent"
