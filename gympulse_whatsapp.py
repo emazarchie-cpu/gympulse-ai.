@@ -359,7 +359,7 @@ def opt_outs(supabase, gym_id, ids):
         return set()
 
 
-def send_member(supabase, gym_id, m, kind, ref, subject, body, buttons, profile=None):
+def send_member(supabase, gym_id, m, kind, ref, subject, body, buttons, profile=None, queue_id=None):
     """Send one automatic message on WhatsApp and log it. Returns (ok, info).
     When WhatsApp can't send it (not set up, or the send fails), it goes by SMS if SMS is set up (gympulse_sms)."""
     if not ready():
@@ -391,7 +391,8 @@ def send_member(supabase, gym_id, m, kind, ref, subject, body, buttons, profile=
     for i, p in enumerate(params, 1):
         text = text.replace("{{%d}}" % i, _clean(p))
     log(supabase, gym_id, m["id"], text, wamid, digits,
-        {"kind": kind, "template": name, "actions": actions, "source_ref": str(ref or "")})
+        {"kind": kind, "template": name, "actions": actions, "source_ref": str(ref or ""),
+         **({"queue_id": str(queue_id)} if queue_id else {})})
     return True, wamid
 
 
