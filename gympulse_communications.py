@@ -298,7 +298,7 @@ def process_queue(supabase, *, limit=50, dry_run=False, logger=print, recover_st
     # Recover abandoned jobs periodically, not on every short polling pass.
     if recover_stale:
         try:
-            stale_before = (now_dt - timedelta(minutes=2)).isoformat()
+            stale_before = (now_dt - timedelta(minutes=20)).isoformat()
             stale = (supabase.table(QUEUE_TABLE).select("id").eq("status", "processing")
                      .lt("locked_at", stale_before).limit(200).execute().data or [])
             for item in stale:
