@@ -227,8 +227,20 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
     if not gym_id:
         st.warning("No gym workspace is connected to this account.")
         return
-    if roster is None or roster.empty:
-        st.info("Add members before creating a communication.")
+
+    # app.py passes the shared assess_members scoring function, not a DataFrame.
+    # Load the same scored roster used by Risk Radar and Payments & Renewals.
+    if callable(roster):
+        try:
+            roster, _missing_members = gw.load_roster(supabase, gym_id, roster)
+        except Exception as exc:
+            st.error("Couldn't load member data for Smart Communications.")
+            with st.expander("Technical details"):
+                st.code(str(exc))
+            return
+
+    if roster is None or not isinstance(roster, pd.DataFrame) or roster.empty:
+        st.info("Add members with an active membership before creating a communication.")
         return
 
     t_create, t_queue, t_rules = st.tabs(["Create communication", "Campaign history", "Communication rules"])
