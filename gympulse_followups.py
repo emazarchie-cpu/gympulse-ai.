@@ -470,23 +470,17 @@ def render_followups(supabase, gym_id, assess_fn, owner_name, gym_name):
         calls = gch.open_count(supabase, gym_id)
     except Exception:
         calls = 0
-    label = {"Compose": "Compose", "Campaigns": "Email campaigns", "Templates": "Templates",
-             "Inbox": f"Inbox ({unread})" if unread else "Inbox", "Sent": "Sent",
-             "Calls": f"Calls ({calls})" if calls else "Calls"}
-    view = st.radio("View", ["Compose", "Calls", "Campaigns", "Templates", "Inbox", "Sent"], horizontal=True,
+    if st.session_state.get("fu_view") in ("Templates", "Campaigns"):
+        st.session_state["fu_view"] = "Compose"
+    label = {"Compose": "Compose", "Inbox": f"Inbox ({unread})" if unread else "Inbox",
+             "Sent": "Sent", "Calls": f"Calls ({calls})" if calls else "Calls"}
+    view = st.radio("View", ["Compose", "Calls", "Inbox", "Sent"], horizontal=True,
                     key="fu_view", format_func=lambda v: label[v],
                     label_visibility="collapsed")
     if view == "Compose":
         _compose(supabase, gym_id, members, owner_name, gym_name)
     elif view == "Calls":
         gch.render_calls(supabase, gym_id, gym_name, owner_name)
-    elif view == "Campaigns":
-        import gympulse_campaigns as gcamp
-        roster = st.session_state.get("_fu_roster")
-        gcamp.render_campaigns(supabase, gym_id, roster if roster is not None else pd.DataFrame())
-    elif view == "Templates":
-        import gympulse_templates as gtpl
-        gtpl.render_templates(supabase, gym_id, assess_fn)
     elif view == "Inbox":
         import gympulse_inbox as gibx
         gibx.render_inbox(supabase, gym_id, members, owner_name, gym_name)
