@@ -133,6 +133,14 @@ def _mark_auto_message(supabase, job, status):
     except Exception:
         log.exception("Could not update automatic-message ledger for queue job %s", job.get("id"))
 
+def _was_delivered(supabase, queue_id):
+    try:
+        return (supabase.table("messages").select("provider_id")
+                .contains("meta", {"queue_id": str(queue_id)}).limit(1).execute().data or [])
+    except Exception:
+        return []
+
+
 def _record_event(supabase, job, status, detail="", provider_id=None):
     row = {"gym_id": job["gym_id"], "member_id": job["member_id"], "campaign_id": job.get("campaign_id"),
            "category": job["category"], "channel": job["channel"], "status": status,
@@ -156,8 +164,7 @@ def dispatch(supabase, job):
         return False, "Member no longer exists or is archived.", None
     payload = job.get("payload") or {}
     # A provider may have accepted a message immediately before a worker crash.
-    prior = (supabase.table("messages").select("provider_id")
-             .contains("meta", {"queue_id": str(job.get("id"))}).limit(1).execute().data or [])
+    prior = _was_delivered(supabase, job.get("id"))
     if prior:
         return True, "Already delivered by an earlier queue attempt.", prior[0].get("provider_id")
     if job["category"] == "marketing":
@@ -178,15 +185,14 @@ def dispatch(supabase, job):
         ok, detail = campaigns.email_member(supabase, job["gym_id"], member,
                                              payload.get("subject", ""), payload.get("body", ""),
                                              payload.get("button"), idempotency_key=job.get("idempotency_key"),
-                                             profile=profile)
+                                             profile=profile, category=job["category"], queue_id=str(job.get("id")))
         return bool(ok), detail, None
     if job["channel"] == "whatsapp":
         import gympulse_whatsapp as whatsapp
         if member.get("whatsapp_opt_out"):
             return False, "Member has opted out of WhatsApp.", None
         # A previous attempt may have reached Meta even if the worker lost its response.
-        prior = (supabase.table("messages").select("provider_id")
-                 .contains("meta", {"queue_id": str(job.get("id"))}).limit(1).execute().data or [])
+        prior = _was_delivered(supabase, job.get("id"))
         if prior:
             return True, "Already delivered by an earlier queue attempt.", prior[0].get("provider_id")
         profile = _gym_profile(supabase, job["gym_id"])
@@ -199,7 +205,8 @@ def dispatch(supabase, job):
                 import gympulse_campaigns as campaigns
                 ok, detail = campaigns.email_member(supabase, job["gym_id"], member,
                     payload.get("subject", ""), payload.get("body", ""),
-                    idempotency_key=job.get("idempotency_key"), profile=profile)
+                    idempotency_key=job.get("idempotency_key"), profile=profile,
+                    category=job["category"], queue_id=str(job.get("id")))
             return bool(ok), detail, None
         digits = whatsapp.to_digits(member.get("phone"))
         try:
