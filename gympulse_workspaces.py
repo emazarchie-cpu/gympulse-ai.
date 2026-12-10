@@ -55,7 +55,20 @@ MOBILE_PARTS = {
     .hero { padding: 18px !important; }
     .hero-title { font-size: 26px !important; }
     input, textarea, [data-baseweb="select"] input { font-size: 16px !important; }
-    .block-container .stButton > button { min-height: 44px; }
+    .block-container .stButton > button { min-height: 44px; white-space: normal; }
+    /* Keep Streamlit columns and embedded content from forcing phone-width overflow. */
+    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] { min-width: 0 !important; }
+    [data-testid="stDataFrame"], [data-testid="stTable"] {
+        max-width: 100% !important;
+        overflow-x: auto !important;
+    }
+    [data-testid="stForm"], [data-testid="stMarkdownContainer"] { max-width: 100%; }
+    [data-testid="stMarkdownContainer"] img,
+    [data-testid="stMarkdownContainer"] video,
+    [data-testid="stMarkdownContainer"] iframe { max-width: 100% !important; height: auto; }
+    .st-key-top_menu button, .st-key-mobile_menu_btn button, .mobile-menu-btn button {
+        min-width: 44px !important; min-height: 44px !important;
+    }
 }
 """,
     "nav": """
