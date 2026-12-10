@@ -28,10 +28,11 @@ INDEXNOW_KEY = os.environ.get("INDEXNOW_KEY") or "f848cdbe83c604ffcb8a19b72cf7f5
 INDEXNOW_URL = "https://api.indexnow.org/indexnow"
 GOOGLE_VERIFY = os.environ.get("GOOGLE_SITE_VERIFICATION", "").strip()
 NAME = "GymPulse AI"
-TITLE = "GymPulse AI · Member retention platform for Nigerian gyms"
-DESCRIPTION = ("GymPulse AI is a member retention platform for Nigerian gyms. It works alongside GymMaster or "
-               "the gym software you already use, shows which members are about to stop coming, and brings "
-               "them back with WhatsApp and email renewals and follow-up calls. 30-day free trial.")
+TITLE = "GymPulse AI · Member retention and operating management software for Nigerian gyms"
+DESCRIPTION = ("GymPulse AI is member retention and operating management software for Nigerian gyms. "
+               "Manage members, check-ins, payments, renewals and staff workflows while Risk Radar helps your "
+               "team spot disengaged members and follow up before they leave. Works alongside existing gym tools. "
+               "30-day free trial.")
 
 # Plain answers to what gym owners (and search engines' AI answers) ask most. Shown in the homepage text and on
 # the GymMaster page, and sent as FAQ structured data.
@@ -43,10 +44,10 @@ FAQ = [
      "list comes from a GymMaster export: upload a fresh one now and then (weekly is enough) and new members and "
      "renewals are added without duplicates."),
     ("Is GymPulse AI a replacement for GymMaster?",
-     "No. GymPulse AI is a member retention platform, not gym management software. It doesn't replace GymMaster, "
-     "your door access or your billing. It adds what they don't do: a daily list of members who are about to "
-     "stop coming, the reason, and WhatsApp and email follow-ups to bring them back. It also includes class "
-     "timetables and bookings, a member app and QR check-in, for gyms that want them."),
+     "GymPulse AI provides member retention and operating management tools for your gym. It can run alongside "
+     "GymMaster and other systems you already use, including existing door-access and billing tools. You can "
+     "manage member records, check-ins, payments, renewals and staff workflows in GymPulse AI, while Risk Radar "
+     "and the Action Centre help your team follow up with members who may be drifting away."),
     ("Do my staff have to enter anything twice?",
      "No. Check-ins come from GymMaster automatically and members come from your export. Your staff keep working "
      "in GymMaster exactly as they do today."),
@@ -104,8 +105,8 @@ PAGES = [
         "description": "Looking for gym management software in Nigeria? GymPulse AI is a member retention "
                        "platform: members, check-ins, renewals in naira, WhatsApp reminders and a warning "
                        "before members stop coming.",
-        "h1": "More than gym management software: a member retention platform for Nigerian gyms",
-        "lead": "Most gym management software records who paid. GymPulse AI also tells you who is about to "
+        "h1": "Member retention and operating management software for Nigerian gyms",
+        "lead": "Manage members, check-ins, payments, renewals and staff workflows. GymPulse AI also tells you who is about to "
                 "leave, and helps you keep them. Members, check-ins and renewals in one place. Made in "
                 "Nigeria, priced in naira, works on any phone.",
         "sections": [
