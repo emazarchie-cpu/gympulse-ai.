@@ -31,6 +31,9 @@ def _client():
 def _continuous_worker(worker_id, stop, poll_seconds):
     client = _client()
     last_recovery = 0.0
+    startup_stagger = min(0.25 * (worker_id - 1), 3.0)
+    if stop.wait(startup_stagger):
+        return
     logging.info("Communication worker %s started; poll interval %.1fs", worker_id, poll_seconds)
     while not stop.is_set():
         try:
