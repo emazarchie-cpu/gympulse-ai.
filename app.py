@@ -1854,6 +1854,11 @@ def on_main_nav():
         st.session_state["current_page"] = choice
 
 
+def open_smart_followups():
+    st.session_state["smart_comms_section"] = "Follow-ups"
+    show_page("Smart Communications")
+
+
 def go_back():
     _h = st.session_state.get("nav_hist", [])
     if _h:
@@ -2391,7 +2396,7 @@ with st.container(key="top_nav"):
             with st.container(key="top_msg"):
                 st.button(
                     f":material/forum: {unread_replies}" if unread_replies else ":material/forum:",
-                    key="top_msg_btn", on_click=show_page, args=("Follow-ups",),
+                    key="top_msg_btn", on_click=open_smart_followups,
                     help="Follow-ups"
                 )
 
@@ -2523,7 +2528,8 @@ with st.container(key="top_nav"):
                 if count and count > st.session_state.get("last_unread", 0):
                     st.session_state["last_unread"] = count
                     _notify_replies(count)
-                    if st.session_state.get("current_page") == "Follow-ups":
+                    if (st.session_state.get("current_page") in ("Follow-ups", "Smart Communications")
+                            and st.session_state.get("smart_comms_section") == "Follow-ups"):
                         st.rerun()
                 gid = st.session_state.get("gym_id")
                 if gid:
