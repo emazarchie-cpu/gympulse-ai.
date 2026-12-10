@@ -485,8 +485,11 @@ def send_receipt(sc, m, paid, plan, until):
     except Exception:
         pass
     if gw._text(m.get("email")):
-        comms.queue_email(sc, m["gym_id"], m, "Your GymPulse membership payment receipt", body,
-                          category="operational", purpose="Payment receipt", key=key)
+        try:
+            comms.queue_email(sc, m["gym_id"], m, "Your GymPulse membership payment receipt", body,
+                              category="operational", purpose="Payment receipt", key=key)
+        except Exception:
+            pass
 
 
 # ------------------------------------------------------------------ paying off a balance owed (counter QR)
@@ -702,9 +705,12 @@ def _notify_renewal_failure(sc, member, reason):
     except Exception:
         pass
     if gw._text(member.get("email")):
-        comms.queue_email(sc, member["gym_id"], member,
-                          "Action needed: your membership renewal failed", body,
-                          category="operational", purpose="Automatic renewal payment failed", key=key)
+        try:
+            comms.queue_email(sc, member["gym_id"], member,
+                              "Action needed: your membership renewal failed", body,
+                              category="operational", purpose="Automatic renewal payment failed", key=key)
+        except Exception:
+            pass
 
 
 # ------------------------------------------------------------------ public pages
