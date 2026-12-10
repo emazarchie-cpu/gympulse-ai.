@@ -752,7 +752,18 @@ def render_message(b, subject, body, unsub_url="", button=None, preheader="", th
 
 
 def email_member(supabase, gym_id, member, subject, body, button=None, design=None, idempotency_key=None, profile=None, category="operational", queue_id=None):
-    """Send one branded letter to a member. Returns (sent, message for the owner)."""
+    """Queue a member email for central delivery; worker calls this adapter with queue_id."""
+    if not queue_id:
+        try:
+            import gympulse_communications as comms
+            comms.queue_email(
+                supabase, gym_id, member, subject, body, category=category,
+                purpose="Manual member email", key=idempotency_key, button=button,
+                design=design,
+            )
+            return True, f"Email queued for {gw._text(member.get('full_name') or member.get('name'), 'member')}. Delivery status will appear in Message History."
+        except Exception as error:
+            return False, f"Email could not be queued: {error}"
     to = gw._text(member.get("email"))
     name = gw._text(member.get("full_name") or member.get("name"), "this member")
     if "@" not in to:
