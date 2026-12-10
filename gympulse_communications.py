@@ -142,6 +142,14 @@ def _was_delivered(supabase, queue_id):
 
 
 def _record_event(supabase, job, status, detail="", provider_id=None):
+    try:
+        if job.get("id"):
+            prior = (supabase.table(EVENT_TABLE).select("id").eq("queue_id", job["id"])
+                     .eq("status", status).limit(1).execute().data or [])
+            if prior:
+                return
+    except Exception:
+        pass
     row = {"gym_id": job["gym_id"], "member_id": job["member_id"], "campaign_id": job.get("campaign_id"),
            "category": job["category"], "channel": job["channel"], "status": status,
            "detail": str(detail or "")[:500], "created_at": now_utc().isoformat()}
