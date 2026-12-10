@@ -229,13 +229,13 @@ def dispatch(supabase, job):
                     supabase, job["gym_id"], member,
                     payload.get("subject") or "A message from your gym",
                     payload.get("body") or f"Your gym has sent you an update: {wa_error}",
-                    idempotency_key=job.get("idempotency_key"), profile=profile)
+                    idempotency_key=job.get("idempotency_key"), profile=profile,
+                    category=job["category"], queue_id=str(job.get("id")))
                 if ok:
                     return True, f"WhatsApp unavailable; email fallback sent. {detail}", None
             return False, str(wa_error), None
     if job["channel"] == "sms":
-        prior = (supabase.table("messages").select("provider_id")
-                 .contains("meta", {"queue_id": str(job.get("id"))}).limit(1).execute().data or [])
+        prior = _was_delivered(supabase, job.get("id"))
         if prior:
             return True, "Already delivered by an earlier queue attempt.", prior[0].get("provider_id")
         if job["category"] == "marketing":
@@ -330,6 +330,7 @@ def process_queue(supabase, *, limit=50, dry_run=False, logger=print):
                 }).eq("id", job["id"]).eq("lock_token", job["lock_token"]).execute()
             else:
                 totals["failed"] += 1
+                _mark_auto_message(supabase, job, "failed")
                 supabase.table(QUEUE_TABLE).update({
                     "status": "failed", "last_error": str(exc)[:500],
                     "locked_at": None, "lock_token": None, "updated_at": now_utc().isoformat(),
