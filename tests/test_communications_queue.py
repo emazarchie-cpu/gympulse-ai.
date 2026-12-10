@@ -12,6 +12,12 @@ class CommunicationsQueueTests(unittest.TestCase):
         self.assertNotEqual(first, other)
         self.assertEqual(len(first), 64)
 
+    def test_retry_backoff_is_fast_and_bounded(self):
+        self.assertEqual(comms.retry_delay_seconds(1), 30)
+        self.assertEqual(comms.retry_delay_seconds(2), 60)
+        self.assertEqual(comms.retry_delay_seconds(3), 120)
+        self.assertEqual(comms.retry_delay_seconds(20), 1800)
+
     def test_queue_email_requires_member_id(self):
         with self.assertRaises(ValueError):
             comms.queue_email(None, "gym-1", {}, "Subject", "Body")
