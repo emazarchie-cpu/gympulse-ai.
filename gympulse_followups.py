@@ -324,13 +324,24 @@ def _compose(supabase, gym_id, members, owner, gym):
             if c2.button("Send on WhatsApp", key="fu_send", use_container_width=True):
                 use_t = bool(_secret("WHATSAPP_TEMPLATE")) and not _in_whatsapp_window(supabase, mid)
                 try:
-                    pid = send_whatsapp(digits, body, use_template=use_t)
+                    import gympulse_communications as comms
+                    if use_t:
+                        job = comms.queue_whatsapp_template(
+                            supabase, gym_id, {"id": mid}, _secret("WHATSAPP_TEMPLATE"),
+                            [re.sub(r"\\s+", " ", body)[:900]],
+                            category="operational", purpose="Manual Follow-up",
+                        )
+                    else:
+                        job = comms.queue_whatsapp_text(
+                            supabase, gym_id, {"id": mid}, body,
+                            category="operational", purpose="Manual Follow-up",
+                        )
                 except Exception as error:
                     log_message(supabase, gym_id, mid, "whatsapp", "out", body, status="failed")
                     st.error(str(error))
                 else:
-                    log_message(supabase, gym_id, mid, "whatsapp", "out", body, provider_id=pid)
                     _after_send(supabase, mid, name, "WhatsApp")
+                    st.success("WhatsApp message queued. Delivery status will appear in Message History.")
         else:
             url = f"https://wa.me/{digits}?text={urllib.parse.quote(body)}"
             c2.link_button("Open in WhatsApp", url, use_container_width=True)
