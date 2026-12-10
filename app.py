@@ -1855,8 +1855,11 @@ def on_main_nav():
 
 
 def open_smart_followups():
-    st.session_state["smart_comms_section"] = "Follow-ups"
-    show_page("Smart Communications")
+    if gteam.is_staff():
+        show_page("Follow-ups")
+    else:
+        st.session_state["smart_comms_section"] = "Follow-ups"
+        show_page("Smart Communications")
 
 
 def go_back():
@@ -2673,10 +2676,13 @@ elif page == "Payments & Renewals":
 elif page == "Smart Communications":
     import gympulse_smart_comms as gsc
     gsc.render(supabase, st.session_state.gym_id, assess_members, owner_id, business_name)
-elif page == "Follow-ups":  # Backward-compatible route for old saved links
-    import gympulse_smart_comms as gsc
-    gsc.render(supabase, st.session_state.gym_id, assess_members, owner_id, business_name,
-               initial_section="Follow-ups")
+elif page == "Follow-ups":  # Backward-compatible owner route; staff keep their limited inbox view
+    if gteam.is_staff():
+        fu.render_followups(supabase, st.session_state.gym_id, assess_members, user_name, business_name)
+    else:
+        import gympulse_smart_comms as gsc
+        gsc.render(supabase, st.session_state.gym_id, assess_members, owner_id, business_name,
+                   initial_section="Follow-ups")
 elif page == "Grow":
     gg.render_grow(supabase, st.session_state.gym_id, assess_members, owner_id)
 elif page == "Admin":
