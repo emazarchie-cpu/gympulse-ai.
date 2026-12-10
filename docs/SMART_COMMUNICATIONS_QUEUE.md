@@ -30,6 +30,7 @@ Termii secrets are optional and are only used for existing SMS fallback.
 - Expiry-day renewal notices are queued by the existing renewal orchestrator; Paystack charging remains unchanged.
 - Payment receipts and failed automatic-renewal notices enter the same queue.
 - Queue rows use a unique idempotency key, bounded retries, worker leases, and provider-level email idempotency.
+- Database triggers cancel queued inactivity follow-ups after a member checks in and cancel pending renewal notices when membership dates change. Cancellations are written to the communication event ledger.
 - Email and WhatsApp retain their existing unsubscribe / STOP behavior. Marketing queue sends observe a seven-day cap; operational messages are not subject to that cap.
 - The existing `messages` table remains the member inbox ledger. Smart Communications history combines it with queue delivery events, so manual replies and legacy member senders are visible too.
 
