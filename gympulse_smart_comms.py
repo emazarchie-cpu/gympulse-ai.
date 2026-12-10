@@ -258,56 +258,92 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
         return
 
     campaigns = _campaigns(supabase, gym_id)
-    events = []
+    events, messages, queue_rows = [], [], []
     try:
         events = (supabase.table(EVENT_TABLE).select("*").eq("gym_id", gym_id)
                   .order("created_at", desc=True).limit(200).execute().data or [])
     except Exception:
-        events = []
+        pass
+    try:
+        messages = (supabase.table("messages").select("*").eq("gym_id", gym_id)
+                    .eq("direction", "out").order("created_at", desc=True).limit(300).execute().data or [])
+    except Exception:
+        pass
+    try:
+        queue_rows = (supabase.table("communication_queue").select("*").eq("gym_id", gym_id)
+                      .order("created_at", desc=True).limit(200).execute().data or [])
+    except Exception:
+        queue_rows = []
 
     if selected == "Overview":
-        sent = sum(1 for e in events if e.get("status") == "sent")
-        failed = sum(1 for e in events if e.get("status") == "failed")
-        scheduled = sum(1 for c in campaigns if c.get("status") == "scheduled")
+        queue_sent = sum(1 for q in queue_rows if q.get("status") == "sent")
+        queue_failed = sum(1 for q in queue_rows if q.get("status") == "failed")
+        queue_pending = sum(1 for q in queue_rows if q.get("status") in ("queued", "processing"))
+        scheduled = sum(1 for q in queue_rows if q.get("status") == "queued")
         pending = sum(1 for c in campaigns if c.get("status") in ("draft", "approved"))
         cols = st.columns(4)
-        cols[0].metric("Messages recorded", len(events))
-        cols[1].metric("Sent", sent)
-        cols[2].metric("Scheduled campaigns", scheduled)
-        cols[3].metric("Failed", failed)
+        cols[0].metric("Outbound messages", len(messages) + len(events))
+        cols[1].metric("Queued / processing", queue_pending)
+        cols[2].metric("Sent by queue", queue_sent)
+        cols[3].metric("Failed by queue", queue_failed)
         st.markdown("#### Recent communication activity")
-        if events:
-            frame = pd.DataFrame(events)
-            cols_to_show = [c for c in ("created_at", "member_id", "category", "channel", "status", "detail") if c in frame.columns]
-            st.dataframe(frame[cols_to_show], use_container_width=True, hide_index=True)
+        combined = []
+        for row in messages:
+            meta = row.get("meta") if isinstance(row.get("meta"), dict) else {}
+            combined.append({"created_at": row.get("created_at"), "member_id": row.get("member_id"),
+                             "category": meta.get("category", "operational"), "channel": row.get("channel"),
+                             "status": row.get("status") or "sent", "detail": row.get("subject") or row.get("body") or "",
+                             "source": "Member message log"})
+        for row in events:
+            combined.append({"created_at": row.get("created_at"), "member_id": row.get("member_id"),
+                             "category": row.get("category"), "channel": row.get("channel"),
+                             "status": row.get("status"), "detail": row.get("detail") or "",
+                             "source": row.get("source") or "Smart Communications"})
+        combined.sort(key=lambda x: str(x.get("created_at") or ""), reverse=True)
+        if combined:
+            frame = pd.DataFrame(combined[:100])
+            st.dataframe(frame, use_container_width=True, hide_index=True)
         else:
-            st.info("Communication activity will appear here as messages are recorded.")
-        st.caption(f"{pending} draft or approved campaign(s) awaiting the next action.")
+            st.info("No outbound member messages have been recorded yet.")
+        st.caption(f"{scheduled} queued message(s) · {pending} draft or approved campaign(s).")
         return
 
     if selected == "Scheduled Messages":
-        scheduled_rows = [c for c in campaigns if c.get("status") == "scheduled"]
+        scheduled_rows = [q for q in queue_rows if q.get("status") in ("queued", "processing")]
         if not scheduled_rows:
-            st.info("There are no scheduled campaigns saved.")
+            st.info("There are no queued or scheduled member messages.")
         for item in scheduled_rows:
             with st.container(border=True):
-                st.markdown(f"**{_clean(item.get('name'))}**")
-                st.caption(f"{_clean(item.get('scheduled_for'))} · {_clean(item.get('channel')).upper()} · {_clean(item.get('audience'))}")
-                st.write(_clean(item.get("subject")))
-                if st.button("Cancel scheduled campaign", key=f"cancel_schedule_{item['id']}"):
-                    supabase.table(CAMPAIGN_TABLE).update({"status": "cancelled", "updated_at": _now().isoformat()}).eq("id", item["id"]).eq("gym_id", gym_id).execute()
+                payload = item.get("payload") or {}
+                st.markdown(f"**{_clean(item.get('purpose'))}** · {_clean(item.get('status')).upper()}")
+                st.caption(f"{_clean(item.get('scheduled_for'))} · {_clean(item.get('channel')).upper()} · {_clean(item.get('category')).title()}")
+                st.write(_clean(payload.get("subject") or payload.get("template_name") or payload.get("body")))
+                if item.get("status") == "queued" and st.button("Cancel message", key=f"cancel_queue_{item['id']}"):
+                    supabase.table("communication_queue").update({"status": "cancelled", "updated_at": _now().isoformat()}).eq("id", item["id"]).eq("gym_id", gym_id).eq("status", "queued").execute()
                     st.rerun()
-        st.warning("These are saved schedule records. Automatic dispatch still requires the background scheduler; saving a schedule does not send it.")
         return
 
     if selected == "Message History":
-        if events:
-            frame = pd.DataFrame(events)
-            cols_to_show = [c for c in ("created_at", "member_id", "campaign_id", "category", "channel", "status", "detail") if c in frame.columns]
-            st.dataframe(frame[cols_to_show], use_container_width=True, hide_index=True)
+        combined = []
+        for row in messages:
+            meta = row.get("meta") if isinstance(row.get("meta"), dict) else {}
+            combined.append({"created_at": row.get("created_at"), "member_id": row.get("member_id"),
+                             "category": meta.get("category", "operational"), "channel": row.get("channel"),
+                             "direction": row.get("direction"), "status": row.get("status") or "sent",
+                             "subject": row.get("subject") or "", "message": row.get("body") or "",
+                             "provider_id": row.get("provider_id"), "source": "Unified member message log"})
+        for row in events:
+            combined.append({"created_at": row.get("created_at"), "member_id": row.get("member_id"),
+                             "category": row.get("category"), "channel": row.get("channel"),
+                             "direction": "out", "status": row.get("status"),
+                             "subject": "", "message": row.get("detail") or "",
+                             "provider_id": row.get("provider_id"), "source": row.get("source") or "Smart Communications"})
+        combined.sort(key=lambda x: str(x.get("created_at") or ""), reverse=True)
+        if combined:
+            st.dataframe(pd.DataFrame(combined[:500]), use_container_width=True, hide_index=True)
         else:
-            st.info("No Smart Communications delivery events have been recorded yet.")
-        st.caption("This ledger currently shows Smart Communications campaign events. Other legacy message senders are not yet fully unified into this history.")
+            st.info("No member communication has been recorded yet.")
+        st.caption("History combines the existing member inbox log (email, WhatsApp and SMS) with Smart Communications delivery events.")
         return
 
     if selected == "Communication Settings":
@@ -400,7 +436,30 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
                     "approved_at": _now().isoformat() if status == "approved" else None,
                 })
                 if saved:
-                    st.success(f"Saved as {status}.")
+                    if status == "scheduled" and channel.lower() == "email":
+                        import gympulse_communications as comms
+                        queued = 0
+                        queue_errors = []
+                        for _, recipient in group.iterrows():
+                            md = recipient.to_dict()
+                            try:
+                                comms.queue_email(
+                                    supabase, gym_id, md,
+                                    _clean(subject).replace("{first}", member_intelligence(md)["first"]).replace("{gym}", gym_name),
+                                    _clean(body).replace("{first}", member_intelligence(md)["first"]).replace("{gym}", gym_name),
+                                    category=category, purpose=purpose, scheduled_for=scheduled_for,
+                                    key=comms.idempotency_key("campaign", saved["id"], md.get("id"), "email"),
+                                    campaign_id=saved["id"])
+                                queued += 1
+                            except Exception as queue_error:
+                                queue_errors.append(str(queue_error))
+                        if queue_errors:
+                            st.warning(f"Campaign saved, but {len(queue_errors)} recipient(s) could not be queued. Check the queue before relying on this schedule.")
+                        st.success(f"Saved and queued for {queued} member(s). The background worker checks every five minutes.")
+                    elif status == "scheduled" and channel.lower() == "whatsapp":
+                        st.warning("WhatsApp campaigns are not automatically queued: only approved Meta templates can be sent outside the 24-hour service window. Save as a draft or schedule an email campaign.")
+                    else:
+                        st.success(f"Saved as {status}.")
                     st.rerun()
                 st.error("The campaign was not saved. Check the Smart Communications database migration.")
             except Exception as exc:
@@ -435,7 +494,7 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
                         st.success(f"Sent: {sent} · Skipped: {skipped} · Failed: {failed}")
                         st.rerun()
                 elif item.get("status") == "scheduled":
-                    st.caption("Scheduled and saved. Automatic scheduled dispatch requires the scheduler worker to be enabled; this queue will not send it early.")
+                    st.caption("Scheduled campaign recipients are placed into the background delivery queue when saved.")
     with t_legacy:
         import gympulse_campaigns as gcamp
         gcamp.render_campaigns(supabase, gym_id, roster)
