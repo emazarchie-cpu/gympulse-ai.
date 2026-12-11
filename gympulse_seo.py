@@ -425,8 +425,10 @@ def _ld_json():
         ],
         "publisher": {"@type": "Organization", "name": COMPANY["legal"]},
     }
+    website = {"@context": "https://schema.org", "@type": "WebSite", "name": NAME,
+                "url": SITE + "/", "publisher": {"@type": "Organization", "name": COMPANY["legal"]}}
     return "".join(f'<script type="application/ld+json">{json.dumps(x, ensure_ascii=False)}</script>'
-                   for x in (org, app, _faq_ld(FAQ)))
+                   for x in (org, website, app, _faq_ld(FAQ)))
 
 
 def head_tags():
@@ -553,8 +555,14 @@ def page_html(p):
         items = "".join(f'<li><a href="{html.escape(u)}" rel="noopener" target="_blank">{html.escape(t)}</a></li>'
                         for t, u in p["sources"])
         faq += f'<section class="sec"><h2>Sources</h2><div class="body"><ul>{items}</ul></div></section>'
-    ld = (f'<script type="application/ld+json">{json.dumps(_faq_ld(p["faq"]), ensure_ascii=False)}</script>'
-          if p.get("faq") else "")
+    page_schema = {"@context": "https://schema.org", "@type": "WebPage",
+                   "name": p["title"], "description": p["description"], "url": url,
+                   "isPartOf": {"@type": "WebSite", "name": NAME, "url": SITE + "/"}}
+    schemas = [page_schema]
+    if p.get("faq"):
+        schemas.append(_faq_ld(p["faq"]))
+    ld = "".join(f'<script type="application/ld+json">{json.dumps(item, ensure_ascii=False)}</script>'
+                 for item in schemas)
     return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{e(p['title'])}</title><meta name="description" content="{e(p['description'])}">
