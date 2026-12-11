@@ -1623,15 +1623,17 @@ def landing3_top(lockup_uri):
             <a href="#gym-operations" target="_self">Trainers & member portal</a>
             <a href="#smart-communications" target="_self">Smart Communications</a>
             <a href="#retention" target="_self">Risk Radar & retention</a>
-            <a href="#proof" target="_self">Product walkthrough</a>
+            <a href="/features.html" target="_self">All features →</a>
           </div></details>
           <details class="l3-menu"><summary>Compare</summary><div class="l3-menu-panel">
-            <a href="/switch-from-gymmaster-or-excel.html" target="_self">GYMPULSE AI with GymMaster & spreadsheets</a>
+            <a href="/compare-gym-software.html" target="_self">All comparisons →</a>
+            <a href="/switch-from-gymmaster-or-excel.html" target="_self">GymMaster & spreadsheets</a>
           </div></details>
           <details class="l3-menu"><summary>Resources</summary><div class="l3-menu-panel">
             <a href="/why-gym-members-leave-research.html" target="_self">Member retention research</a>
             <a href="/gym-whatsapp-renewal-reminders.html" target="_self">WhatsApp renewal reminders</a>
-            <a href="/case-study.html" target="_self">Case study</a>
+            <a href="/case-study.html" target="_self">Member story</a>
+            <a href="/resources.html" target="_self">All resources →</a>
           </div></details>
           <details class="l3-menu"><summary>Company</summary><div class="l3-menu-panel">
             <a href="mailto:hello@usegympulseai.com">Contact</a>
