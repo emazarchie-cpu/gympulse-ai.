@@ -387,6 +387,49 @@ PAGES = [
             ]),
         ],
     },
+
+    {
+        "slug": "features",
+        "title": "GYMPULSE AI features | Gym operations and member retention",
+        "description": "Explore GYMPULSE AI features for gym member management, check-ins, payments, renewals, retention insights, Smart Communications and member engagement.",
+        "h1": "Everything your gym needs to operate and retain members",
+        "lead": "Explore the tools in GYMPULSE AI. One connected workspace for everyday gym operations, member engagement and retention follow-through.",
+        "sections": [
+            ("Members and memberships", ["Maintain member profiles, membership plans, renewal dates and attendance history.", "Import member records from supported spreadsheet exports and review matched records before importing."]),
+            ("Check-in and access", ["Record visits with QR check-in and review attendance patterns.", "Supported Hikvision access integrations depend on compatible hardware, installation and site testing."]),
+            ("Payments and renewals", ["Track payment records and membership renewal activity.", "Online payment and renewal options depend on the gym's configured payment provider."]),
+            ("Risk Radar and retention", ["Surface members whose attendance or renewal patterns may indicate disengagement.", "Review the reason behind a risk flag and prioritise a relevant staff follow-up.", "Use recorded outcomes to understand what works for your own gym."]),
+            ("Smart Communications", ["Organise campaigns, gym updates, templates, scheduled messages and communication history.", "Recommend audiences using member context while keeping the gym in control of final selection.", "Channel availability depends on connected provider accounts and setup."]),
+            ("Trainers, member portal and engagement", ["Manage trainer profiles and personal-training session records.", "Give members a portal for plan details, visits, QR access, messages and available services.", "Use loyalty and engagement workflows to support member participation."])
+        ]
+    },
+    {
+        "slug": "compare-gym-software",
+        "title": "Compare gym management approaches | GYMPULSE AI",
+        "description": "Compare spreadsheets, WhatsApp and existing gym management software with GYMPULSE AI's member retention and operating management approach.",
+        "h1": "Compare the way you manage your gym today",
+        "lead": "The right setup depends on your gym's size, processes and existing tools. This guide compares common approaches without pretending every gym needs to replace its current system.",
+        "sections": [
+            ("GYMPULSE AI vs spreadsheets", ["Spreadsheets are flexible and familiar for lists, basic attendance and manual reporting.", "GYMPULSE AI adds connected member records, check-in workflows, renewal tracking, retention signals and follow-up organisation.", "A spreadsheet may remain useful for exports, analysis or a gym that only needs simple record keeping."]),
+            ("GYMPULSE AI vs WhatsApp-only workflows", ["WhatsApp is useful for direct conversations and member updates.", "A WhatsApp-only process can make it difficult to see campaign history, coordinate staff follow-ups or connect a message to attendance and renewal context.", "Smart Communications organises campaigns, templates, scheduling and follow-ups; sending channels depend on provider setup and member consent."]),
+            ("GYMPULSE AI alongside GymMaster", ["GYMPULSE AI is designed to work alongside GymMaster rather than requiring an immediate replacement.", "The documented setup supports GymMaster check-in events through its Webhook Manager and member imports from exports.", "Keep existing billing and door-access processes where they already work; confirm the integration and export fields with your team before rollout."]),
+            ("How to choose", ["Keep your current tools if they reliably handle your essential operations.", "Consider GYMPULSE AI when you need a clearer way to connect attendance patterns, retention actions and member communication.", "Book a walkthrough to validate your exact workflow before making a switch."])
+        ]
+    },
+    {
+        "slug": "resources",
+        "title": "Gym management resources and guides | GYMPULSE AI",
+        "description": "Practical resources for gym owners on member retention, WhatsApp renewal reminders, gym operations and working alongside existing software.",
+        "h1": "Resources for running a stronger gym",
+        "lead": "Practical reading for gym owners and operators. Start with member retention, communication and the systems behind everyday gym operations.",
+        "sections": [
+            ("Member retention", ["Read: Why gym members leave, and what keeps them — /why-gym-members-leave-research.html", "Read: Keep gym members from cancelling — /gym-member-retention.html"]),
+            ("Member communication", ["Read: WhatsApp renewal reminders for gyms — /gym-whatsapp-renewal-reminders.html", "Read: Gym communication software — /gym-communication-software.html"]),
+            ("Operations and systems", ["Read: Gym management software for Nigeria — /gym-management-software-nigeria.html", "Read: Works with GymMaster, Excel or your existing software — /switch-from-gymmaster-or-excel.html", "Explore all product features — /features.html"]),
+            ("A member story", ["Read the documented account of one member returning after 33 days away — /case-study.html. This is an individual story, not a customer-wide performance claim."])
+        ]
+    },
+
 ]
 
 
