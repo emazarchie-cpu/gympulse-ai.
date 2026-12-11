@@ -678,32 +678,66 @@ html body .stApp.stApp button[data-variant="segmented_control"]:hover:not([aria-
     html body .stApp [data-testid="stButtonGroup"] [role="radiogroup"],
     html body .stApp [data-testid="stTabs"] [role="tablist"] { gap: 2px !important; padding: 3px !important; }
 }
-/* Mobile dashboard: give Today's priorities, Archie's brief and Renewal watch
-   the full available width instead of keeping the desktop 1.6:1 split. */
+/* Mobile dashboard: stack the retention workspace and give each section room to breathe. */
 @media (max-width: 760px) {
   html body .stApp [data-testid="stHorizontalBlock"]:has(.cc-brief) {
     flex-wrap: wrap !important;
-    gap: 18px !important;
+    gap: 22px !important;
   }
   html body .stApp [data-testid="stHorizontalBlock"]:has(.cc-brief) > [data-testid="column"] {
     flex: 1 1 100% !important;
     width: 100% !important;
     min-width: 100% !important;
   }
+
+  /* Today's priorities: wider-feeling cards, clearer separation and more room for the member story. */
+  html body .stApp .st-key-cc_priorities {
+    padding: 14px !important;
+    gap: 14px !important;
+  }
+  html body .stApp [class*="st-key-card_cc_m_"] {
+    padding: 16px !important;
+    margin-bottom: 12px !important;
+  }
+  html body .stApp .cc-story {
+    display: grid !important;
+    grid-template-columns: 48px minmax(0, 1fr) !important;
+    gap: 5px 10px !important;
+    margin: 14px 0 4px !important;
+    line-height: 1.6 !important;
+  }
+  html body .stApp .cc-story dd {
+    margin: 0 !important;
+    overflow-wrap: anywhere !important;
+  }
+
+  /* Archie’s brief: keep the full context readable instead of compressing it. */
   html body .stApp .cc-brief {
-    padding: 22px 20px 18px !important;
+    min-height: 240px !important;
+    padding: 26px 22px 22px !important;
+  }
+  html body .stApp .cc-brief ul {
+    margin-top: 18px !important;
+    padding-left: 22px !important;
   }
   html body .stApp .cc-brief li {
-    font-size: 15px !important;
-    line-height: 1.7 !important;
-    margin-bottom: 10px !important;
+    font-size: 15.5px !important;
+    line-height: 1.75 !important;
+    margin-bottom: 14px !important;
   }
   html body .stApp .cc-brief-sub,
   html body .stApp .cc-brief-foot {
-    line-height: 1.55 !important;
+    line-height: 1.6 !important;
   }
+
+  /* Renewal watch stays a full-width 30-day panel with comfortable row spacing. */
   html body .stApp .st-key-cc_watch {
-    padding: 16px !important;
+    padding: 18px !important;
+  }
+  html body .stApp .st-key-cc_watch [data-testid="stHorizontalBlock"] {
+    align-items: center !important;
+    gap: 10px !important;
+    padding: 7px 0 !important;
   }
 }
 

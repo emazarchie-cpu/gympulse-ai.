@@ -143,7 +143,7 @@ def daily_brief(roster, actions, res, watch, need):
                      f"({best['kept']} of {best['decided']} kept). Small sample, early signal.")
     if not lines:
         lines.append("Everyone looks steady. A good day for goal reviews with loyal members.")
-    return lines[:4]
+    return lines[:6]
 
 
 # ------------------------------------------------------------------ actions
@@ -372,7 +372,7 @@ def render_command_centre(supabase, gym_id, assess_fn, greeting, user_name, busi
                 _urgent=(need["risk_category"] == "High") & (need["renewal_due_days"] <= 30),
                 _value=need["cancellation_probability"] * need["monthly_fee"],
             ).sort_values(["_urgent", "_value"], ascending=False)
-            show = st.session_state.get("cc_show", 4)
+            show = st.session_state.get("cc_show", 6 if mobile else 4)
             with st.container(border=not mobile, key="cc_priorities"):
                 for i, (_, r) in enumerate(ranked.head(show).iterrows(), 1):
                     _priority_row(supabase, gym_id, r, i, mobile)
