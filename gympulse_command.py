@@ -415,7 +415,8 @@ def render_command_centre(supabase, gym_id, assess_fn, greeting, user_name, busi
                             st.button(str(r["full_name"]), key=f"cc_w_{r['id']}", type="tertiary",
                                       on_click=gw.open_profile, args=(r["id"], "Dashboard"),
                                       use_container_width=True)
-                            gw._md(f'<div class="cc-watch-due">{gw.chip(f"Renews {when}", "red" if d <= 7 else "amber")}</div>')
+                            due_chip = gw.chip("Renews " + when, "red" if d <= 7 else "amber")
+                            gw._md(f'<div class="cc-watch-due">{due_chip}</div>')
                     else:
                         row = st.columns([3, 1.4], vertical_alignment="center")
                         row[0].button(str(r["full_name"]), key=f"cc_w_{r['id']}", type="tertiary",
