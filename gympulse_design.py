@@ -1509,6 +1509,14 @@ html body .stApp.stApp [data-testid="stMarkdownContainer"] a.l3-link { color: va
 html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-foot a { color: var(--l3-muted) !important; text-decoration: none !important; }
 .l3-legal { font-size: 13px; color: var(--l3-dim); padding: 6px 0 40px; }
 
+.l3-cap-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0 28px; border-top:1px solid var(--l3-line); }
+.l3-cap { padding:22px 0 24px; border-bottom:1px solid var(--l3-line); }
+.l3-cap b { display:block; font-size:18px; font-weight:600; margin-bottom:8px; color:var(--l3-text); }
+.l3-cap p { color:var(--l3-muted); font-size:15px; line-height:1.6; margin:0; }
+.l3-proof-note { border-left:2px solid var(--l3-lime); padding:2px 0 2px 16px; color:var(--l3-muted); font-size:14px; max-width:70ch; }
+.l3-proof-image { display:block; width:100%; max-width:760px; height:auto; border:1px solid var(--l3-line); border-radius:12px; margin:18px 0; }
+
+
 /* the older landing blocks that stay (calculator, sign-in, pricing): same calm voice */
 html body .stApp.stApp :is(.lx-kicker) { text-transform: none !important; letter-spacing: 0 !important; color: #B7F34A !important;
       font-size: 15px !important; font-weight: 500 !important; text-align: left !important; }
@@ -1550,7 +1558,8 @@ def landing3_top(lockup_uri):
     return f"""
     <div class="l3">
       <div class="l3-nav"><img src="{lockup_uri}" alt="GymPulse AI">
-        <div class="l3-links"><a href="#how" target="_self">How it works</a><a href="#calculator" target="_self">Calculator</a>
+        <div class="l3-links"><a href="#how" target="_self">How it works</a><a href="#smart-communications" target="_self">Communications</a>
+        <a href="#gym-operations" target="_self">Operations</a><a href="#calculator" target="_self">Calculator</a>
         <a href="#pricing" target="_self">Pricing</a><a href="#get-started" target="_self">Sign in</a></div></div>
       <div class="l3-hero">
         <p class="l3-k">Member retention and operating management software for Nigerian gyms</p>
@@ -1601,9 +1610,43 @@ def landing3_story():
       </div>
       <div class="l3-sec" id="demo">
         <p class="l3-n">See it in action</p>
-        <div class="l3-h2 l3-serif" role="heading" aria-level="2">See the whole app in two minutes.</div>
-        <div class="l3-video"><video src="/app/static/gympulse-demo.mp4?v=6" poster="/app/static/gympulse-demo-poster.jpg?v=6"
-          autoplay muted loop playsinline controls preload="metadata" aria-label="GymPulse AI product demo"></video></div>
+        <div class="l3-h2 l3-serif" role="heading" aria-level="2">See the product, not just the promise.</div>
+        <p class="l3-sub">A short walkthrough of the GymPulse AI workspace. The on-screen member examples are demonstration data.</p>
+        <div class="l3-video"><video src="/app/static/gympulse-demo.mp4?v=7" poster="/app/static/gympulse-demo-poster.jpg?v=7"
+          autoplay muted loop playsinline controls preload="metadata" aria-label="GymPulse AI product walkthrough"></video></div>
+        <p class="l3-proof-note">This is a product walkthrough using demo data. We do not present demo figures as results from paying gyms.</p>
+      </div>
+      <div class="l3-sec" id="smart-communications">
+        <p class="l3-n">Smart Communications</p>
+        <div class="l3-h2 l3-serif" role="heading" aria-level="2">Keep every member conversation moving.</div>
+        <p class="l3-sub">Create and organise member communications from one workspace. Build campaigns, reuse templates, schedule messages and review communication history.</p>
+        <div class="l3-cap-grid">
+          <div class="l3-cap"><b>Campaigns and updates</b><p>Prepare targeted campaigns and gym updates for the members who need to hear from you.</p></div>
+          <div class="l3-cap"><b>Automation</b><p>Configure event-based reminders and member messages, including renewal and inactivity follow-ups.</p></div>
+          <div class="l3-cap"><b>Relevant audiences</b><p>Use member attendance and membership context to recommend an audience, then review or adjust the selection.</p></div>
+          <div class="l3-cap"><b>Templates</b><p>Save reusable email content with member details such as first name, plan and renewal date.</p></div>
+          <div class="l3-cap"><b>Scheduling and history</b><p>Schedule communications and review message history and delivery status in the workspace.</p></div>
+          <div class="l3-cap"><b>Follow-ups</b><p>Keep member replies and follow-up work organised so conversations have a next step.</p></div>
+        </div>
+      </div>
+      <div class="l3-sec" id="gym-operations">
+        <p class="l3-n">Connected gym operations</p>
+        <div class="l3-h2 l3-serif" role="heading" aria-level="2">Retention is one part of running a gym well.</div>
+        <p class="l3-sub">GymPulse AI brings member information and everyday operating workflows together, while helping your team act on signs of disengagement.</p>
+        <div class="l3-cap-grid">
+          <div class="l3-cap"><b>Members and check-ins</b><p>Manage member records, QR check-ins, attendance history, plans and renewal dates.</p></div>
+          <div class="l3-cap"><b>Payments and renewals</b><p>Keep payment records and membership renewal activity organised, with online renewal options.</p></div>
+          <div class="l3-cap"><b>Member portal</b><p>Give members a personal page for membership details, visits, QR access, messages and available gym services.</p></div>
+          <div class="l3-cap"><b>Trainers and sessions</b><p>Organise trainer profiles, assigned clients, PT sessions and trainer results.</p></div>
+          <div class="l3-cap"><b>Loyalty and engagement</b><p>Support member rewards, attendance streaks, referrals and engagement activities.</p></div>
+          <div class="l3-cap"><b>Access integrations</b><p>Connect supported Hikvision access setups to membership status and check-in records. Hardware setup and testing are required.</p></div>
+        </div>
+      </div>
+      <div class="l3-sec" id="proof">
+        <p class="l3-n">Product proof</p>
+        <div class="l3-h2 l3-serif" role="heading" aria-level="2">See how the work gets done.</div>
+        <p class="l3-sub">Explore the walkthrough above, then book a demo to see the workflows against your gym's needs. Product screenshots and verified customer stories will be added here as they are approved for publication.</p>
+        <div class="l3-cta"><a class="l3-btn" href="?demo=book" target="_self">Book a product demo</a></div>
       </div>
     </div>
     """
