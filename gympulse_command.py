@@ -361,35 +361,35 @@ def render_command_centre(supabase, gym_id, assess_fn, greeting, user_name, busi
     st.caption("Estimates come from an experimental model. Verified figures only count recorded "
                "outcomes and real check-ins.")
 
-    # ---- today's priorities + brief
-    left, right = st.columns([1.6, 1], gap="medium")
-    with left:
+    # ---- today's priorities, brief and renewal watch
+    def render_priorities():
         st.markdown('<div class="section-label">Today\'s priorities</div>', unsafe_allow_html=True)
         if need.empty:
             st.success("No one needs a new play right now. Open plays are in the Action Centre.")
-        else:
-            ranked = need.assign(
-                _urgent=(need["risk_category"] == "High") & (need["renewal_due_days"] <= 30),
-                _value=need["cancellation_probability"] * need["monthly_fee"],
-            ).sort_values(["_urgent", "_value"], ascending=False)
-            show = st.session_state.get("cc_show", 6 if mobile else 4)
-            with st.container(border=not mobile, key="cc_priorities"):
-                for i, (_, r) in enumerate(ranked.head(show).iterrows(), 1):
-                    _priority_row(supabase, gym_id, r, i, mobile)
-                a, b = st.columns(2)
-                if len(ranked) > show:
-                    a.button(f"Show {min(4, len(ranked) - show)} more", key="cc_more", type="tertiary",
-                             on_click=gw._bump, args=("cc_show", 4, 4))
-                b.button("Open the Risk Radar", key="cc_radar", type="tertiary",
-                         icon=":material/radar:", on_click=gw._go, args=("Risk Radar",))
-    with right:
+            return
+        ranked = need.assign(
+            _urgent=(need["risk_category"] == "High") & (need["renewal_due_days"] <= 30),
+            _value=need["cancellation_probability"] * need["monthly_fee"],
+        ).sort_values(["_urgent", "_value"], ascending=False)
+        show = st.session_state.get("cc_show", 6 if mobile else 4)
+        with st.container(border=not mobile, key="cc_priorities"):
+            for i, (_, r) in enumerate(ranked.head(show).iterrows(), 1):
+                _priority_row(supabase, gym_id, r, i, mobile)
+            a, b = st.columns(2)
+            if len(ranked) > show:
+                a.button(f"Show {min(4, len(ranked) - show)} more", key="cc_more", type="tertiary",
+                         on_click=gw._bump, args=("cc_show", 4, 4))
+            b.button("Open the Risk Radar", key="cc_radar", type="tertiary",
+                     icon=":material/radar:", on_click=gw._go, args=("Risk Radar",))
+
+    def render_archie_brief():
         st.markdown('<div class="section-label">Archie\'s brief</div>', unsafe_allow_html=True)
         bullets = "".join(f"<li>{b}</li>" for b in daily_brief(roster, actions, res, watch, need))
         gw._md(f"""<div class="cc-brief"><div class="cc-brief-head"><div class="cc-brief-orb"></div>
             <div><div class="cc-brief-title">Good to know today</div>
             <div class="cc-brief-sub">From your member records, check-ins and recorded outcomes</div></div></div>
             <ul>{bullets}</ul></div>""")
-        try:                                   # today's messages, written and ready to send; the 7am brief switch
+        try:
             import gympulse_brief as gbrief
             gbrief.render_card(supabase, gym_id, user_name, business_name)
         except Exception:
@@ -398,6 +398,7 @@ def render_command_centre(supabase, gym_id, assess_fn, greeting, user_name, busi
             st.button(q, key=f"cc_ask_{q[:12]}", icon=":material/auto_awesome:",
                       on_click=_ask_archie, args=(q,), use_container_width=True)
 
+    def render_renewal_watch():
         st.markdown('<div class="section-label">Renewal watch: 30 days</div>', unsafe_allow_html=True)
         with st.container(border=True, key="cc_watch"):
             if watch.empty:
@@ -408,13 +409,35 @@ def render_command_centre(supabase, gym_id, assess_fn, greeting, user_name, busi
                        f'worth <b style="color:#F4F7FB">{_money(watch["monthly_fee"].sum())}/mo</b>.</div>')
                 for _, r in watch.head(4).iterrows():
                     d = int(r["renewal_due_days"])
-                    when = "lapsed" if d < 0 else "today" if d == 0 else f"in {d}d"
-                    c = st.columns([3, 1.4], vertical_alignment="center")
-                    c[0].button(str(r["full_name"]), key=f"cc_w_{r['id']}", type="tertiary",
-                                on_click=gw.open_profile, args=(r["id"], "Dashboard"))
-                    gw._md(gw.chip(f"Renews {when}", "red" if d <= 7 else "amber"), c[1])
+                    when = "lapsed" if d < 0 else "today" if d == 0 else f"in {d} days"
+                    if mobile:
+                        with st.container(key=f"cc_watch_m_{r['id']}"):
+                            st.button(str(r["full_name"]), key=f"cc_w_{r['id']}", type="tertiary",
+                                      on_click=gw.open_profile, args=(r["id"], "Dashboard"),
+                                      use_container_width=True)
+                            due_chip = gw.chip("Renews " + when, "red" if d <= 7 else "amber")
+                            gw._md(f'<div class="cc-watch-due">{due_chip}</div>')
+                    else:
+                        row = st.columns([3, 1.4], vertical_alignment="center")
+                        row[0].button(str(r["full_name"]), key=f"cc_w_{r['id']}", type="tertiary",
+                                      on_click=gw.open_profile, args=(r["id"], "Dashboard"))
+                        gw._md(gw.chip(f"Renews {when}", "red" if d <= 7 else "amber"), row[1])
                 st.button("Open Payments & Renewals", key="cc_pay", type="tertiary",
                           on_click=gw._go, args=("Payments & Renewals",))
+
+    if mobile:
+        # Real mobile layout: Streamlit columns are not used for these three owner
+        # sections. They render in one full-width vertical flow in this exact order.
+        render_priorities()
+        render_archie_brief()
+        render_renewal_watch()
+    else:
+        left, right = st.columns([1.6, 1], gap="medium")
+        with left:
+            render_priorities()
+        with right:
+            render_archie_brief()
+            render_renewal_watch()
 
     # ---- the retention loop
     st.markdown('<div class="section-label">Retention loop: last 30 days</div>', unsafe_allow_html=True)
