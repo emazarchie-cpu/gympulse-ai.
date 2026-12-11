@@ -1,4 +1,4 @@
-"""GymPulse AI · Search engines (SEO).
+"""GYMPULSE AI · Search engines (SEO).
 
 The app itself is drawn in the browser, so a search engine reading usegympulseai.com used to see an
 almost empty page. This module, run at start-up by hide_streamlit_chrome.apply(), fixes that:
@@ -27,43 +27,43 @@ SITE = "https://usegympulseai.com"  # canonical public domain; do not derive fro
 INDEXNOW_KEY = os.environ.get("INDEXNOW_KEY") or "f848cdbe83c604ffcb8a19b72cf7f5f3"
 INDEXNOW_URL = "https://api.indexnow.org/indexnow"
 GOOGLE_VERIFY = os.environ.get("GOOGLE_SITE_VERIFICATION", "").strip()
-NAME = "GymPulse AI"
-TITLE = "GymPulse AI | Gym Retention, Communications & Operations"
-DESCRIPTION = ("GymPulse AI helps Nigerian gyms manage members, check-ins, payments and renewals, spot "
+NAME = "GYMPULSE AI"
+TITLE = "GYMPULSE AI | Gym Retention, Communications & Operations"
+DESCRIPTION = ("GYMPULSE AI helps Nigerian gyms manage members, check-ins, payments and renewals, spot "
                "churn risk, and organise member campaigns and follow-ups. Works alongside existing gym tools. "
                "Try every feature free for 30 days.")
 
 # Plain answers to what gym owners (and search engines' AI answers) ask most. Shown in the homepage text and on
 # the GymMaster page, and sent as FAQ structured data.
 FAQ = [
-    ("Does GymPulse AI work alongside GymMaster?",
-     "Yes. GymPulse AI is built to run side by side with GymMaster. You keep GymMaster for your doors, front "
-     "desk and billing. Paste your GymPulse AI link into GymMaster's Webhook Manager (Settings → Integrations) "
-     "and every check-in in GymMaster comes across to GymPulse AI as it happens, with no double entry. Your member "
+    ("Does GYMPULSE AI work alongside GymMaster?",
+     "Yes. GYMPULSE AI is built to run side by side with GymMaster. You keep GymMaster for your doors, front "
+     "desk and billing. Paste your GYMPULSE AI link into GymMaster's Webhook Manager (Settings → Integrations) "
+     "and every check-in in GymMaster comes across to GYMPULSE AI as it happens, with no double entry. Your member "
      "list comes from a GymMaster export: upload a fresh one now and then (weekly is enough) and new members and "
      "renewals are added without duplicates."),
-    ("Is GymPulse AI a replacement for GymMaster?",
-     "GymPulse AI provides member retention and operating management tools for your gym. It can run alongside "
+    ("Is GYMPULSE AI a replacement for GymMaster?",
+     "GYMPULSE AI provides member retention and operating management tools for your gym. It can run alongside "
      "GymMaster and other systems you already use, including existing door-access and billing tools. You can "
-     "manage member records, check-ins, payments, renewals and staff workflows in GymPulse AI, while Risk Radar "
+     "manage member records, check-ins, payments, renewals and staff workflows in GYMPULSE AI, while Risk Radar "
      "and the Action Centre help your team follow up with members who may be drifting away."),
     ("Do my staff have to enter anything twice?",
      "No. Check-ins come from GymMaster automatically and members come from your export. Your staff keep working "
      "in GymMaster exactly as they do today."),
     ("What if my gym uses other software, or Excel?",
-     "GymPulse AI works with any software that can export a spreadsheet, such as Mindbody, Glofox, Excel or Google "
-     "Sheets. Gyms with no software can use GymPulse AI's own QR check-in."),
-    ("Is GymPulse AI available now?",
-     "Yes. GymPulse AI launched in 2026 and is open to gyms across Nigeria. Sign up at usegympulseai.com for a "
+     "GYMPULSE AI works with any software that can export a spreadsheet, such as Mindbody, Glofox, Excel or Google "
+     "Sheets. Gyms with no software can use GYMPULSE AI's own QR check-in."),
+    ("Is GYMPULSE AI available now?",
+     "Yes. GYMPULSE AI launched in 2026 and is open to gyms across Nigeria. Sign up at usegympulseai.com for a "
      "30-day free trial; paid plans are billed through Paystack. It is made by GYMPULSE AI LTD (RC 9996401) in "
      "Calabar, and is not connected to other products with \"GymPulse\" in their name."),
-    ("Does GymPulse AI include member communications?",
+    ("Does GYMPULSE AI include member communications?",
      "Yes. Smart Communications brings campaigns, communication automation, templates, scheduling, message history "
      "and follow-ups into one workspace. Available sending channels depend on the gym's connected providers and setup."),
     ("Can members use a member portal?",
      "Yes. The member portal can show a member's plan and end date, check-in QR, visits, streak and reward points, "
      "available classes, messages with the gym and selected member details."),
-    ("What does GymPulse AI cost?",
+    ("What does GYMPULSE AI cost?",
      "Plans are priced by gym size, in naira, with every feature on every plan and a 30-day free trial. Chains get "
      "up to 20% off each branch."),
 ]
@@ -81,7 +81,7 @@ def _faq_html(faq):
 COMPANY = {"legal": "GYMPULSE AI LTD", "rc": "RC 9996401",
            "city": "Calabar", "state": "Cross River State",
            "email": "hello@usegympulseai.com", "founder_email": "emmanuel@usegympulseai.com"}
-# Official accounts, so search engines can tell this GymPulse AI apart from other products with a similar name
+# Official accounts, so search engines can tell this GYMPULSE AI apart from other products with a similar name
 SOCIAL = ["https://www.instagram.com/usegympulseai", "https://x.com/usegympulseai"]
 START = "<!--gp-seo-start-->"
 END = "<!--gp-seo-end-->"
@@ -106,12 +106,12 @@ def _naira(n):
 PAGES = [
     {
         "slug": "gym-management-software-nigeria",
-        "title": "Gym management software for Nigeria, built to keep members · GymPulse AI",
-        "description": "Looking for gym management software in Nigeria? GymPulse AI is a member retention "
+        "title": "Gym management software for Nigeria, built to keep members · GYMPULSE AI",
+        "description": "Looking for gym management software in Nigeria? GYMPULSE AI is a member retention "
                        "platform: members, check-ins, renewals in naira, WhatsApp reminders and a warning "
                        "before members stop coming.",
         "h1": "Member retention and operating management software for Nigerian gyms",
-        "lead": "Manage members, check-ins, payments, renewals and staff workflows. GymPulse AI also tells you who is about to "
+        "lead": "Manage members, check-ins, payments, renewals and staff workflows. GYMPULSE AI also tells you who is about to "
                 "leave, and helps you keep them. Members, check-ins and renewals in one place. Made in "
                 "Nigeria, priced in naira, works on any phone.",
         "sections": [
@@ -125,19 +125,19 @@ PAGES = [
             ("Why retention, not just management", [
                 "Spreadsheets, paper registers and most gym software don't tell you who is drifting away",
                 "Most members who cancel stop coming weeks before they say anything",
-                "GymPulse AI scores every member daily and tells you who to call first",
-                "Already use GymMaster or other gym software? Keep it: GymPulse AI works alongside it",
+                "GYMPULSE AI scores every member daily and tells you who to call first",
+                "Already use GymMaster or other gym software? Keep it: GYMPULSE AI works alongside it",
             ]),
         ],
     },
     {
         "slug": "gym-member-retention",
-        "title": "Gym member retention: keep members from cancelling · GymPulse AI",
+        "title": "Gym member retention: keep members from cancelling · GYMPULSE AI",
         "description": "See which gym members are likely to cancel, why, and what to do about it. "
                        "Automatic WhatsApp check-ins, follow-up calls and renewal offers.",
         "h1": "Keep gym members from cancelling",
         "lead": "Members rarely quit out of the blue. Visits slow down, renewals get close, and nobody "
-                "notices in time. GymPulse AI notices for you.",
+                "notices in time. GYMPULSE AI notices for you.",
         "sections": [
             ("How it works", [
                 "Every member gets a risk score from their visits, plan and renewal date",
@@ -161,7 +161,7 @@ PAGES = [
     },
     {
         "slug": "why-gym-members-leave-research",
-        "title": "Why gym members leave, and what keeps them: the research · GymPulse AI",
+        "title": "Why gym members leave, and what keeps them: the research · GYMPULSE AI",
         "description": "What studies and gym data say about when members quit, the warning signs, and what "
                        "keeps them coming, with the numbers for Nigerian gyms and the sources.",
         "h1": "Why gym members leave, and what keeps them",
@@ -212,7 +212,7 @@ PAGES = [
                 "Large chains are growing fast, which makes keeping members, not just signing them up, the "
                 "difference for independent gyms",
             ]),
-            ("How GymPulse AI uses this", [
+            ("How GYMPULSE AI uses this", [
                 "Days since the last visit, compared with each member's own habits, drive the daily risk score, "
                 "the strongest signal in the research",
                 "New members get extra attention in their first weeks, with check-ins while the habit is forming",
@@ -241,7 +241,7 @@ PAGES = [
     },
     {
         "slug": "gym-whatsapp-renewal-reminders",
-        "title": "WhatsApp renewal reminders for gyms · GymPulse AI",
+        "title": "WhatsApp renewal reminders for gyms · GYMPULSE AI",
         "description": "Automatic WhatsApp and email reminders before a gym membership ends, plus "
                        "missed-visit check-ins and welcome-back messages.",
         "h1": "Automatic WhatsApp renewal reminders for your gym",
@@ -263,10 +263,10 @@ PAGES = [
     },
     {
         "slug": "gym-communication-software",
-        "title": "Gym communication software: campaigns and member follow-ups · GymPulse AI",
+        "title": "Gym communication software: campaigns and member follow-ups · GYMPULSE AI",
         "description": "Organise gym member campaigns, automated reminders, reusable templates, scheduled messages and follow-ups in one communication workspace.",
         "h1": "Gym communication software that keeps member conversations organised",
-        "lead": "Member communication is more than sending a reminder. GymPulse AI brings campaigns, automation, audience selection, templates, scheduling and follow-ups into one workspace.",
+        "lead": "Member communication is more than sending a reminder. GYMPULSE AI brings campaigns, automation, audience selection, templates, scheduling and follow-ups into one workspace.",
         "sections": [
             ("One workspace for member communication", [
                 "Create campaigns and gym updates for selected member groups",
@@ -286,10 +286,10 @@ PAGES = [
     },
     {
         "slug": "gym-management-operations",
-        "title": "Gym operations software for members, payments and trainers · GymPulse AI",
+        "title": "Gym operations software for members, payments and trainers · GYMPULSE AI",
         "description": "Manage gym members, QR check-ins, payment records, renewals, trainer sessions and member services alongside member retention tools.",
         "h1": "A clearer way to manage everyday gym operations",
-        "lead": "GymPulse AI combines member records, attendance, payments, renewals and team workflows with retention insights that help your staff know where to act.",
+        "lead": "GYMPULSE AI combines member records, attendance, payments, renewals and team workflows with retention insights that help your staff know where to act.",
         "sections": [
             ("Member operations", [
                 "Keep member profiles, membership plans, expiry dates and attendance history together",
@@ -313,28 +313,28 @@ PAGES = [
     {
         "slug": "switch-from-gymmaster-or-excel",
         "faq": FAQ[:4],
-        "title": "Works with GymMaster: member retention for Nigerian gyms · GymPulse AI",
-        "description": "Use GymMaster? Keep it. GymPulse AI connects to GymMaster and adds member "
+        "title": "Works with GymMaster: member retention for Nigerian gyms · GYMPULSE AI",
+        "description": "Use GymMaster? Keep it. GYMPULSE AI connects to GymMaster and adds member "
                        "retention on top. On Excel? Bring members, visits and photos across in minutes.",
         "h1": "Works with GymMaster, Excel or the software you already use",
-        "lead": "Keep running your gym in GymMaster. GymPulse AI connects to it, or to your spreadsheet "
+        "lead": "Keep running your gym in GymMaster. GYMPULSE AI connects to it, or to your spreadsheet "
                 "export, and starts finding the members you're about to lose the same day.",
         "sections": [
             ("Runs side by side with GymMaster: not a replacement", [
                 "Keep GymMaster for your doors, front desk and billing: nothing changes for your staff",
-                "Paste your GymPulse AI link into GymMaster's Webhook Manager (Settings → Integrations), and "
+                "Paste your GYMPULSE AI link into GymMaster's Webhook Manager (Settings → Integrations), and "
                 "every check-in comes across as it happens, with no double entry",
                 "Upload a fresh GymMaster export now and then (weekly is enough) to add new members and renewals",
-                "GymPulse AI adds what GymMaster doesn't: a daily list of members at risk, WhatsApp "
+                "GYMPULSE AI adds what GymMaster doesn't: a daily list of members at risk, WhatsApp "
                 "follow-ups and win-backs",
             ]),
             ("Bring your members in, step by step", [
                 "1. Export your members from GymMaster, Mindbody, Glofox or your spreadsheet as CSV or Excel",
-                "2. Upload the file on the Import screen in GymPulse AI, from 10 members up to 20,000",
-                "3. Check the columns: GymPulse AI guesses which column is the name, phone, plan and expiry "
+                "2. Upload the file on the Import screen in GYMPULSE AI, from 10 members up to 20,000",
+                "3. Check the columns: GYMPULSE AI guesses which column is the name, phone, plan and expiry "
                 "date, and you can correct any guess",
                 "4. Check the plans: each membership name becomes a GymPulse plan you can rename",
-                "5. Press Import. Members already in GymPulse AI are matched by email, phone or name, so "
+                "5. Press Import. Members already in GYMPULSE AI are matched by email, phone or name, so "
                 "nobody is added twice",
                 "6. Changed your mind? Every import can be undone in one click",
             ]),
@@ -345,8 +345,8 @@ PAGES = [
                 "Thousands of members at once",
             ]),
             ("Side by side, with no gap", [
-                "Run GymMaster and GymPulse AI side by side for as long as you like",
-                "Import a fresh export any time: members already in GymPulse AI are updated, not added twice",
+                "Run GymMaster and GYMPULSE AI side by side for as long as you like",
+                "Import a fresh export any time: members already in GYMPULSE AI are updated, not added twice",
                 "No new door hardware: members check in with a QR code at the front desk or in the member app",
                 "Members get a private link to their own page: no app store download needed",
                 "Payments are recorded in naira, by cash, transfer or POS, so your records continue as before",
@@ -360,11 +360,11 @@ PAGES = [
     },
     {
         "slug": "gym-hmo-members",
-        "title": "HMO and corporate members at your gym · GymPulse AI",
+        "title": "HMO and corporate members at your gym · GYMPULSE AI",
         "description": "Check in HMO enrollees and company-paid members with a QR code and get a monthly "
                        "visits report per HMO for your claims, with no paper register.",
         "h1": "HMO and corporate members at your gym",
-        "lead": "Health plans (HMOs) pay you for their members' gym visits. GymPulse AI records every HMO visit for you, so claiming is a download, not a paper "
+        "lead": "Health plans (HMOs) pay you for their members' gym visits. GYMPULSE AI records every HMO visit for you, so claiming is a download, not a paper "
                 "register.",
         "sections": [
             ("How HMO members check in", [
@@ -578,7 +578,7 @@ def page_html(p):
 # ---------------------------------------------------------------- case study (usegympulseai.com/case-study)
 CASE = {
     "slug": "case-study",
-    "title": "Case study: bringing back a member who went quiet for 33 days · GymPulse AI",
+    "title": "Case study: bringing back a member who went quiet for 33 days · GYMPULSE AI",
     "description": "Noah, a personal training client at a gym in Lagos, stopped coming for 33 days without "
                    "cancelling. Five weeks of check-ins later he walked back in. What happened and what it "
                    "means for gym owners.",
@@ -608,10 +608,10 @@ CASE = {
         "Most members who leave never cancel. They fade, and the warning signs show weeks before they're gone.",
         "One general message isn't enough. Regular, personal check-ins kept the door open.",
         "A specific day (“See you Wednesday?”) works better than “come back soon”.",
-        "With check-ins recorded live, GymPulse AI flags a drop like this within days, with the reason and the "
+        "With check-ins recorded live, GYMPULSE AI flags a drop like this within days, with the reason and the "
         "next step, while one call is still enough. It works alongside GymMaster, Excel or whatever you use.",
     ],
-    "note": "A note on the data: this happened while GymPulse AI was still being built. Noah's visits come from "
+    "note": "A note on the data: this happened while GYMPULSE AI was still being built. Noah's visits come from "
             "his trainer's own session records, not live check-ins, and the follow-ups come from the trainer's "
             "WhatsApp chat with him. It is one member's story, not a statistic. It is shared with his "
             "first name only.",
@@ -692,11 +692,11 @@ def prerender():
             "Supported Hikvision access integration, subject to hardware setup and site testing",
         ]),
         ("Works alongside GymMaster and the software you already use", [
-            "Keep GymMaster for your doors, front desk and billing: GymPulse AI runs side by side with it",
-            "Every GymMaster check-in comes across to GymPulse AI as it happens, through GymMaster's Webhook "
+            "Keep GymMaster for your doors, front desk and billing: GYMPULSE AI runs side by side with it",
+            "Every GymMaster check-in comes across to GYMPULSE AI as it happens, through GymMaster's Webhook "
             "Manager: no double entry",
             "Members come from a GymMaster, Mindbody, Glofox or Excel export; re-upload weekly to add new members",
-            "No software yet? Use GymPulse AI's own QR check-in, including HMO and corporate members",
+            "No software yet? Use GYMPULSE AI's own QR check-in, including HMO and corporate members",
         ]),
     ])
     # the style sits inside #root too, so it disappears with the text when the app takes over

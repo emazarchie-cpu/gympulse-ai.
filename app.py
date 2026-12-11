@@ -43,7 +43,7 @@ except Exception:
     _page_icon = "💪"   # fallback if the file is missing
 
 st.set_page_config(
-    page_title="GymPulse AI | Member Intelligence",
+    page_title="GYMPULSE AI | Member Intelligence",
     page_icon=_page_icon,
     layout="wide",
     initial_sidebar_state="collapsed"
@@ -1023,7 +1023,7 @@ def logo_img_tag(css_class):
     uri = logo_data_uri()
     if not uri:
         return ""
-    return f'<img class="{css_class}" src="{uri}" alt="GymPulse AI logo">'
+    return f'<img class="{css_class}" src="{uri}" alt="GYMPULSE AI logo">'
 @st.cache_resource
 def lockup_data_uri(width=720, dark_text=False):
     """The full GymPulse AI logo (shapes + lettering) as an inline image.

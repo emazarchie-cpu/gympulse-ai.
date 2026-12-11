@@ -1,4 +1,4 @@
-"""GymPulse AI design system v2.
+"""GYMPULSE AI design system v2.
 
 One extra style layer that sits on top of the existing styles in app.py and
 gympulse_workspaces.py, plus the public landing page. The palette stays the
@@ -918,14 +918,14 @@ def landing_top(lockup_uri, icon):
     """Navigation, hero and live product preview."""
     return f"""
     <div class="lx-nav">
-      <img src="{lockup_uri}" alt="GymPulse AI">
+      <img src="{lockup_uri}" alt="GYMPULSE AI">
       <div class="lx-nav-links"><a href="#demo">How it works</a><a href="#connect">Works with your software</a><a href="#calculator">Calculator</a><a href="#pricing">Pricing</a></div>
     </div>
     <div class="lx-hero">
       <div>
         <div class="lx-pill"><i>NEW</i> Intelligent member retention for gyms</div>
         <div class="lx-h1">Know who's drifting.<br>Know why.<br><span class="lx-grad">Keep the revenue.</span></div>
-        <div class="lx-lead">GymPulse AI reads <b>check-ins, renewals and payments</b>,
+        <div class="lx-lead">GYMPULSE AI reads <b>check-ins, renewals and payments</b>,
           spots members who are fading before they cancel, tells you the right play to run,
           and shows you the revenue those actions actually kept.</div>
         <div class="lx-trust">
@@ -967,7 +967,7 @@ def landing_top(lockup_uri, icon):
       <div class="lx-video">
         <video src="/app/static/gympulse-demo.mp4?v=6" poster="/app/static/gympulse-demo-poster.jpg?v=6"
                autoplay muted loop playsinline controls preload="metadata"
-               aria-label="GymPulse AI product demo"></video>
+               aria-label="GYMPULSE AI product demo"></video>
       </div>
       <div class="lx-demo-note">Plays muted. Tap the video for sound.</div>
       <div class="lx-demo-cta">
@@ -1005,8 +1005,8 @@ SHOWCASE = [
         ("target", "Loyalty & rewards", "Points for visits and renewals, rewards members actually want."),
         ("pulse", "Archie, your AI analyst", "Ask anything about your gym and get answers with the figures."),
     ]),
-    ("run", "What GymPulse AI reads", "Members, check-ins and payments: from your software or ours",
-     "Retention starts with knowing who comes and who pays. Keep your gym software: GymPulse AI reads what it "
+    ("run", "What GYMPULSE AI reads", "Members, check-ins and payments: from your software or ours",
+     "Retention starts with knowing who comes and who pays. Keep your gym software: GYMPULSE AI reads what it "
      "records, or records it for you if you have none.",
      "<b>Live</b> check-ins from GymMaster", [
         ("users", "Your member list", "Name, phone, plan, fee and expiry date, imported once from any software."),
@@ -1070,11 +1070,11 @@ def CONNECT_HTML(icon):
     return f'''<div class="lx-sec" id="connect">
       <div class="lx-kicker">Works with what you already use</div>
       <div class="lx-h2">Keep your gym software. We add the part it doesn't do: keeping members.</div>
-      <div class="lx-sub">GymPulse AI isn't another system to run your gym. It's the retention layer on top:
+      <div class="lx-sub">GYMPULSE AI isn't another system to run your gym. It's the retention layer on top:
         it needs your members, their check-ins and their renewals, and there are three ways in.</div>
       <div class="lx-principles">
         <div class="lx-card"><div class="lx-num">USE GYMMASTER?</div><div class="lx-ic">{icon('pulse')}</div>
-          <h4>Connected, live</h4><p>Paste one GymPulse AI link into GymMaster and every check-in comes across as
+          <h4>Connected, live</h4><p>Paste one GYMPULSE AI link into GymMaster and every check-in comes across as
           it happens. Your doors, billing and front desk stay exactly as they are.</p>
           <div class="lx-out">Set up in about 5 minutes</div></div>
         <div class="lx-card"><div class="lx-num">OTHER SOFTWARE OR EXCEL?</div><div class="lx-ic">{icon('upload')}</div>
@@ -1095,7 +1095,7 @@ def landing_sections(icon, bot_svg):
     <div class="lx-sec">
       <div class="lx-kicker">The retention loop</div>
       <div class="lx-h2">One connected system, from first warning sign to money kept</div>
-      <div class="lx-sub">Other systems record what members do. GymPulse AI explains what that
+      <div class="lx-sub">Other systems record what members do. GYMPULSE AI explains what that
         behaviour means, recommends what to do next, and measures whether it worked.</div>
       <div class="lx-loop">
         <div class="lx-card"><div class="lx-num">01 · DATA</div><div class="lx-ic">{icon('users')}</div>
@@ -1116,7 +1116,7 @@ def landing_sections(icon, bot_svg):
     <div class="lx-sec">
       <div class="lx-kicker">Built for owners</div>
       <div class="lx-h2">Answers, not another dashboard to babysit</div>
-      <div class="lx-sub">Open GymPulse AI and you see who needs you today, why, and what to do about it.</div>
+      <div class="lx-sub">Open GYMPULSE AI and you see who needs you today, why, and what to do about it.</div>
       <div class="lx-grid">
         <div class="lx-card w3"><div class="lx-ic">{icon('target')}</div>
           <h4>Risk that explains itself</h4><p>Every flag answers who, why, when it started and what to do next.</p>
@@ -1178,7 +1178,7 @@ def landing_sections(icon, bot_svg):
     <div class="lx-sec" id="research">
       <div class="lx-kicker">What the research says</div>
       <div class="lx-h2">Members don't quit suddenly. They fade, and the signs show early.</div>
-      <div class="lx-sub">GymPulse AI is built on what studies and gym data say about why members leave.
+      <div class="lx-sub">GYMPULSE AI is built on what studies and gym data say about why members leave.
         <a href="/why-gym-members-leave-research.html" target="_self" style="color:var(--gp-lime)">Read the full summary, with sources</a>.</div>
       <div class="lx-loop">
         <div class="lx-card"><div class="lx-num">THE FIRST WEEKS</div><div class="lx-ic">{icon('calendar')}</div>
@@ -1199,7 +1199,7 @@ def landing_sections(icon, bot_svg):
     <div class="lx-sec">
       <div class="lx-kicker">Proof, not promises</div>
       <div class="lx-h2">How we count the money you keep</div>
-      <div class="lx-sub">A message sent is not a member saved. GymPulse AI only counts money kept when it can
+      <div class="lx-sub">A message sent is not a member saved. GYMPULSE AI only counts money kept when it can
         point to the renewal. Risk scores come from a model that is still learning from Nigerian gyms, so we label
         them as estimates wherever they appear.</div>
       <div class="lx-loop">
@@ -1219,7 +1219,7 @@ def landing_sections(icon, bot_svg):
     <div class="lx-sec">
       <div class="lx-kicker">Who's behind it</div>
       <div class="lx-h2">Built in Nigeria, for Nigerian gyms</div>
-      <div class="lx-sub">GymPulse AI is built by Emmanuel Archibong, a gym member who watched members disappear without
+      <div class="lx-sub">GYMPULSE AI is built by Emmanuel Archibong, a gym member who watched members disappear without
         anyone noticing. You deal with a real person, not a call centre.</div>
       <div class="lx-principles">
         <div class="lx-card"><div class="lx-ic">{icon('chat')}</div><h4>Help when you need it</h4>
@@ -1569,7 +1569,7 @@ def landing3_top(lockup_uri):
     """Navigation, hero with one member's visit strip, and what GymPulse works alongside."""
     return f"""
     <div class="l3">
-      <div class="l3-nav"><img src="{lockup_uri}" alt="GymPulse AI">
+      <div class="l3-nav"><img src="{lockup_uri}" alt="GYMPULSE AI">
         <div class="l3-links"><a href="#how" target="_self">How it works</a><a href="#smart-communications" target="_self">Communications</a>
         <a href="#gym-operations" target="_self">Operations</a><a href="#calculator" target="_self">Calculator</a>
         <a href="#pricing" target="_self">Pricing</a><a href="#get-started" target="_self">Sign in</a></div></div>
@@ -1608,7 +1608,7 @@ def _landing_proof_gallery(supabase):
         url = str(item.get("url") or "")
         if not url.startswith("https://") or "/storage/v1/object/public/email-assets/website-proof/" not in url:
             continue
-        title = html.escape(str(item.get("title") or "GymPulse AI product proof"))
+        title = html.escape(str(item.get("title") or "GYMPULSE AI product proof"))
         caption = html.escape(str(item.get("caption") or ""))
         if item.get("type") == "video":
             media = f'<video src="{html.escape(url, quote=True)}" controls playsinline preload="metadata" aria-label="{title}"></video>'
@@ -1637,12 +1637,12 @@ def landing3_story(supabase=None):
           <p class="l3-why"><b>21 days since last visit.</b> Quarterly plan.</p></div>
         <div class="l3-mem"><div class="l3-mt"><b>Funke Ekwueme</b><small>Training well</small></div>{c}
           <p class="l3-why">Steady, 3 visits a week.</p></div>
-        <p class="l3-note">Demo figures from the GymPulse AI demo gym</p>
+        <p class="l3-note">Demo figures from the GYMPULSE AI demo gym</p>
       </div>
       <div class="l3-sec" id="how">
         <p class="l3-n">How it works</p>
         <div class="l3-h2 l3-serif" role="heading" aria-level="2">Three steps, no new front desk system.</div>
-        <p class="l3-sub">Keep GymMaster, Excel or whatever you use today. GymPulse AI adds the part they don't do.</p>
+        <p class="l3-sub">Keep GymMaster, Excel or whatever you use today. GYMPULSE AI adds the part they don't do.</p>
         <div class="l3-steps">
           <div><span class="l3-serif">1</span><b>Bring your members in</b><p>Connect GymMaster for live check-ins, upload a
             spreadsheet, or use our QR check-in.</p></div>
@@ -1655,9 +1655,9 @@ def landing3_story(supabase=None):
       <div class="l3-sec" id="demo">
         <p class="l3-n">See it in action</p>
         <div class="l3-h2 l3-serif" role="heading" aria-level="2">See the product, not just the promise.</div>
-        <p class="l3-sub">A short walkthrough of the GymPulse AI workspace. The on-screen member examples are demonstration data.</p>
+        <p class="l3-sub">A short walkthrough of the GYMPULSE AI workspace. The on-screen member examples are demonstration data.</p>
         <div class="l3-video"><video src="/app/static/gympulse-demo.mp4?v=7" poster="/app/static/gympulse-demo-poster.jpg?v=7"
-          autoplay muted loop playsinline controls preload="metadata" aria-label="GymPulse AI product walkthrough"></video></div>
+          autoplay muted loop playsinline controls preload="metadata" aria-label="GYMPULSE AI product walkthrough"></video></div>
         <p class="l3-proof-note">This is a product walkthrough using demo data. We do not present demo figures as results from paying gyms.</p>
       </div>
       <div class="l3-sec" id="smart-communications">
@@ -1676,7 +1676,7 @@ def landing3_story(supabase=None):
       <div class="l3-sec" id="gym-operations">
         <p class="l3-n">Connected gym operations</p>
         <div class="l3-h2 l3-serif" role="heading" aria-level="2">Retention is one part of running a gym well.</div>
-        <p class="l3-sub">GymPulse AI brings member information and everyday operating workflows together, while helping your team act on signs of disengagement.</p>
+        <p class="l3-sub">GYMPULSE AI brings member information and everyday operating workflows together, while helping your team act on signs of disengagement.</p>
         <div class="l3-cap-grid">
           <div class="l3-cap"><b>Members and check-ins</b><p>Manage member records, QR check-ins, attendance history, plans and renewal dates.</p></div>
           <div class="l3-cap"><b>Payments and renewals</b><p>Keep payment records and membership renewal activity organised, with online renewal options.</p></div>
