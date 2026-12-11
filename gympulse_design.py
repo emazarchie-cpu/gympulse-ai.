@@ -1694,7 +1694,7 @@ def landing3_story(supabase=None):
     c = _l3_strip("011011011011010110110110110110")
     return f"""
     <div class="l3">
-      <div class="l3-sec">
+      <div class="l3-sec" id="retention">
         <p class="l3-n">Risk Radar</p>
         <div class="l3-h2 l3-serif" role="heading" aria-level="2">See the drop before the renewal date.</div>
         <p class="l3-sub">Each member is compared with their own habit. When their dots thin out, they move up your list,
@@ -1800,7 +1800,6 @@ def landing3_end():
             <a href="/why-gym-members-leave-research.html" target="_self">Retention research</a>
             <a href="/gym-whatsapp-renewal-reminders.html" target="_self">WhatsApp reminders</a>
             <a href="/case-study.html" target="_self">Case study</a>
-            <a href="#faq" target="_self">FAQs</a>
           </div>
           <div class="l3-footer-col"><b>Company</b>
             <a href="mailto:hello@usegympulseai.com">Contact</a>
