@@ -1668,6 +1668,8 @@ def landing3_end():
         <a href="/gym-whatsapp-renewal-reminders.html" target="_self">WhatsApp reminders</a>
         <a href="/switch-from-gymmaster-or-excel.html" target="_self">Works with GymMaster</a>
         <a href="/gym-hmo-members.html" target="_self">HMO members</a>
+        <a href="/gym-communication-software.html" target="_self">Gym communication software</a>
+        <a href="/gym-management-operations.html" target="_self">Gym operations software</a>
         <a href="/case-study.html" target="_self">Case study</a></div>
       <div class="l3-legal">© 2026 GYMPULSE AI LTD, RC 9996401, registered in Nigeria. Calabar, Cross River State.
         hello@usegympulseai.com</div>
