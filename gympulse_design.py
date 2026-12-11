@@ -1456,6 +1456,23 @@ html body .stApp.stApp [data-testid="stIconMaterial"] { font-family: 'Material S
 .l3-serif, html body .stApp.stApp .l3-serif { font-family: 'Instrument Sans', 'Inter', sans-serif !important; font-weight: 500 !important;
       letter-spacing: -0.01em; }
 .l3-nav { display: flex; justify-content: space-between; align-items: center; padding: 14px 0 6px; gap: 16px; }
+.l3-brand { display:block; flex:0 0 auto; }
+.l3-links { align-items:center; gap:18px; }
+.l3-menu { position:relative; }
+.l3-menu summary { list-style:none; cursor:pointer; color:var(--l3-muted); font-size:14px; padding:10px 2px; white-space:nowrap; }
+.l3-menu summary::-webkit-details-marker { display:none; }
+.l3-menu summary:after { content:"⌄"; color:var(--l3-dim); margin-left:6px; }
+.l3-menu[open] summary,.l3-menu summary:hover { color:var(--l3-text); }
+.l3-menu-panel { position:absolute; z-index:30; top:100%; left:-14px; min-width:230px; display:grid; gap:2px;
+  padding:10px; border:1px solid rgba(255,255,255,.12); border-radius:12px; background:#111827;
+  box-shadow:0 18px 44px rgba(0,0,0,.35); }
+html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-menu-panel a { display:block; padding:9px 10px;
+  border-radius:7px; color:var(--l3-muted)!important; font-size:13px!important; white-space:normal; }
+html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-menu-panel a:hover { background:rgba(255,255,255,.06); color:var(--l3-text)!important; }
+html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-nav-cta,
+html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-nav-signin { color:var(--l3-text)!important; font-size:14px!important; text-decoration:none!important; white-space:nowrap; }
+html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-nav-cta { background:var(--l3-lime); color:#0A0F1E!important; padding:9px 13px; border-radius:7px; font-weight:600; }
+
 .l3-nav img { height: 34px; width: auto; }
 .l3-links { display: flex; gap: 26px; flex-wrap: wrap; }
 html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-links a { color: var(--l3-muted) !important;
@@ -1510,6 +1527,21 @@ html body .stApp.stApp [data-testid="stMarkdownContainer"] a.l3-link { color: va
       gap: 10px 22px; font-size: 14px; color: var(--l3-dim); }
 html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-foot a { color: var(--l3-muted) !important; text-decoration: none !important; }
 .l3-legal { font-size: 13px; color: var(--l3-dim); padding: 6px 0 40px; }
+.l3-footer { border-top:1px solid var(--l3-line); margin-top:72px; padding:30px 0 8px; }
+.l3-footer-main { display:grid; grid-template-columns:1.45fr repeat(5,minmax(0,1fr)); gap:24px; }
+.l3-footer-brand img { width:180px; height:auto; display:block; margin-bottom:12px; }
+.l3-footer-brand p { color:var(--l3-muted); font-size:13px; line-height:1.6; max-width:230px; }
+html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-footer-brand a,
+html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-footer-col a,
+html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-footer-bottom a { color:var(--l3-muted)!important; text-decoration:none!important; }
+.l3-footer-col { display:flex; flex-direction:column; align-items:flex-start; gap:11px; }
+.l3-footer-col b { color:var(--l3-text); font-size:13px; margin-bottom:4px; }
+html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-footer-col a { font-size:12.5px; line-height:1.45; }
+.l3-footer-col a:hover,.l3-footer-bottom a:hover { color:var(--l3-lime)!important; }
+.l3-footer-bottom { border-top:1px solid var(--l3-line); margin-top:30px; padding:18px 0 30px; display:flex;
+  justify-content:space-between; gap:20px; color:var(--l3-dim); font-size:12px; line-height:1.5; }
+@media (max-width:980px) { .l3-footer-main { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+
 
 .l3-cap-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0 28px; border-top:1px solid var(--l3-line); }
 .l3-cap { padding:22px 0 24px; border-bottom:1px solid var(--l3-line); }
@@ -1548,7 +1580,15 @@ html body .stApp.stApp .lx-tier-rec { background: transparent !important; color:
 @media (max-width: 760px) {
   .l3-proof-grid { grid-template-columns:1fr; }
   .l3-cap-grid { grid-template-columns:1fr; }
-  .l3-nav .l3-links { display: none; }
+  .l3-nav { align-items:flex-start; flex-direction:column; gap:10px; }
+  .l3-nav .l3-links { display:flex; flex-wrap:wrap; gap:8px 14px; width:100%; }
+  .l3-menu summary { font-size:13px; padding:8px 0; }
+  .l3-menu-panel { position:static; min-width:0; width:min(86vw,340px); margin:2px 0 8px; }
+  .l3-nav-cta,.l3-nav-signin { padding:8px 0; }
+  .l3-footer-main { grid-template-columns:repeat(2,minmax(0,1fr)); gap:26px 18px; }
+  .l3-footer-brand { grid-column:1/-1; }
+  .l3-footer-bottom { flex-direction:column; gap:10px; }
+
   .l3-hero { padding-top: 34px; }
   .l3-strip { gap: 3px; }
   .l3-steps { grid-template-columns: 1fr; }
@@ -1569,10 +1609,38 @@ def landing3_top(lockup_uri):
     """Navigation, hero with one member's visit strip, and what GymPulse works alongside."""
     return f"""
     <div class="l3">
-      <div class="l3-nav"><img src="{lockup_uri}" alt="GYMPULSE AI">
-        <div class="l3-links"><a href="#how" target="_self">How it works</a><a href="#smart-communications" target="_self">Communications</a>
-        <a href="#gym-operations" target="_self">Operations</a><a href="#calculator" target="_self">Calculator</a>
-        <a href="#pricing" target="_self">Pricing</a><a href="#get-started" target="_self">Sign in</a></div></div>
+      <div class="l3-nav"><a class="l3-brand" href="/" target="_self"><img src="{lockup_uri}" alt="GYMPULSE AI"></a>
+        <nav class="l3-links" aria-label="Main navigation">
+          <details class="l3-menu"><summary>Solutions</summary><div class="l3-menu-panel">
+            <a href="#gym-operations" target="_self">Manage your gym</a>
+            <a href="#retention" target="_self">Retain your members</a>
+            <a href="#smart-communications" target="_self">Member communications</a>
+            <a href="#calculator" target="_self">Understand retained revenue</a>
+          </div></details>
+          <details class="l3-menu"><summary>Features</summary><div class="l3-menu-panel">
+            <a href="#gym-operations" target="_self">Members, memberships & check-in</a>
+            <a href="#gym-operations" target="_self">Payments & renewals</a>
+            <a href="#gym-operations" target="_self">Trainers & member portal</a>
+            <a href="#smart-communications" target="_self">Smart Communications</a>
+            <a href="#retention" target="_self">Risk Radar & retention</a>
+            <a href="#proof" target="_self">Product walkthrough</a>
+          </div></details>
+          <details class="l3-menu"><summary>Compare</summary><div class="l3-menu-panel">
+            <a href="/switch-from-gymmaster-or-excel.html" target="_self">GYMPULSE AI with GymMaster & spreadsheets</a>
+          </div></details>
+          <details class="l3-menu"><summary>Resources</summary><div class="l3-menu-panel">
+            <a href="/why-gym-members-leave-research.html" target="_self">Member retention research</a>
+            <a href="/gym-whatsapp-renewal-reminders.html" target="_self">WhatsApp renewal reminders</a>
+            <a href="/case-study.html" target="_self">Case study</a>
+          </div></details>
+          <details class="l3-menu"><summary>Company</summary><div class="l3-menu-panel">
+            <a href="mailto:hello@usegympulseai.com">Contact</a>
+            <a href="?demo=book" target="_self">Book a demo</a>
+          </div></details>
+          <a class="l3-nav-cta" href="#pricing" target="_self">Pricing</a>
+          <a class="l3-nav-signin" href="#get-started" target="_self">Sign in</a>
+        </nav>
+      </div>
       <div class="l3-hero">
         <p class="l3-k">Member retention and operating management software for Nigerian gyms</p>
         <div class="l3-h1 l3-serif" role="heading" aria-level="1">Members don't cancel. <em>They stop coming.</em></div>
@@ -1706,16 +1774,44 @@ def landing3_end():
         <p class="l3-sub">Every feature free for 30 days. Setting up takes about a minute.</p>
         <div class="l3-cta"><a class="l3-btn" href="?start=1" target="_self">Start your free trial</a></div>
       </div>
-      <div class="l3-foot"><a href="/gym-management-software-nigeria.html" target="_self">Member retention platform</a>
-        <a href="/gym-member-retention.html" target="_self">Keep members from cancelling</a>
-        <a href="/why-gym-members-leave-research.html" target="_self">Why members leave: the research</a>
-        <a href="/gym-whatsapp-renewal-reminders.html" target="_self">WhatsApp reminders</a>
-        <a href="/switch-from-gymmaster-or-excel.html" target="_self">Works with GymMaster</a>
-        <a href="/gym-hmo-members.html" target="_self">HMO members</a>
-        <a href="/gym-communication-software.html" target="_self">Gym communication software</a>
-        <a href="/gym-management-operations.html" target="_self">Gym operations software</a>
-        <a href="/case-study.html" target="_self">Case study</a></div>
-      <div class="l3-legal">© 2026 GYMPULSE AI LTD, RC 9996401, registered in Nigeria. Calabar, Cross River State.
-        hello@usegympulseai.com</div>
+      <footer class="l3-footer">
+        <div class="l3-footer-main">
+          <div class="l3-footer-brand"><img src="{lockup_data_uri(520)}" alt="GYMPULSE AI">
+            <p>Member retention and operating management software for gyms.</p>
+            <a href="mailto:hello@usegympulseai.com">hello@usegympulseai.com</a>
+          </div>
+          <div class="l3-footer-col"><b>Solutions</b>
+            <a href="#gym-operations" target="_self">Manage your gym</a>
+            <a href="#retention" target="_self">Retain your members</a>
+            <a href="#smart-communications" target="_self">Grow member engagement</a>
+          </div>
+          <div class="l3-footer-col"><b>Features</b>
+            <a href="#gym-operations" target="_self">Members & operations</a>
+            <a href="#gym-operations" target="_self">Payments & renewals</a>
+            <a href="#gym-operations" target="_self">Trainers & member portal</a>
+            <a href="#smart-communications" target="_self">Smart Communications</a>
+            <a href="#retention" target="_self">Risk Radar</a>
+          </div>
+          <div class="l3-footer-col"><b>Compare</b>
+            <a href="/switch-from-gymmaster-or-excel.html" target="_self">GymMaster & spreadsheets</a>
+            <a href="/gym-management-software-nigeria.html" target="_self">Gym management software</a>
+          </div>
+          <div class="l3-footer-col"><b>Resources</b>
+            <a href="/why-gym-members-leave-research.html" target="_self">Retention research</a>
+            <a href="/gym-whatsapp-renewal-reminders.html" target="_self">WhatsApp reminders</a>
+            <a href="/case-study.html" target="_self">Case study</a>
+            <a href="#faq" target="_self">FAQs</a>
+          </div>
+          <div class="l3-footer-col"><b>Company</b>
+            <a href="mailto:hello@usegympulseai.com">Contact</a>
+            <a href="?demo=book" target="_self">Book a demo</a>
+            <a href="#pricing" target="_self">Pricing</a>
+          </div>
+        </div>
+        <div class="l3-footer-bottom">
+          <span>© 2026 GYMPULSE AI LTD · RC 9996401 · Registered in Nigeria · Calabar, Cross River State.</span>
+          <span><a href="mailto:hello@usegympulseai.com">Support</a> · <a href="mailto:emmanuel@usegympulseai.com">Company enquiries</a></span>
+        </div>
+      </footer>
     </div>
     """
