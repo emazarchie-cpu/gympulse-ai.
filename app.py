@@ -1026,23 +1026,25 @@ def logo_img_tag(css_class):
     return f'<img class="{css_class}" src="{uri}" alt="GYMPULSE AI logo">'
 @st.cache_resource
 def lockup_data_uri(width=720, dark_text=False):
-    """The full GymPulse AI logo (shapes + lettering) as an inline image.
-    dark_text=True gives the light-mode version with navy lettering."""
-    base = os.path.dirname(os.path.abspath(__file__))
-    path = os.path.join(base, "gympulse-logo-dark.png" if dark_text else "GymPulse_AI_logo_full.png")
-    if not os.path.exists(path):
-        # Fall back to the full lockup that ships with the repo
-        path = os.path.join(base, "gympulse-email-logo.png")
-    try:
-        img = Image.open(path).convert("RGBA")
-        width = min(width, img.width)
-        height = round(img.height * width / img.width)
-        img = img.convert("RGBa").resize((width, height), Image.LANCZOS).convert("RGBA")
-        buffer = io.BytesIO()
-        img.save(buffer, format="PNG", optimize=True)
-        return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
-    except Exception:
-        return ""
+    """Render the GYMPULSE AI wordmark as SVG so its visible lettering is exact.
+
+    This avoids serving legacy raster artwork whose embedded text still uses
+    mixed-case branding. The pulse mark and wordmark use the existing palette.
+    """
+    import html
+    ink = "#0B1020" if dark_text else "#F4F7FB"
+    pulse = "#B7F34A"
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="{int(width)}" height="150" viewBox="0 0 720 150" role="img" aria-label="GYMPULSE AI">
+      <g transform="translate(12 18)" fill="none" stroke="{pulse}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8 58 H34 L49 30 L72 92 L94 48 L108 58 H132"/>
+        <circle cx="70" cy="58" r="61" stroke-opacity=".28" stroke-width="5"/>
+      </g>
+      <text x="168" y="98" font-family="Inter, Arial, sans-serif" font-size="66" font-weight="800" letter-spacing="-2.5" fill="{ink}">GYM</text>
+      <text x="330" y="98" font-family="Inter, Arial, sans-serif" font-size="66" font-weight="800" letter-spacing="-2.5" fill="{pulse}">PULSE</text>
+      <text x="542" y="98" font-family="Inter, Arial, sans-serif" font-size="54" font-weight="800" letter-spacing="-1.5" fill="{ink}">AI</text>
+    </svg>'''
+    from urllib.parse import quote
+    return "data:image/svg+xml;charset=utf-8," + quote(svg)
 
 
 # =========================================================
