@@ -5,6 +5,8 @@ gympulse_workspaces.py, plus the public landing page. The palette stays the
 same (deep navy, lime, cyan); surfaces, type and spacing are modernised.
 """
 import streamlit as st
+import html
+import json
 
 LIME, CYAN, NAVY = "#B7F34A", "#35D6ED", "#0B1020"
 
@@ -1509,6 +1511,22 @@ html body .stApp.stApp [data-testid="stMarkdownContainer"] a.l3-link { color: va
 html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-foot a { color: var(--l3-muted) !important; text-decoration: none !important; }
 .l3-legal { font-size: 13px; color: var(--l3-dim); padding: 6px 0 40px; }
 
+.l3-cap-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0 28px; border-top:1px solid var(--l3-line); }
+.l3-cap { padding:22px 0 24px; border-bottom:1px solid var(--l3-line); }
+.l3-cap b { display:block; font-size:18px; font-weight:600; margin-bottom:8px; color:var(--l3-text); }
+.l3-cap p { color:var(--l3-muted); font-size:15px; line-height:1.6; margin:0; }
+.l3-proof-note { border-left:2px solid var(--l3-lime); padding:2px 0 2px 16px; color:var(--l3-muted); font-size:14px; max-width:70ch; }
+.l3-proof-image { display:block; width:100%; max-width:760px; height:auto; border:1px solid var(--l3-line); border-radius:12px; margin:18px 0; }
+
+.l3-proof-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; margin-top:22px; }
+.l3-proof-item { margin:0; border:1px solid var(--l3-line); border-radius:12px; overflow:hidden; background:rgba(255,255,255,.025); }
+.l3-proof-item img,.l3-proof-item video { display:block; width:100%; height:auto; max-height:420px; object-fit:contain; background:#05070D; }
+.l3-proof-item figcaption { padding:13px 15px 15px; }
+.l3-proof-item b { display:block; color:var(--l3-text); font-size:15px; margin-bottom:4px; }
+.l3-proof-item span { color:var(--l3-muted); font-size:13px; line-height:1.5; }
+
+
+
 /* the older landing blocks that stay (calculator, sign-in, pricing): same calm voice */
 html body .stApp.stApp :is(.lx-kicker) { text-transform: none !important; letter-spacing: 0 !important; color: #B7F34A !important;
       font-size: 15px !important; font-weight: 500 !important; text-align: left !important; }
@@ -1528,6 +1546,8 @@ html body .stApp.stApp .lx-tier-who { color: #93A1B8 !important; }
 html body .stApp.stApp .lx-tier-rec { background: transparent !important; color: #B7F34A !important; border: 1px solid rgba(183,243,74,.4) !important; }
 
 @media (max-width: 760px) {
+  .l3-proof-grid { grid-template-columns:1fr; }
+  .l3-cap-grid { grid-template-columns:1fr; }
   .l3-nav .l3-links { display: none; }
   .l3-hero { padding-top: 34px; }
   .l3-strip { gap: 3px; }
@@ -1550,7 +1570,8 @@ def landing3_top(lockup_uri):
     return f"""
     <div class="l3">
       <div class="l3-nav"><img src="{lockup_uri}" alt="GymPulse AI">
-        <div class="l3-links"><a href="#how" target="_self">How it works</a><a href="#calculator" target="_self">Calculator</a>
+        <div class="l3-links"><a href="#how" target="_self">How it works</a><a href="#smart-communications" target="_self">Communications</a>
+        <a href="#gym-operations" target="_self">Operations</a><a href="#calculator" target="_self">Calculator</a>
         <a href="#pricing" target="_self">Pricing</a><a href="#get-started" target="_self">Sign in</a></div></div>
       <div class="l3-hero">
         <p class="l3-k">Member retention and operating management software for Nigerian gyms</p>
@@ -1566,8 +1587,40 @@ def landing3_top(lockup_uri):
     """
 
 
-def landing3_story():
-    """Risk Radar with visit strips, the three steps, and the demo video."""
+
+def _landing_proof_gallery(supabase):
+    """Render founder-published proof media from the public email-assets bucket."""
+    if supabase is None:
+        return ""
+    try:
+        raw = supabase.storage.from_("email-assets").download("website-proof/manifest.json")
+        if hasattr(raw, "read"):
+            raw = raw.read()
+        if isinstance(raw, bytes):
+            raw = raw.decode("utf-8")
+        items = json.loads(raw or "{}").get("items", [])
+    except Exception:
+        return ""
+    cards = []
+    for item in items if isinstance(items, list) else []:
+        if not isinstance(item, dict) or not item.get("active"):
+            continue
+        url = str(item.get("url") or "")
+        if not url.startswith("https://") or "/storage/v1/object/public/email-assets/website-proof/" not in url:
+            continue
+        title = html.escape(str(item.get("title") or "GymPulse AI product proof"))
+        caption = html.escape(str(item.get("caption") or ""))
+        if item.get("type") == "video":
+            media = f'<video src="{html.escape(url, quote=True)}" controls playsinline preload="metadata" aria-label="{title}"></video>'
+        else:
+            media = f'<img src="{html.escape(url, quote=True)}" alt="{title}" loading="lazy">'
+        cards.append(f'<figure class="l3-proof-item">{media}<figcaption><b>{title}</b><span>{caption}</span></figcaption></figure>')
+    return '<div class="l3-proof-grid">' + "".join(cards) + '</div>' if cards else ""
+
+
+def landing3_story(supabase=None):
+    """Risk Radar, Smart Communications, gym operations and published product proof."""
+    proof_gallery = _landing_proof_gallery(supabase)
     a = _l3_strip("101101011010110100000000000000")
     b = _l3_strip("110110110101101101000001000000")
     c = _l3_strip("011011011011010110110110110110")
@@ -1601,9 +1654,44 @@ def landing3_story():
       </div>
       <div class="l3-sec" id="demo">
         <p class="l3-n">See it in action</p>
-        <div class="l3-h2 l3-serif" role="heading" aria-level="2">See the whole app in two minutes.</div>
-        <div class="l3-video"><video src="/app/static/gympulse-demo.mp4?v=6" poster="/app/static/gympulse-demo-poster.jpg?v=6"
-          autoplay muted loop playsinline controls preload="metadata" aria-label="GymPulse AI product demo"></video></div>
+        <div class="l3-h2 l3-serif" role="heading" aria-level="2">See the product, not just the promise.</div>
+        <p class="l3-sub">A short walkthrough of the GymPulse AI workspace. The on-screen member examples are demonstration data.</p>
+        <div class="l3-video"><video src="/app/static/gympulse-demo.mp4?v=7" poster="/app/static/gympulse-demo-poster.jpg?v=7"
+          autoplay muted loop playsinline controls preload="metadata" aria-label="GymPulse AI product walkthrough"></video></div>
+        <p class="l3-proof-note">This is a product walkthrough using demo data. We do not present demo figures as results from paying gyms.</p>
+      </div>
+      <div class="l3-sec" id="smart-communications">
+        <p class="l3-n">Smart Communications</p>
+        <div class="l3-h2 l3-serif" role="heading" aria-level="2">Keep every member conversation moving.</div>
+        <p class="l3-sub">Create and organise member communications from one workspace. Build campaigns, reuse templates, schedule messages and review communication history.</p>
+        <div class="l3-cap-grid">
+          <div class="l3-cap"><b>Campaigns and updates</b><p>Prepare targeted campaigns and gym updates for the members who need to hear from you.</p></div>
+          <div class="l3-cap"><b>Automation</b><p>Configure event-based reminders and member messages, including renewal and inactivity follow-ups.</p></div>
+          <div class="l3-cap"><b>Relevant audiences</b><p>Use member attendance and membership context to recommend an audience, then review or adjust the selection.</p></div>
+          <div class="l3-cap"><b>Templates</b><p>Save reusable email content with member details such as first name, plan and renewal date.</p></div>
+          <div class="l3-cap"><b>Scheduling and history</b><p>Schedule communications and review message history and delivery status in the workspace.</p></div>
+          <div class="l3-cap"><b>Follow-ups</b><p>Keep member replies and follow-up work organised so conversations have a next step.</p></div>
+        </div>
+      </div>
+      <div class="l3-sec" id="gym-operations">
+        <p class="l3-n">Connected gym operations</p>
+        <div class="l3-h2 l3-serif" role="heading" aria-level="2">Retention is one part of running a gym well.</div>
+        <p class="l3-sub">GymPulse AI brings member information and everyday operating workflows together, while helping your team act on signs of disengagement.</p>
+        <div class="l3-cap-grid">
+          <div class="l3-cap"><b>Members and check-ins</b><p>Manage member records, QR check-ins, attendance history, plans and renewal dates.</p></div>
+          <div class="l3-cap"><b>Payments and renewals</b><p>Keep payment records and membership renewal activity organised, with online renewal options.</p></div>
+          <div class="l3-cap"><b>Member portal</b><p>Give members a personal page for membership details, visits, QR access, messages and available gym services.</p></div>
+          <div class="l3-cap"><b>Trainers and sessions</b><p>Organise trainer profiles, assigned clients, PT sessions and trainer results.</p></div>
+          <div class="l3-cap"><b>Loyalty and engagement</b><p>Support member rewards, attendance streaks, referrals and engagement activities.</p></div>
+          <div class="l3-cap"><b>Access integrations</b><p>Connect supported Hikvision access setups to membership status and check-in records. Hardware setup and testing are required.</p></div>
+        </div>
+      </div>
+      <div class="l3-sec" id="proof">
+        <p class="l3-n">Product proof</p>
+        <div class="l3-h2 l3-serif" role="heading" aria-level="2">See how the work gets done.</div>
+        <p class="l3-sub">Explore the walkthrough above, then book a demo to see the workflows against your gym's needs. Product screenshots and approved customer stories published by the founder appear below.</p>
+        {proof_gallery}
+        <div class="l3-cta"><a class="l3-btn" href="?demo=book" target="_self">Book a product demo</a></div>
       </div>
     </div>
     """
@@ -1624,6 +1712,8 @@ def landing3_end():
         <a href="/gym-whatsapp-renewal-reminders.html" target="_self">WhatsApp reminders</a>
         <a href="/switch-from-gymmaster-or-excel.html" target="_self">Works with GymMaster</a>
         <a href="/gym-hmo-members.html" target="_self">HMO members</a>
+        <a href="/gym-communication-software.html" target="_self">Gym communication software</a>
+        <a href="/gym-management-operations.html" target="_self">Gym operations software</a>
         <a href="/case-study.html" target="_self">Case study</a></div>
       <div class="l3-legal">© 2026 GYMPULSE AI LTD, RC 9996401, registered in Nigeria. Calabar, Cross River State.
         hello@usegympulseai.com</div>

@@ -22,17 +22,16 @@ import os
 import re
 from datetime import date
 
-SITE = (os.environ.get("APP_URL") or "https://usegympulseai.com").rstrip("/")
+SITE = "https://usegympulseai.com"  # canonical public domain; do not derive from preview/service URLs
 # IndexNow key: public by design (search engines read it from SITE/<key>.txt to confirm the site is ours).
 INDEXNOW_KEY = os.environ.get("INDEXNOW_KEY") or "f848cdbe83c604ffcb8a19b72cf7f5f3"
 INDEXNOW_URL = "https://api.indexnow.org/indexnow"
 GOOGLE_VERIFY = os.environ.get("GOOGLE_SITE_VERIFICATION", "").strip()
 NAME = "GymPulse AI"
-TITLE = "GymPulse AI · Member retention and operating management software for Nigerian gyms"
-DESCRIPTION = ("GymPulse AI is member retention and operating management software for Nigerian gyms. "
-               "Manage members, check-ins, payments, renewals and staff workflows while Risk Radar helps your "
-               "team spot disengaged members and follow up before they leave. Works alongside existing gym tools. "
-               "30-day free trial.")
+TITLE = "GymPulse AI | Gym Retention, Communications & Operations"
+DESCRIPTION = ("GymPulse AI helps Nigerian gyms manage members, check-ins, payments and renewals, spot "
+               "churn risk, and organise member campaigns and follow-ups. Works alongside existing gym tools. "
+               "Try every feature free for 30 days.")
 
 # Plain answers to what gym owners (and search engines' AI answers) ask most. Shown in the homepage text and on
 # the GymMaster page, and sent as FAQ structured data.
@@ -58,6 +57,12 @@ FAQ = [
      "Yes. GymPulse AI launched in 2026 and is open to gyms across Nigeria. Sign up at usegympulseai.com for a "
      "30-day free trial; paid plans are billed through Paystack. It is made by GYMPULSE AI LTD (RC 9996401) in "
      "Calabar, and is not connected to other products with \"GymPulse\" in their name."),
+    ("Does GymPulse AI include member communications?",
+     "Yes. Smart Communications brings campaigns, communication automation, templates, scheduling, message history "
+     "and follow-ups into one workspace. Available sending channels depend on the gym's connected providers and setup."),
+    ("Can members use a member portal?",
+     "Yes. The member portal can show a member's plan and end date, check-in QR, visits, streak and reward points, "
+     "available classes, messages with the gym and selected member details."),
     ("What does GymPulse AI cost?",
      "Plans are priced by gym size, in naira, with every feature on every plan and a 30-day free trial. Chains get "
      "up to 20% off each branch."),
@@ -257,6 +262,55 @@ PAGES = [
         ],
     },
     {
+        "slug": "gym-communication-software",
+        "title": "Gym communication software: campaigns and member follow-ups · GymPulse AI",
+        "description": "Organise gym member campaigns, automated reminders, reusable templates, scheduled messages and follow-ups in one communication workspace.",
+        "h1": "Gym communication software that keeps member conversations organised",
+        "lead": "Member communication is more than sending a reminder. GymPulse AI brings campaigns, automation, audience selection, templates, scheduling and follow-ups into one workspace.",
+        "sections": [
+            ("One workspace for member communication", [
+                "Create campaigns and gym updates for selected member groups",
+                "Configure automated messages around membership and attendance events",
+                "Use member context to recommend relevant campaign audiences, with the gym retaining control",
+                "Save reusable email templates with member-specific details",
+                "Schedule messages and review communication history",
+                "Organise replies and follow-up work alongside the rest of the gym's retention workflow",
+            ]),
+            ("Keep communication useful", [
+                "Choose the purpose of a campaign before selecting its audience",
+                "Review the suggested members and adjust the selection before sending",
+                "Use connected channels and provider accounts; channel availability depends on setup",
+                "Keep staff follow-ups visible so important member conversations do not get lost",
+            ]),
+        ],
+    },
+    {
+        "slug": "gym-management-operations",
+        "title": "Gym operations software for members, payments and trainers · GymPulse AI",
+        "description": "Manage gym members, QR check-ins, payment records, renewals, trainer sessions and member services alongside member retention tools.",
+        "h1": "A clearer way to manage everyday gym operations",
+        "lead": "GymPulse AI combines member records, attendance, payments, renewals and team workflows with retention insights that help your staff know where to act.",
+        "sections": [
+            ("Member operations", [
+                "Keep member profiles, membership plans, expiry dates and attendance history together",
+                "Record QR check-ins and review visit patterns",
+                "Give members a personal portal for plan details, visits, QR access, messages and available services",
+                "Organise trainer profiles, assigned clients and PT session records",
+            ]),
+            ("Payments and access", [
+                "Track payment records and membership renewal activity",
+                "Support online renewal flows where the gym has configured its payment provider",
+                "Connect supported Hikvision access installations to membership status and check-in records",
+                "Hikvision hardware, network and offline access behaviour require installation and site testing",
+            ]),
+            ("Retention alongside operations", [
+                "Risk Radar highlights members whose attendance patterns may indicate disengagement",
+                "The Action Centre and follow-up workflows help staff act on those warnings",
+                "Smart Communications helps organise campaigns, reminders and member follow-ups",
+            ]),
+        ],
+    },
+    {
         "slug": "switch-from-gymmaster-or-excel",
         "faq": FAQ[:4],
         "title": "Works with GymMaster: member retention for Nigerian gyms · GymPulse AI",
@@ -356,10 +410,24 @@ def _ld_json():
         "url": SITE + "/", "description": DESCRIPTION, "areaServed": "NG",
         "offers": {"@type": "Offer", "price": str(_lowest_price()), "priceCurrency": "NGN",
                    "description": "Monthly plan by gym size, 30-day free trial"},
+        "featureList": [
+            "Member management and membership records",
+            "QR check-in and attendance history",
+            "Member retention insights and Risk Radar",
+            "Action Centre and staff follow-up workflows",
+            "Smart Communications campaigns and automation",
+            "Communication templates, scheduling and message history",
+            "Payments and membership renewal tracking",
+            "Member portal and trainer session management",
+            "Loyalty and member engagement tools",
+            "Supported Hikvision access integration",
+        ],
         "publisher": {"@type": "Organization", "name": COMPANY["legal"]},
     }
+    website = {"@context": "https://schema.org", "@type": "WebSite", "name": NAME,
+                "url": SITE + "/", "publisher": {"@type": "Organization", "name": COMPANY["legal"]}}
     return "".join(f'<script type="application/ld+json">{json.dumps(x, ensure_ascii=False)}</script>'
-                   for x in (org, app, _faq_ld(FAQ)))
+                   for x in (org, website, app, _faq_ld(FAQ)))
 
 
 def head_tags():
@@ -486,8 +554,14 @@ def page_html(p):
         items = "".join(f'<li><a href="{html.escape(u)}" rel="noopener" target="_blank">{html.escape(t)}</a></li>'
                         for t, u in p["sources"])
         faq += f'<section class="sec"><h2>Sources</h2><div class="body"><ul>{items}</ul></div></section>'
-    ld = (f'<script type="application/ld+json">{json.dumps(_faq_ld(p["faq"]), ensure_ascii=False)}</script>'
-          if p.get("faq") else "")
+    page_schema = {"@context": "https://schema.org", "@type": "WebPage",
+                   "name": p["title"], "description": p["description"], "url": url,
+                   "isPartOf": {"@type": "WebSite", "name": NAME, "url": SITE + "/"}}
+    schemas = [page_schema]
+    if p.get("faq"):
+        schemas.append(_faq_ld(p["faq"]))
+    ld = "".join(f'<script type="application/ld+json">{json.dumps(item, ensure_ascii=False)}</script>'
+                 for item in schemas)
     return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{e(p['title'])}</title><meta name="description" content="{e(p['description'])}">
@@ -604,6 +678,19 @@ def prerender():
             "Follow-up calls when a member doesn't reply",
             "Bring-a-friend referrals with automatic rewards",
         ]),
+        ("Smart Communications for member engagement", [
+            "Create campaigns, gym updates and automated member communications in one workspace",
+            "Recommend relevant audiences using membership and attendance context, with owner review",
+            "Reuse templates, schedule messages and review communication history",
+            "Keep replies and follow-up work organised alongside retention actions",
+        ]),
+        ("Everyday gym operations in one place", [
+            "Member records, plans, renewal dates, attendance and QR check-ins",
+            "Payment records and online renewal options where the payment provider is configured",
+            "Member portal for plan details, visits, QR access, messages and available services",
+            "Trainer profiles, PT sessions, loyalty and engagement workflows",
+            "Supported Hikvision access integration, subject to hardware setup and site testing",
+        ]),
         ("Works alongside GymMaster and the software you already use", [
             "Keep GymMaster for your doors, front desk and billing: GymPulse AI runs side by side with it",
             "Every GymMaster check-in comes across to GymPulse AI as it happens, through GymMaster's Webhook "
@@ -628,7 +715,8 @@ def llms_txt():
     lines = [f"# {NAME}", "", f"> {DESCRIPTION}", "",
              f"{NAME} ({COMPANY['legal']}, {COMPANY['rc']}, {COMPANY['city']}, {COMPANY['state']}, Nigeria) "
              "provides member retention and operating management software for gyms. It can run alongside "
-             "GymMaster and other gym systems while managing members, check-ins, payments, renewals and staff workflows.", "", "## Questions", ""]
+             "GymMaster and other gym systems while managing members, check-ins, payments, renewals, trainers, "
+             "staff workflows and Smart Communications campaigns and follow-ups.", "", "## Questions", ""]
     lines += [f"- **{q}** {a}" for q, a in FAQ]
     lines += ["", "## Pages", "", f"- [Home]({SITE}/)"]
     lines += [f"- [{p['h1']}]({SITE}/{p['slug']}.html): {p['description']}" for p in PAGES]
