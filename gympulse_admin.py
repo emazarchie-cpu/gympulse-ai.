@@ -10,6 +10,10 @@ own. Each send is logged in platform_reports (sql/phase6_admin.sql), so no gym
 gets the same month twice.
 """
 import os
+import json
+import re
+import time
+import uuid
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 
@@ -308,7 +312,7 @@ def render_admin():
     if flash:
         (st.error if flash.startswith("Could not") else st.success)(flash)
     section = st.segmented_control("Admin section", ["Gyms", "Billing", "Agents", "WhatsApp", "Monthly reports",
-                                                     "Sales", "Admin log"],
+                                                     "Sales", "Website proof", "Admin log"],
                                    key="adm_section",
                                    default="Gyms", label_visibility="collapsed") or "Gyms"
     if section == "Gyms":
@@ -325,10 +329,136 @@ def render_admin():
     elif section == "Sales":
         import gympulse_sales as gps
         gps.render_admin(sc)
+    elif section == "Website proof":
+        render_website_proof(sc)
     elif section == "Admin log":
         render_log(sc)
     else:
         render_reports(sc)
+
+
+def _website_proof_manifest(sc):
+    try:
+        raw = sc.storage.from_("email-assets").download("website-proof/manifest.json")
+        if hasattr(raw, "read"):
+            raw = raw.read()
+        if isinstance(raw, bytes):
+            raw = raw.decode("utf-8")
+        data = json.loads(raw or "{}")
+        items = data.get("items", []) if isinstance(data, dict) else []
+        return [dict(x) for x in items if isinstance(x, dict)], None
+    except Exception as error:
+        message = str(error).lower()
+        if "not found" in message or "404" in message or "object does not exist" in message:
+            return [], None
+        return [], str(error)
+
+
+def _save_website_proof_manifest(sc, items):
+    store = sc.storage.from_("email-assets")
+    payload = json.dumps({"items": items}, ensure_ascii=False, indent=2).encode("utf-8")
+    options = {"content-type": "application/json", "upsert": "true", "cache-control": "60"}
+    try:
+        store.upload("website-proof/manifest.json", payload, options)
+    except Exception:
+        store.update("website-proof/manifest.json", payload, options)
+
+
+def _website_proof_public_url(store, path):
+    url = store.get_public_url(path)
+    if isinstance(url, dict):
+        url = url.get("publicURL") or url.get("publicUrl") or ""
+    return str(url).split("?")[0]
+
+
+def render_website_proof(sc):
+    """Founder-only library for public website screenshots, approved photos and walkthrough clips."""
+    st.subheader("Website proof library")
+    st.caption("Upload only screenshots, photos and videos approved for public viewing. Published items appear in the landing-page Product proof section.")
+    items, load_error = _website_proof_manifest(sc)
+    if load_error:
+        st.error(f"Could not read the website proof library: {load_error}")
+        st.info("The media library uses the existing public email-assets storage bucket. Check the bucket and service-role access before uploading.")
+        return
+
+    with st.form("adm_website_proof_upload", clear_on_submit=True):
+        title = st.text_input("Title", placeholder="Smart Communications workspace")
+        caption = st.text_area("Short description", placeholder="A real screenshot of the campaign and automation workspace.")
+        uploaded = st.file_uploader("Screenshot or video", type=["png", "jpg", "jpeg", "webp", "mp4", "webm"])
+        publish = st.checkbox("Publish on the public landing page", value=True)
+        submit = st.form_submit_button("Upload to website library", type="primary", use_container_width=True)
+    if submit:
+        if not title.strip() or uploaded is None:
+            st.error("Add a title and choose a file.")
+        else:
+            data = uploaded.getvalue()
+            mime = uploaded.type or ""
+            is_video = mime.startswith("video/") or uploaded.name.lower().endswith((".mp4", ".webm"))
+            limit = 100 * 1024 * 1024 if is_video else 12 * 1024 * 1024
+            if len(data) > limit:
+                st.error("Videos must be 100 MB or smaller. Images must be 12 MB or smaller.")
+            else:
+                extension = uploaded.name.rsplit(".", 1)[-1].lower() if "." in uploaded.name else ("mp4" if is_video else "jpg")
+                safe_title = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:48] or "proof"
+                path = f"website-proof/{int(time.time())}-{uuid.uuid4().hex[:8]}-{safe_title}.{extension}"
+                store = sc.storage.from_("email-assets")
+                try:
+                    store.upload(path, data, {"content-type": mime or ("video/mp4" if is_video else "image/jpeg"),
+                                              "upsert": "true", "cache-control": "3600"})
+                    url = _website_proof_public_url(store, path)
+                    if not url:
+                        raise RuntimeError("Storage did not return a public URL.")
+                    item = {"id": uuid.uuid4().hex, "title": title.strip(), "caption": caption.strip(),
+                            "type": "video" if is_video else "image", "path": path, "url": url,
+                            "active": bool(publish), "created_at": int(time.time())}
+                    items.insert(0, item)
+                    _save_website_proof_manifest(sc, items)
+                    st.success("Uploaded. " + ("It is now visible on the landing page." if publish else "It is saved as a draft."))
+                    st.rerun()
+                except Exception as error:
+                    st.error(f"Could not publish this media: {error}")
+
+    st.markdown("---")
+    st.markdown("**Published and draft media**")
+    if not items:
+        st.info("No website proof has been uploaded yet. Your existing product walkthrough remains on the landing page.")
+        return
+    for item in items:
+        with st.container(border=True):
+            left, right = st.columns([1, 2], gap="large")
+            with left:
+                if item.get("type") == "video":
+                    st.video(item.get("url", ""))
+                else:
+                    st.image(item.get("url", ""), use_container_width=True)
+            with right:
+                st.markdown(f"**{item.get('title') or 'Untitled'}**")
+                if item.get("caption"):
+                    st.caption(item["caption"])
+                st.caption("Published" if item.get("active") else "Draft")
+                show, remove = st.columns(2)
+                with show:
+                    label = "Move to drafts" if item.get("active") else "Publish"
+                    if st.button(label, key=f"website_proof_toggle_{item.get('id')}"):
+                        updated = [{**x, "active": not bool(x.get("active"))} if x.get("id") == item.get("id") else x
+                                   for x in items]
+                        try:
+                            _save_website_proof_manifest(sc, updated)
+                            st.rerun()
+                        except Exception as error:
+                            st.error(f"Could not update visibility: {error}")
+                with remove:
+                    if st.button("Remove", key=f"website_proof_remove_{item.get('id')}", type="secondary"):
+                        updated = [x for x in items if x.get("id") != item.get("id")]
+                        try:
+                            _save_website_proof_manifest(sc, updated)
+                            try:
+                                sc.storage.from_("email-assets").remove([item.get("path")])
+                            except Exception:
+                                pass
+                            st.rerun()
+                        except Exception as error:
+                            st.error(f"Could not remove this item: {error}")
 
 
 def render_reports(sc):
