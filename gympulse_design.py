@@ -679,7 +679,6 @@ html body .stApp.stApp button[data-variant="segmented_control"]:hover:not([aria-
 /* Mobile dashboard: give Today's priorities, Archie's brief and Renewal watch
    the full available width instead of keeping the desktop 1.6:1 split. */
 @media (max-width: 760px) {
-  .l3-cap-grid { grid-template-columns:1fr; }
   html body .stApp [data-testid="stHorizontalBlock"]:has(.cc-brief) {
     flex-wrap: wrap !important;
     gap: 18px !important;
@@ -1537,6 +1536,7 @@ html body .stApp.stApp .lx-tier-who { color: #93A1B8 !important; }
 html body .stApp.stApp .lx-tier-rec { background: transparent !important; color: #B7F34A !important; border: 1px solid rgba(183,243,74,.4) !important; }
 
 @media (max-width: 760px) {
+  .l3-cap-grid { grid-template-columns:1fr; }
   .l3-nav .l3-links { display: none; }
   .l3-hero { padding-top: 34px; }
   .l3-strip { gap: 3px; }
