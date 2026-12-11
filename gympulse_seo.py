@@ -28,11 +28,10 @@ INDEXNOW_KEY = os.environ.get("INDEXNOW_KEY") or "f848cdbe83c604ffcb8a19b72cf7f5
 INDEXNOW_URL = "https://api.indexnow.org/indexnow"
 GOOGLE_VERIFY = os.environ.get("GOOGLE_SITE_VERIFICATION", "").strip()
 NAME = "GymPulse AI"
-TITLE = "GymPulse AI · Member retention and operating management software for Nigerian gyms"
-DESCRIPTION = ("GymPulse AI is member retention and operating management software for Nigerian gyms. "
-               "Manage members, check-ins, payments, renewals, trainers and staff workflows. Risk Radar helps "
-               "teams identify disengaged members, while Smart Communications organises campaigns, automation, "
-               "templates, scheduling and follow-ups. Works alongside existing gym tools. 30-day free trial.")
+TITLE = "GymPulse AI | Gym Retention, Communications & Operations"
+DESCRIPTION = ("GymPulse AI helps Nigerian gyms manage members, check-ins, payments and renewals, spot "
+               "churn risk, and organise member campaigns and follow-ups. Works alongside existing gym tools. "
+               "Try every feature free for 30 days.")
 
 # Plain answers to what gym owners (and search engines' AI answers) ask most. Shown in the homepage text and on
 # the GymMaster page, and sent as FAQ structured data.
