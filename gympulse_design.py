@@ -1631,6 +1631,25 @@ html body .stApp.stApp .lx-tier-rec { background: transparent !important; color:
   .l3-sec { padding-top: 64px; }
   html body .stApp.stApp :is(.lx-sec, .lx-auth-head) { padding-top: 64px !important; }
 }
+/* Owner dashboard: deliberate mobile-first reading order and touch targets. */
+@media (max-width: 760px) {
+  html body .stApp .cc-pri-name { font-size: 19px !important; line-height: 1.25 !important; letter-spacing: -.2px; }
+  html body .stApp .cc-story { display: grid !important; grid-template-columns: 1fr !important; gap: 2px !important; margin-top: 13px !important; padding-top: 12px !important; border-top: 1px solid rgba(255,255,255,.09); }
+  html body .stApp .cc-story dt { font-size: 10px !important; color: var(--gp-lime) !important; padding-top: 8px !important; }
+  html body .stApp .cc-story dd { font-size: 15px !important; line-height: 1.55 !important; color: #E2E9F3 !important; }
+  html body .stApp .cc-brief { padding: 20px 18px !important; margin: 8px 0 16px !important; }
+  html body .stApp .cc-brief-title { font-size: 18px !important; }
+  html body .stApp .cc-brief-sub { font-size: 12px !important; line-height: 1.45 !important; }
+  html body .stApp .cc-brief li { font-size: 15px !important; line-height: 1.65 !important; margin: 0 0 11px !important; }
+  html body .stApp .cc-watch-due { padding: 0 0 10px 10px; }
+  html body .stApp [class*="st-key-cc_watch_m_"] { padding: 8px 10px 2px !important; margin: 8px 0 !important; border-bottom: 1px solid rgba(255,255,255,.08) !important; }
+  html body .stApp [class*="st-key-cc_watch_m_"] button { justify-content: flex-start !important; text-align: left !important; min-height: 44px !important; padding: 4px 0 !important; background: transparent !important; border: 0 !important; box-shadow: none !important; }
+  html body .stApp [class*="st-key-cc_watch_m_"] button p { font-size: 16px !important; font-weight: 700 !important; color: var(--gp-text) !important; white-space: normal !important; text-align: left !important; }
+  html body .stApp [class*="st-key-card_cc_m_"] { padding: 16px !important; margin: 10px 0 !important; }
+  html body .stApp [class*="st-key-card_cc_m_"] button { min-height: 46px !important; }
+  html body .stApp .cc-kpi-hint { font-size: 12px !important; }
+}
+
 """
 
 
@@ -1819,38 +1838,4 @@ def landing3_end():
         </div>
       </footer>
     </div>
-    
-
-/* Owner dashboard: deliberate mobile-first reading order and touch targets. */
-@media (max-width: 760px) {
-  html body .stApp .cc-pri-name { font-size: 19px !important; line-height: 1.25 !important; letter-spacing: -.2px; }
-  html body .stApp .cc-story {
-    display: grid !important; grid-template-columns: 1fr !important; gap: 2px !important;
-    margin-top: 13px !important; padding-top: 12px !important;
-    border-top: 1px solid rgba(255,255,255,.09);
-  }
-  html body .stApp .cc-story dt { font-size: 10px !important; color: var(--gp-lime) !important; padding-top: 8px !important; }
-  html body .stApp .cc-story dd { font-size: 15px !important; line-height: 1.55 !important; color: #E2E9F3 !important; }
-  html body .stApp .cc-brief { padding: 20px 18px !important; margin: 8px 0 16px !important; }
-  html body .stApp .cc-brief-title { font-size: 18px !important; }
-  html body .stApp .cc-brief-sub { font-size: 12px !important; line-height: 1.45 !important; }
-  html body .stApp .cc-brief li { font-size: 15px !important; line-height: 1.65 !important; margin: 0 0 11px !important; }
-  html body .stApp .cc-watch-due { padding: 0 0 10px 10px; }
-  html body .stApp [class*="st-key-cc_watch_m_"] {
-    padding: 8px 10px 2px !important; margin: 8px 0 !important;
-    border-bottom: 1px solid rgba(255,255,255,.08) !important;
-  }
-  html body .stApp [class*="st-key-cc_watch_m_"] button {
-    justify-content: flex-start !important; text-align: left !important;
-    min-height: 44px !important; padding: 4px 0 !important;
-    background: transparent !important; border: 0 !important; box-shadow: none !important;
-  }
-  html body .stApp [class*="st-key-cc_watch_m_"] button p {
-    font-size: 16px !important; font-weight: 700 !important; color: var(--gp-text) !important;
-    white-space: normal !important; text-align: left !important;
-  }
-  html body .stApp [class*="st-key-card_cc_m_"] { padding: 16px !important; margin: 10px 0 !important; }
-  html body .stApp [class*="st-key-card_cc_m_"] button { min-height: 46px !important; }
-  html body .stApp .cc-kpi-hint { font-size: 12px !important; }
-}
-"""
+    """
