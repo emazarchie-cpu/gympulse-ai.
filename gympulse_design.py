@@ -1611,7 +1611,6 @@ def landing3_top(lockup_uri):
     <div class="l3">
       <div class="l3-nav"><a class="l3-brand" href="/" target="_self"><img src="{lockup_uri}" alt="GYMPULSE AI"></a>
         <nav class="l3-links" aria-label="Main navigation">
-          <a class="l3-nav-cta" href="#pricing" target="_self">Pricing</a>
         </nav>
       </div>
       <div class="l3-hero">
