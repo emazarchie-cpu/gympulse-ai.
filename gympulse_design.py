@@ -1611,36 +1611,6 @@ def landing3_top(lockup_uri):
     <div class="l3">
       <div class="l3-nav"><a class="l3-brand" href="/" target="_self"><img src="{lockup_uri}" alt="GYMPULSE AI"></a>
         <nav class="l3-links" aria-label="Main navigation">
-          <details class="l3-menu"><summary>Solutions</summary><div class="l3-menu-panel">
-            <a href="#gym-operations" target="_self">Manage your gym</a>
-            <a href="#retention" target="_self">Retain your members</a>
-            <a href="#smart-communications" target="_self">Member communications</a>
-            <a href="#calculator" target="_self">Understand retained revenue</a>
-          </div></details>
-          <details class="l3-menu"><summary>Features</summary><div class="l3-menu-panel">
-            <a href="#gym-operations" target="_self">Members, memberships & check-in</a>
-            <a href="#gym-operations" target="_self">Payments & renewals</a>
-            <a href="#gym-operations" target="_self">Trainers & member portal</a>
-            <a href="#smart-communications" target="_self">Smart Communications</a>
-            <a href="#retention" target="_self">Risk Radar & retention</a>
-            <a href="/features.html" target="_self">All features →</a>
-          </div></details>
-          <details class="l3-menu"><summary>Compare</summary><div class="l3-menu-panel">
-            <a href="/compare-gym-software.html" target="_self">All comparisons →</a>
-            <a href="/switch-from-gymmaster-or-excel.html" target="_self">GymMaster & spreadsheets</a>
-          </div></details>
-          <details class="l3-menu"><summary>Resources</summary><div class="l3-menu-panel">
-            <a href="/why-gym-members-leave-research.html" target="_self">Member retention research</a>
-            <a href="/gym-whatsapp-renewal-reminders.html" target="_self">WhatsApp renewal reminders</a>
-            <a href="/case-study.html" target="_self">Member story</a>
-            <a href="/resources.html" target="_self">All resources →</a>
-          </div></details>
-          <details class="l3-menu"><summary>Company</summary><div class="l3-menu-panel">
-            <a href="mailto:hello@usegympulseai.com">Contact</a>
-            <a href="?demo=book" target="_self">Book a demo</a>
-          </div></details>
-          <a class="l3-nav-cta" href="#pricing" target="_self">Pricing</a>
-          <a class="l3-nav-signin" href="#get-started" target="_self">Sign in</a>
         </nav>
       </div>
       <div class="l3-hero">
