@@ -273,7 +273,7 @@ def due_messages(supabase, gym_id, profile=None, today=None):
                 ref = f"hmo:{cover.isoformat()}"
                 if (m["id"], "hmo_cover", ref) not in sent:
                     out.append(("hmo_cover", md, ref) + hmo_cover_letter(md, cover))
-        if auto["renewal"]["on"] and end is not None and not hmo and not gw.is_company(md) and not side_by_side:   # HR is reminded
+        if auto["renewal"]["on"] and end is not None and not hmo and not gw.is_company(md):   # HR is reminded
             left = (end - today).days
             first_ref = f"end:{end.isoformat()}"
             ref = None
