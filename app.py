@@ -1791,8 +1791,8 @@ MORE_PAGES = [
 if st.session_state.get("role") == "sales_partner":
     MAIN_PAGES = ["Sales workspace"]
     MORE_PAGES = []
-elif gteam.is_trainer():                     # a personal trainer's own login: their workspace only
-    MAIN_PAGES = ["My workspace", "Check-in"]
+elif gteam.is_trainer():                     # trainers no longer have a manual member check-in page
+    MAIN_PAGES = ["My workspace"]
     MORE_PAGES = ["FAQs"]
 elif gteam.is_staff():
     MAIN_PAGES = [p for p in MAIN_PAGES if p not in gteam.OWNER_ONLY and gteam.page_allowed(p)]
@@ -1812,6 +1812,7 @@ NAV_SHORT = {
     "Business Insights": "Insights",
     "Member Management": "Members",
     "Owner": "Owner",
+    "Check-in": "Door access",
 }
 
 if "current_page" not in st.session_state:
@@ -2425,9 +2426,9 @@ with st.container(key="top_nav"):
                                   key="pm_item_trainers", type="tertiary",
                                   on_click=open_settings, args=("Trainers",),
                                   use_container_width=True)
-                        st.button("Check-in devices", icon=":material/qr_code_scanner:",
+                        st.button("Door access devices", icon=":material/qr_code_scanner:",
                                   key="pm_item_devices", type="tertiary",
-                                  on_click=open_settings, args=("Check-in devices",),
+                                  on_click=open_settings, args=("Door access devices",),
                                   use_container_width=True)
                         st.button("Preferences", icon=":material/tune:",
                                   key="pm_item_prefs", type="tertiary",
@@ -2491,9 +2492,9 @@ with st.container(key="top_nav"):
                             if not gteam.is_staff():
                                 st.button("Trainers", icon=":material/groups:", key="mob_acct_trainers",
                                           on_click=open_settings, args=("Trainers",), use_container_width=True)
-                                st.button("Check-in devices", icon=":material/qr_code_scanner:",
+                                st.button("Door access devices", icon=":material/qr_code_scanner:",
                                           key="mob_acct_devices", on_click=open_settings,
-                                          args=("Check-in devices",), use_container_width=True)
+                                          args=("Door access devices",), use_container_width=True)
                                 st.button("Preferences", icon=":material/tune:", key="mob_acct_prefs",
                                           on_click=open_settings, args=("Preferences",), use_container_width=True)
                             st.button("Log out", icon=":material/logout:", key="mob_acct_logout",

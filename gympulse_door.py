@@ -90,14 +90,14 @@ html body .stApp [data-testid="InputInstructions"] { display: none !important; }
 def _focus_input():
     import streamlit.components.v1 as components
     components.html("""<script>
-      const f = () => { const i = window.parent.document.querySelector('input[aria-label="Member code"]');
+      const f = () => { const i = window.parent.document.querySelector('input[aria-label="Membership card / key-fob credential"]');
                         if (i && window.parent.document.activeElement !== i) i.focus(); };
       f(); setInterval(f, 1500);
     </script>""", height=0)
 
 
 def render_screen(supabase, key):
-    """Full-screen door page. Card, fob and QR readers type the code and press Enter."""
+    """Full-screen credential reader for compatible membership card and key-fob readers."""
     st.markdown(DOOR_CSS, unsafe_allow_html=True)
     gym = ""
     try:
@@ -105,7 +105,7 @@ def render_screen(supabase, key):
         gym = r if isinstance(r, str) else ""
     except Exception:
         gym = ""
-    gw._md(f'<div class="door-wrap"><div class="door-gym">{gw._esc(gym or "Door")} · scan your card or code</div></div>')
+    gw._md(f'<div class="door-wrap"><div class="door-gym">{gw._esc(gym or "Door")} · present your membership card or key fob</div></div>')
     last = st.session_state.get("door_last")
     if last and time.time() - last["t"] > 6:
         last = None
@@ -119,13 +119,13 @@ def render_screen(supabase, key):
         else:
             card = ("no", "Please see the front desk", gw._esc(last.get("reason") or "Not allowed in"))
     else:
-        card = ("idle", "Ready", "Hold your card, fob or QR code to the reader")
+        card = ("idle", "Ready", "Present your membership card or key fob to the reader")
     gw._md(f'<div class="door-wrap"><div class="door-card {card[0]}"><div class="door-big">{card[1]}</div>'
            f'<div class="door-sub">{card[2]}</div></div></div>')
     with st.form("door_form", clear_on_submit=True, border=False):
-        code = st.text_input("Member code", placeholder="Scan or type the member code",
+        code = st.text_input("Membership card / key-fob credential", placeholder="Present membership card or key fob",
                              label_visibility="collapsed")
-        go = st.form_submit_button("Check", use_container_width=True)
+        go = st.form_submit_button("Verify credential", use_container_width=True)
     _focus_input()
     if go and code.strip():
         try:
@@ -171,8 +171,8 @@ def render_settings(supabase, gym_id):
                                 "(for example Shelly) give you one in their app. Must start with https://.")
     live_only = st.toggle("Only accept the live code from the member app (no screenshots)",
                           value=cfg.get("live_qr_only", False), key="door_live_only",
-                          help="The member app's door code changes every 30 seconds. With this on, saved or printed "
-                               "codes are refused at the door screen and QR readers; cards, fobs, face and finger "
+                          help="The member app's live door credential changes every 30 seconds. With this on, saved or printed "
+                               "codes are refused at the connected QR Door Station; cards, fobs, face and finger "
                                "still work. Hikvision terminals use face, finger and card, so they're not affected.")
     renew = st.toggle("Send the renewal message to members stopped because their plan expired",
                       value=cfg["renew_message"], key="door_renew",
@@ -204,8 +204,8 @@ def render_settings(supabase, gym_id):
 
     if key:
         st.markdown("**Door screen**")
-        st.caption("Open this link on a tablet or small computer at the entrance, with a QR, card or fob reader "
-                   "plugged in. Keep it private: anyone with it can check members in.")
+        st.caption("Open this link on a door-side device connected to a compatible membership-card or key-fob reader. "
+                   "Keep it private: anyone with it can submit a door credential.")
         st.code(screen_url(key), language="text")
         with st.expander("For door controllers that call a web address"):
             st.caption("Set the controller to call this address with the member's code. It answers with "
@@ -214,15 +214,11 @@ def render_settings(supabase, gym_id):
 
     with st.expander("Which door hardware?"):
         st.markdown(
-            "- **Phone:** members open their QR code in the member app and hold it to a QR reader at the door. "
-            "Cheapest, and it works with the door screen today.\n"
-            "- **No phone:** a card or key fob, linked to the member below. Card readers work with the door screen "
-            "today.\n"
+            "- **Backup credential:** a membership card or key fob linked to the member. Compatible readers can submit "
+            "the credential to the door screen.\n"
             "- **Fingerprint or face:** a Hikvision face terminal is connected, and it works without internet (see "
             "Hikvision terminals below). For other brands, tell us the exact model before you buy.\n"
             "- **Leaving:** name a reader \"Exit\" and it always opens, for fire safety, and records who left.")
-        st.caption("Phone tap (NFC or Bluetooth, like some imported systems) needs that brand's own readers "
-                   "and app, and isn't connected yet.")
     if key:
         _render_hikvision(key)
     _render_consent(supabase, gym_id)
@@ -309,10 +305,10 @@ def _render_hikvision(key):
 
 
 # ------------------------------------------------------------------ face or fingerprint: consent first
-CONSENT_TEXT = ("You can use your face or fingerprint to open the gym door instead of a card or QR code. "
+CONSENT_TEXT = ("You can use your face or fingerprint to open the gym door instead of a membership card or key fob. "
                 "Your face or fingerprint is stored only on the gym's door terminal, not in GymPulse AI, and "
                 "is used only to let you in. You can withdraw at any time, and the gym will delete it from "
-                "the terminal. You can always use your QR code or a card instead.")
+                "the terminal. You can always use your linked membership card or key fob instead.")
 
 
 def consent_state(m):
@@ -388,8 +384,8 @@ def _render_consent(supabase, gym_id):
 
 def _render_cards(supabase, gym_id):
     with st.expander("Give a member a card or key fob"):
-        st.caption("Members can always use the QR code on their profile. For a card or fob, scan it into the "
-                   "box below to link it to the member.")
+        st.caption("Link a membership card or key fob to this member. Scan the credential with a compatible "
+                   "reader into the box below.")
         members, _ = gw.fetch_members(supabase, gym_id, archived=False, include_photo=False)
         if members.empty:
             st.info("Add members first.")
@@ -631,50 +627,6 @@ def live_code(member_id, key, at=None):
     win = f"{int((at if at is not None else time.time()) // 30):08d}"
     sig = hmac.new(str(key).encode(), (mem + win).encode(), hashlib.sha256).hexdigest()[:6].upper()
     return f"L{mem}{win}{sig}"
-
-
-def door_pass_png(name, gym, code):
-    """A phone-sized picture with the member's QR code: saved in their photos, it works on any phone,
-    even with no internet. The QR holds the member code, like the one on their profile."""
-    import io
-    import os
-    import qrcode
-    from PIL import Image, ImageDraw, ImageFont
-
-    W, H = 1080, 1920
-    NAVY, TEXT, MUTED, LIME = (10, 15, 30), (244, 247, 251), (147, 161, 184), (183, 243, 74)
-    img = Image.new("RGB", (W, H), NAVY)
-    d = ImageDraw.Draw(img)
-    base = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "fonts")
-
-    def font(bold, size):
-        for f in (("InstrumentSans-Bold.ttf" if bold else "InstrumentSans-Regular.ttf"), "DejaVuSans.ttf"):
-            try:
-                return ImageFont.truetype(os.path.join(base, f) if "Instrument" in f else f, size)
-            except OSError:
-                continue
-        return ImageFont.load_default()
-
-    def centre(y, text, f, fill):
-        w = d.textlength(text, font=f)
-        d.text(((W - w) / 2, y), text, font=f, fill=fill)
-
-    centre(170, (gym or "Your gym")[:30], font(False, 46), MUTED)
-    centre(240, "Door pass", font(True, 92), TEXT)
-    q = qrcode.QRCode(border=2, box_size=10, error_correction=qrcode.constants.ERROR_CORRECT_M)
-    q.add_data(code)
-    q.make(fit=True)
-    qr = q.make_image(fill_color="black", back_color="white").convert("RGB").resize((760, 760), Image.NEAREST)
-    d.rounded_rectangle((140, 440, 940, 1240), radius=28, fill=(255, 255, 255))
-    img.paste(qr, (160, 460))
-    centre(1300, (name or "Member")[:28], font(True, 64), TEXT)
-    centre(1390, f"Code {code}", font(False, 48), LIME)
-    centre(1560, "Hold this to the reader at the door.", font(False, 40), MUTED)
-    centre(1615, "Turn your screen brightness up.", font(False, 40), MUTED)
-    centre(1800, "GymPulse AI", font(False, 34), MUTED)
-    buf = io.BytesIO()
-    img.save(buf, format="PNG", optimize=True)
-    return buf.getvalue()
 
 
 # ------------------------------------------------------------------ "Open door and check in" (staff, member profile)

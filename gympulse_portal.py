@@ -179,8 +179,7 @@ def send_link(sc, member, gym_name, force=False):
     email = gw._text(member.get("email")).strip()
     if "@" in email:
         body = (f'<p>Hi {ge.esc(first)},</p><p>Here is your private link to your <b>{ge.esc(gym_name)}</b> membership '
-                "page: renew your plan, show your check-in code at the front desk, and see your visits, rewards and "
-                "classes.</p>" + ge.button("Open my membership", url)
+                "page: renew your plan, view your membership, see your visits and rewards, and use the connected QR Door Station if your gym has enabled it.</p>" + ge.button("Open my membership", url)
                 + "<p style='color:#6B7686;font-size:13px'>Keep this link to yourself: it opens your page without a "
                   "password. Tip: open it on your phone and choose <b>Add to Home Screen</b>.</p>")
         text = (f"Hi {first},\n\nYour private link to your {gym_name} membership page:\n{url}\n\n"
@@ -942,15 +941,6 @@ def _home(sc, m, gym_name, prof):
         _gma.watch_checkin(m, gym_name)
     except Exception:
         pass
-    if not live_only:
-        try:
-            import gympulse_door as _gdoor
-            st.download_button("Save my door pass", _gdoor.door_pass_png(m.get("full_name"), gym_name, code),
-                               f"door-pass-{code}.png", "image/png", use_container_width=True,
-                               icon=":material/download:", key="mp2_door_pass")
-            st.caption("Saves a picture of your code to your phone, for when you have no internet.")
-        except Exception:
-            pass
     try:
         import gympulse_door as _gdoor
         _gdoor.render_member_consent(sc, m)
@@ -1510,7 +1500,7 @@ def render_owner(supabase, gym_id):
         st.markdown("**Link for your members**")
         st.code(url, language=None)
         st.markdown("**Message for your WhatsApp group**")
-        st.code("Your membership is now on your phone 📱 Renew, see your check-in code, visits and rewards, and book "
+        st.code("Your membership is now on your phone 📱 Renew, view your door-access credential when your gym uses the connected QR Door Station, see visits and rewards, and book "
                 f"classes. Go to {gw.APP_URL.replace('https://', '')}, tap Member and sign in with your email (first time, "
                 f"we email you a code). Or open: {url}", language=None, wrap_lines=True)
     with c2:

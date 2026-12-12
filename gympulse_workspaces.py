@@ -2637,25 +2637,8 @@ def render_member_profile(supabase, gym_id, member_id, assess_fn):
     except Exception:
         pass
 
-    if (scored is not None and not m["archived"] and str(scored.get("risk_category")) in ("High", "Medium")
-            and _num(scored.get("days_since_last_visit"), 0) >= 7):
-        b1, b2 = st.columns([3, 1.3], vertical_alignment="center")
-        b1.caption(f"Flagged partly because no visit has been recorded for {int(_num(scored.get('days_since_last_visit'), 0))} "
-                   "days. If they've been coming and the front desk missed it, log a visit for today and the flag "
-                   "updates.")
-        if b2.button("They've been coming", key="profile_been_coming", icon=":material/how_to_reg:",
-                     use_container_width=True):
-            try:
-                record_checkin(supabase, gym_id, member_id, "front_desk")
-                st.session_state["profile_flash"] = (f"Visit logged for {name.split(' ')[0]} today. Remind the front "
-                                                     "desk to check them in each time.")
-            except Exception as error:
-                st.session_state["profile_flash"] = f"Could not log the visit: {error}"
-            bump_data_version()
-            st.rerun()
-
-    tab_overview, tab_plan, tab_acct, tab_msgs, tab_photo, tab_ck, tab_edit = st.tabs(
-        ["Overview", "Membership", "Account", "Messages", "Photo", "Check-in", "Edit details"])
+    tab_overview, tab_plan, tab_acct, tab_msgs, tab_photo, tab_edit = st.tabs(
+        ["Overview", "Membership", "Account", "Messages", "Photo", "Edit details"])
 
     with tab_msgs:                       # every email, WhatsApp and member-app message with them, and a reply box
         try:
@@ -2948,35 +2931,6 @@ def render_member_profile(supabase, gym_id, member_id, assess_fn):
                 else:
                     st.session_state["profile_flash"] = "Photo removed."
                     st.rerun()
-
-    with tab_ck:
-        code = member_code(member_id)
-        ck_all = load_checkins(supabase, gym_id)
-        mine = (ck_all[ck_all["member_id"] == member_id]
-                if ck_all is not None and not ck_all.empty else pd.DataFrame())
-        k1, k2 = st.columns([1, 2])
-        with k1:
-            uri = qr_data_uri(code)
-            if uri:
-                _md(f'<img src="{uri}" style="width:170px;border-radius:12px;'
-                    f'background:#fff;padding:8px;" alt="Member QR code">')
-            st.caption(f"Member code: **{code}**")
-        with k2:
-            st.write("Print or share this QR code. A scanner, RFID reader or card "
-                     "reader that types the code checks the member in automatically.")
-            st.button("Check in now", key="prof_checkin", on_click=_do_checkin,
-                      args=(supabase, gym_id, member_id, name))
-            if st.session_state.get("ck_stop") or st.session_state.get("ck_flash_warn") \
-                    or st.session_state.get("ck_flash_milestone"):
-                render_stop_box(supabase, gym_id, profile=True)
-            elif st.session_state.get("ck_flash"):
-                st.success(st.session_state.pop("ck_flash"))
-            if mine.empty:
-                st.caption("No check-ins yet.")
-            else:
-                last = mine.sort_values("at", ascending=False).iloc[0]["at"]
-                st.caption(f"Last visit: {last:%a %d %b, %H:%M} · "
-                           f"{mine['day'].nunique()} visit day(s) in the last 90 days")
 
     with tab_edit:
         with st.form(f"edit_member_{member_id}"):
@@ -4767,7 +4721,7 @@ def archie_context(roster, actions, business_name, supabase=None, gym_id=None):
     today = today_local()
     L = [f"Gym business: {business_name}",
          f"Today: {today:%A %d %B %Y}",
-         "Data period: attendance from front-desk check-ins over the last 90 days "
+         "Data period: attendance from connected door-access events and imported visit history over the last 90 days "
          "(typed-in activity where a member has no check-ins); outcomes over the last 30 days.",
          "Money is per month, in the gym's own currency, with no symbol."]
     if roster.empty:
@@ -5104,7 +5058,7 @@ def render_archie(supabase, gym_id, assess_fn, business_name, owner_name="the gy
                "To answer, member names, attendance, renewal and follow-up details from "
                "your workspace are shared with the AI service. Phone numbers and emails are not.")
 
-# ------------------------------------------------------ front desk check-in
+# ------------------------------------------------------ door access and attendance activity
 def _page_checkins(supabase, gym_id, since, cols):
     return fetch_all_fast(lambda: supabase.table("checkins").select(cols)
                           .eq("gym_id", gym_id).gte("checked_in_at", since)
@@ -5459,105 +5413,6 @@ def _recently_checked_in(supabase, gym_id, member_id, minutes=DUPLICATE_WINDOW_M
         return False
 
 
-def door_verdict(member_id):
-    """The door rules' answer for one member today: {action: allow|warn|stop, reason}, or None when unknown."""
-    try:
-        import gympulse_admin as gadm
-        sc = gadm.service_client()
-        if sc is None:
-            return None
-        data = sc.rpc("door_verdict", {"p_member": member_id, "p_day": today_local().isoformat()}).execute().data
-        row = data[0] if isinstance(data, list) and data else data if isinstance(data, dict) else None
-        return row if row and row.get("action") else None
-    except Exception:
-        return None
-
-
-def render_stop_box(supabase, gym_id, profile=False):
-    """The door rules' answer after a front-desk check-in: a warning, or a stop with what staff can do."""
-    ms = st.session_state.pop("ck_flash_milestone", None)
-    if ms:
-        st.info(ms, icon=":material/celebration:")
-    warn = st.session_state.pop("ck_flash_warn", None)
-    if warn:
-        st.warning(warn, icon=":material/warning:")
-    stop = st.session_state.get("ck_stop")
-    if stop:
-        first = (stop["name"] or "").split(" ")[0] or "This member"
-        with st.container(border=True):
-            st.error(f"**Don't let {first} in yet.** {stop['reason']}.", icon=":material/block:")
-            c1, c2, c3 = st.columns(3)
-            if not profile and c1.button("Open their profile", key="ck_stop_prof", type="primary",
-                                         use_container_width=True):
-                st.session_state.pop("ck_stop", None)
-                open_profile(stop["id"], back_page="Check-in")
-                st.rerun()
-            if c2.button("Let them in anyway", key="ck_stop_ok", use_container_width=True):
-                _do_checkin(supabase, gym_id, stop["id"], stop["name"], stop["use_class"], stop["source"],
-                            override=True)
-                st.rerun()
-            if c3.button("Cancel", key="ck_stop_x", type="tertiary", use_container_width=True):
-                st.session_state.pop("ck_stop", None)
-                st.rerun()
-
-
-MILESTONES = (10, 25, 50, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1000)
-
-
-def checkin_milestone(supabase, member_id, first):
-    """What the front desk should say to this member right now: a visit milestone, a first visit, or a warm
-    welcome back after a long gap. None when there's nothing special."""
-    try:
-        res = supabase.table("checkins").select("checked_in_at", count="exact").eq("member_id", member_id) \
-            .order("checked_in_at", desc=True).limit(2).execute()
-        n, rows = int(res.count or 0), res.data or []
-    except Exception:
-        return None
-    if n == 1:
-        return f"First visit for {first}. Show them around and introduce a trainer."
-    if n in MILESTONES:
-        return f"It's {first}'s {n}th visit. Congratulate them!"
-    if len(rows) == 2:
-        prev = pd.to_datetime(rows[1]["checked_in_at"], errors="coerce", utc=True)
-        if not pd.isna(prev):
-            gap = (datetime.now(timezone.utc) - prev.to_pydatetime()).days
-            if gap >= 14:
-                return f"{first} is back after {gap} days away. Welcome them back warmly."
-    return None
-
-
-def _do_checkin(supabase, gym_id, member_id, name, use_class=False, source="front_desk", override=False):
-    cid = st.session_state.get("ck_class_sel") if use_class else None
-    first = (name or "").split(" ")[0] or "there"
-    st.session_state.pop("ck_stop", None)
-    v = None if override else door_verdict(member_id)
-    if v and v.get("action") == "stop":
-        # The door rules say no: don't check them in; staff can take payment or let them in anyway
-        st.session_state["ck_stop"] = {"id": member_id, "name": name, "reason": _text(v.get("reason")),
-                                       "use_class": use_class, "source": source}
-        st.session_state["ck_n"] = st.session_state.get("ck_n", 0) + 1
-        return
-    if _recently_checked_in(supabase, gym_id, member_id):
-        st.session_state["ck_flash"] = f"{first} is already checked in."
-    else:
-        try:
-            result = record_checkin(supabase, gym_id, member_id, source, class_id=cid)
-            st.session_state["ck_flash"] = (f"{first} is already checked in." if result == "duplicate"
-                                            else f"Welcome, {first}! You're checked in.")
-            if result != "duplicate":
-                note = checkin_milestone(supabase, member_id, first)
-                if note:
-                    st.session_state["ck_flash_milestone"] = note
-            if v and v.get("action") == "warn" and result != "duplicate":
-                st.session_state["ck_flash_warn"] = f"{first}: {_text(v.get('reason'))}"
-            if override:
-                st.session_state["ck_flash_warn"] = f"{first} was let in by staff despite the door rules."
-        except Exception as error:
-            st.session_state["ck_flash"] = f"Could not check in: {error}"
-    bump_data_version()
-    st.session_state["ck_n"] = st.session_state.get("ck_n", 0) + 1
-
-
 CHECKIN_IMPORT_HELP = (
     "One row per visit. Columns: **member** (name, email, phone or member code) and "
     "**date** (for example 2026-10-14). Optional: **time** (18:30). Visits already in "
@@ -5711,14 +5566,12 @@ def _delete_class(supabase, gym_id, class_id):
 
 
 def render_checkin(supabase, gym_id):
-    page_header("Front Desk Check-in",
-                "Members check in at the gym. Attendance, drop-off alerts and the "
-                "Risk Radar update by themselves.",
-                "At the gym")
+    page_header("Door Access & Activity",
+                "Monitor automated member entry, access decisions, attendance patterns and drop-off alerts.",
+                "Gym operations")
     flash = st.session_state.pop("ck_flash", None)
     if flash:
         st.success(flash)
-    render_stop_box(supabase, gym_id)
     try:                                   # members warned or stopped at the door in the last 30 minutes
         import gympulse_door as _gdoor
         _gdoor.render_door_alerts(supabase, gym_id)
@@ -5765,8 +5618,8 @@ def render_checkin(supabase, gym_id):
         ("Visits, 30 days", month_visits, "white", "One per member per day"),
     ])
 
-    tab_in, tab_alert, tab_log, tab_cls, tab_shop, tab_imp = st.tabs(
-        ["Check in", "Drop-off alerts", "Today's log", "Classes", "Shop", "Import history"])
+    tab_alert, tab_log, tab_cls, tab_shop, tab_imp = st.tabs(
+        ["Door alerts", "Today's entry log", "Classes", "Shop", "Import history"])
     with tab_imp:
         render_checkin_import(supabase, gym_id, members, ck)
     with tab_shop:
@@ -5777,95 +5630,6 @@ def render_checkin(supabase, gym_id):
             st.error("The shop could not load.")
             with st.expander("Technical details"):
                 st.code(str(error))
-
-    with tab_in:
-        today_classes = [c for c in classes if c["_start"].date() == now.date()]
-        cls_ids = [None] + [c["id"] for c in today_classes]
-        if st.session_state.get("ck_class_sel") not in cls_ids:
-            best, gap = None, None
-            for c in today_classes:
-                mins = (c["_start"] - now).total_seconds() / 60
-                if -90 <= mins <= 30 and (gap is None or abs(mins) < gap):
-                    best, gap = c["id"], abs(mins)
-            st.session_state["ck_class_sel"] = best
-        if today_classes:
-            by_id = {c["id"]: c for c in today_classes}
-            st.selectbox("Checking in for", cls_ids, key="ck_class_sel",
-                         format_func=lambda i: "Open gym" if i is None
-                         else f'{by_id[i]["name"]} · {by_id[i]["_start"]:%I:%M %p}')
-
-        n = st.session_state.get("ck_n", 0)
-        q = st.text_input("Find a member, or scan a code", key=f"ck_search_{n}",
-                          placeholder="Type a name or phone, or scan a QR, barcode or fob")
-        needle = q.strip().lower()
-        live = re.fullmatch(r"[lp]([0-9a-f]{8})\d{8}[0-9a-f]{6}", re.sub(r"[^0-9a-z]", "", needle))
-        if live:                                   # the member app's live code: the member code is inside it
-            needle = live.group(1)
-        digits = re.sub(r"\D", "", needle)
-
-        if len(needle) == 8 and re.fullmatch(r"[0-9a-f]{8}", needle):
-            hit = None
-            for _, r in members.iterrows():
-                if member_code(r["id"]).lower() == needle:
-                    hit = r
-                    break
-            if hit is not None:
-                if hit["id"] in today_ids:
-                    st.session_state["ck_flash"] = f"{_text(hit['full_name'])} is already checked in today."
-                    st.session_state["ck_n"] = n + 1
-                else:
-                    _do_checkin(supabase, gym_id, hit["id"], _text(hit["full_name"]), True,
-                                source="scan")
-                st.rerun()
-            try:                                   # a member of another branch on an all-branches plan
-                res = supabase.rpc("branch_checkin", {"p_gym": gym_id, "p_code": needle}).execute().data
-                res = res[0] if isinstance(res, list) and res else res
-            except Exception:
-                res = None
-            if isinstance(res, dict) and res.get("ok"):
-                first = (_text(res.get("name")).split() or ["Member"])[0]
-                if res.get("action") == "stop":
-                    st.session_state["ck_stop"] = None
-                    st.session_state["ck_flash_warn"] = (f"Don't let {first} in yet ({_text(res.get('home'))} member): "
-                                                         f"{_text(res.get('reason'))}.")
-                else:
-                    st.session_state["ck_flash"] = (f"Welcome, {first}! Checked in here as a member of "
-                                                    f"{_text(res.get('home'))}.")
-                    if res.get("action") == "warn":
-                        st.session_state["ck_flash_warn"] = f"{first}: {_text(res.get('reason'))}"
-                st.session_state["ck_n"] = n + 1
-                st.rerun()
-
-        if not needle:
-            st.caption("Members can type their name or phone number. Scanners, RFID "
-                       "readers and card readers that type a code check in automatically.")
-        else:
-            hits = []
-            for _, r in members.iterrows():
-                name_ok = needle in _text(r["full_name"]).lower()
-                phone_ok = (len(digits) >= 3
-                            and digits in re.sub(r"\D", "", _text(r["phone"])))
-                if name_ok or phone_ok:
-                    hits.append(r)
-            if not hits:
-                st.info("No member found. Check the spelling, or ask the front desk.")
-            for r in hits[:6]:
-                mid, name = r["id"], _text(r["full_name"])
-                with st.container(border=True, key=f"card_ci_{mid}"):
-                    _md(f'<div style="display:flex;align-items:center;gap:14px;">'
-                        f'{avatar_html(name, r["photo"], 56)}'
-                        f'<div style="font-size:18px;font-weight:800;color:#F4F7FB;">'
-                        f'{_esc(name)}</div></div>')
-                    if mid in today_ids:
-                        st.button("Checked in today ✓", key=f"ci_{mid}",
-                                  disabled=True, use_container_width=True)
-                    else:
-                        st.button("Check in", key=f"ci_{mid}", type="primary",
-                                  on_click=_do_checkin,
-                                  args=(supabase, gym_id, mid, name, True),
-                                  use_container_width=True)
-        st.caption("Tip: leave this page open on a tablet at the front desk. "
-                   "The search box clears after each check-in.")
 
     with tab_alert:
         try:
@@ -6048,7 +5812,7 @@ def render_settings(supabase, owner_id, gym_id, log_out):
         st.rerun()
 
     SECTIONS = ["Personal info", "Photo", "Gym", "Plans", "Email & branding", "Trainers", "Team & automation",
-                "Check-in devices", "Preferences", "Account"]
+                "Door access devices", "Preferences", "Account"]
     st.session_state.setdefault("settings_section", "Personal info")
     section = st.segmented_control("Settings section", SECTIONS, key="settings_section",
                                    label_visibility="collapsed") or "Personal info"
@@ -6191,16 +5955,17 @@ def render_settings(supabase, owner_id, gym_id, log_out):
                                "weekly_summary": {"on": bool(wsum)}}},
                  "Preferences saved.")
 
-    if section == "Check-in devices":
-        st.markdown("**How members can check in**")
+    if section == "Door access devices":
+        st.markdown("**Automated door access methods**")
         st.write(
-            "- **Front desk:** open Check-in and type a name or phone number, or scan the member's code. "
-            "Barcode, card, fob and RFID readers that type the code and press Enter work here with no setup.\n"
-            "- **QR code:** every member has one on their profile and in their member app (Save my door pass).\n"
-            "- **Self-service kiosk:** open the Check-in page on a tablet by the entrance.\n"
-            "- **Doors, face and fingerprint terminals, and any device that calls a web address:** "
-            "see Door access below. With door access off, the same link just records the visit.")
-        try:                                   # a tablet's camera as the check-in point
+            "- **Primary:** Hikvision facial-recognition terminals verify the member and request door access.\n"
+            "- **Biometric backup:** fingerprint recognition on supported Hikvision terminals.\n"
+            "- **Credential backup:** membership cards and RFID/key fobs linked to the member.\n"
+            "- **Connected Scan Station:** an optional live-QR station connected to the same door rules and lock "
+            "workflow; it is not a standalone attendance kiosk.\n"
+            "- **Offline access:** the local Hikvision bridge and terminal enforce the last synchronised membership "
+            "and door rules when the internet is unavailable.")
+        try:
             import gympulse_scanstation as _gscan
             _gscan.render_setup(supabase, gym_id)
         except Exception:
@@ -6220,34 +5985,31 @@ FAQS = [
          "Open Member Management, fill in the member's details and tap Register Member. "
          "Only the full name is required, but a phone number and email let you message them."),
         ("What should I do right after registering members?",
-         "Give each member their activity once: plan, monthly fee and visits. Open the Risk Radar, "
-         "then Data tools, and use Update activity or Import CSV. After that, check-ins keep "
-         "attendance up to date by themselves."),
+         "Add each member's plan, fee and membership end date, then connect the gym's door hardware. "
+         "Door events keep attendance history up to date and feed the Risk Radar. Historical visits can be imported."),
         ("Does it work on a phone or tablet?",
-         "Yes. GymPulse AI works in any modern browser on a laptop, tablet or phone. "
-         "A tablet at the front desk works well for check-in."),
+         "Yes. GymPulse AI works in any modern browser on a laptop, tablet or phone. A supported tablet can also "
+         "run the optional connected QR Door Station."),
         ("Is my gym's data separate from other gyms?",
          "Yes. Every account has its own workspace, and you only ever see your own members."),
     ]),
-    ("Front desk check-in", [
-        ("How does check-in work?",
-         "Open Check-in from the menu. A member types their name or phone number, or scans their "
-         "code, and taps Check in. Their attendance and risk update straight away."),
-        ("Which check-in methods are supported?",
-         "Typing a name or phone, QR codes, and any barcode, RFID, NFC, card or key-fob reader that "
-         "types a code and presses Enter. A tablet works as a self-service kiosk. Door terminals with "
-         "face or fingerprint recognition (Hikvision, works without internet) and other devices that "
-         "can call a web address connect under Settings → Check-in devices → Door access."),
-        ("Where do I find a member's QR code?",
-         "Open the member's profile and go to the Check-in tab. It shows their QR code and member "
-         "code, which you can print on a card or fob."),
+    ("Smart door access", [
+        ("How does automated door access work?",
+         "GYMPULSE AI checks a member's membership and the gym's door rules before allowing entry. "
+         "Supported Hikvision terminals can use facial recognition, fingerprint or a linked card."),
+        ("What happens when a membership expires?",
+         "The door can deny entry after the configured grace period. The member is shown the reason, "
+         "and the gym can send an automatic renewal message."),
+        ("Can door access work without internet?",
+         "With the Hikvision door bridge configured, the terminal uses its locally synchronised member "
+         "and access data while offline. Offline events sync when the connection returns."),
+        ("Can members use a card or key fob?",
+         "Yes. Link a member's card or key-fob credential in Door access and use a compatible reader."),
         ("What are drop-off alerts?",
          "When a member who usually visits regularly stops coming, or still comes but much less while their plan is current (quietly slipping), they appear under Drop-off alerts. "
          "Alerts start once a member has about four visits across the last eight weeks."),
-        ("I checked someone in by mistake. Can I undo it?",
-         "Yes. Open Today's log on the Check-in page and tap Undo next to their name."),
         ("How are classes tracked?",
-         "Add your classes under Check-in → Classes. Members who check in during a class are counted "
+         "Add your classes under Door Access & Activity → Classes. Members whose door entry is recorded during a class are counted "
          "as attending. Absent members can then be invited to a similar upcoming class."),
     ]),
     ("Risk Radar and scores", [
@@ -6369,8 +6131,8 @@ def render_dashboard(supabase, gym_id, assess_fn, greeting, user_name, business_
             <h4>Register your members</h4>
             <p>Add each member with a photo, contact details and goal in Member Management.</p></div>
           <div class="lp-stepcard"><div class="lp-num">02</div>
-            <h4>Add their activity</h4>
-            <p>Enter visits and renewal timing, or import a CSV from the Risk Radar.</p></div>
+            <h4>Connect door access</h4>
+            <p>Set up supported facial-recognition, fingerprint and card readers. Every authorised entry updates attendance automatically.</p></div>
           <div class="lp-stepcard"><div class="lp-num">03</div>
             <h4>Reach out early</h4>
             <p>See who is drifting away and follow up from the Action Centre.</p></div>
@@ -6424,7 +6186,7 @@ def render_dashboard(supabase, gym_id, assess_fn, greeting, user_name, business_
     tiles = [
         ("Member Management", "Member Management", ":material/group:"),
         ("Action Centre", "Action Centre", ":material/task_alt:"),
-        ("Front Desk Check-in", "Check-in", ":material/how_to_reg:"),
+        ("Door Access & Activity", "Check-in", ":material/door_front:"),
         ("Ask Archie", "Archie", ":material/smart_toy:"),
         ("Payments & Renewals", "Payments & Renewals", ":material/payments:"),
     ]

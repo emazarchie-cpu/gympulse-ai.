@@ -70,7 +70,7 @@ def trainer_id():
     return (st.session_state.get("staff") or {}).get("trainer_id")
 
 
-TRAINER_PAGES = {"My workspace", "Member Profile", "Check-in", "Settings", "FAQs"}
+TRAINER_PAGES = {"My workspace", "Member Profile", "Settings", "FAQs"}
 
 
 def staff_context(supabase):

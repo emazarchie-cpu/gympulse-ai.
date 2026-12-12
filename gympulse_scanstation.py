@@ -1,9 +1,10 @@
-"""GymPulse AI · Scan Station: a cheap tablet or old phone at the desk becomes the check-in point.
+"""GymPulse AI · Connected QR Door Station: an optional door-access reader, not a manual attendance kiosk.
 
-The owner opens Settings → Check-in devices → Scan Station on the tablet once. Its front camera reads the QR in
-each member's app (the live code, or a door pass); the check goes to the same door-access edge function as door
-terminals (door_check), so door rules, plans and branch access all apply, and the visit is recorded. The screen
-shows a big green welcome or a red reason. No scanner, turnstile or app install needed.
+The owner opens Settings → Door access devices → Connected QR Door Station on the tablet once. Its front camera
+reads the member's live code and sends it through the same door-access decision as the Hikvision terminals.
+Membership expiry, balances, door rules and branch access are enforced before the door opens. The visit is
+recorded as part of the access event. The live code is a hardware-connected door credential, not a standalone
+attendance check-in method.
 
 The gym's door link key reaches the tablet in the page address after '#' (never sent to the server) and is kept in
 the tablet's browser storage, like the key in a door terminal.
@@ -69,9 +70,9 @@ try { const h = window.parent.location.hash.match(/k=([A-Za-z0-9_-]+)/); if (h) 
       window.parent.history.replaceState(null, '', window.parent.location.pathname + window.parent.location.search); } } catch (e) {}
 try { key = localStorage.getItem('gp_scan_key'); } catch (e) {}
 if (!key) {
-  app.innerHTML = '<div class="setup"><h1>Set up this Scan Station</h1><p>Open it from GymPulse AI: Settings, Check-in devices, Scan Station, on this tablet.</p></div>';
+  app.innerHTML = '<div class="setup"><h1>Set up this Scan Station</h1><p>Open it from GymPulse AI: Settings, Door access devices, Connected QR Door Station, on this tablet.</p></div>';
 } else {
-  app.innerHTML = '<div><h1>Check in here</h1><p>Open your member app and hold the live QR code up to the camera.</p></div>' +
+  app.innerHTML = '<div><h1>Door access</h1><p>Show your live door credential from the member app to the camera.</p></div>' +
     '<div class="cam"><video id="v" playsinline muted></video><div class="frame"></div></div><div class="res" id="r">Ready</div>';
   const pop = document.createElement('div'); pop.className = 'pop'; document.body.appendChild(pop);
   const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>';
@@ -171,13 +172,13 @@ if (!key) {
 
 
 def render_setup(supabase, gym_id):
-    """Settings → Check-in devices: open the station on a tablet."""
-    st.markdown("**Scan Station: a tablet or old phone as your check-in point**")
-    st.caption("No scanner or turnstile needed. Put a tablet or spare phone on a stand at the desk, facing the door. "
-               "Members hold up the live QR in their member app (it changes every 30 seconds, so saved pictures and "
-               "screenshots are refused). Only members with an active membership get the green welcome; door rules, "
-               "plans and branch access all apply, and the visit is recorded.")
-    st.caption("The door: with a Hikvision terminal and the door bridge running, the bridge opens it within about 2 "
+    """Settings → Door access devices: configure an optional QR-based door reader."""
+    st.markdown("**Connected QR Door Station (optional)**")
+    st.caption("For gyms that want a QR-based door reader as an additional access method, place a tablet or spare phone on a stand at the entrance. "
+               "Members hold up the live door credential in their member app (it changes every 30 seconds, so saved "
+               "pictures and screenshots are refused). The same membership, balance, plan and branch-access rules "
+               "as the other door readers apply; authorised entry is recorded.")
+    st.caption("When connected to the Hikvision door bridge, the station follows the same door rules and opens the lock within about 2 "
                "seconds of a green scan, alongside face, fingerprint and card. Without one, add a smart relay's link as "
                "the Door opener link below.")
     st.caption("No internet? With the door bridge, an Android tablet on the gym's Wi-Fi can use the bridge's own "
@@ -194,5 +195,5 @@ def render_setup(supabase, gym_id):
         return
     with st.popover("Open the Scan Station link", icon=":material/qr_code_scanner:"):
         st.caption("Open this link on the tablet itself, once, and allow the camera. Keep it private: it lets a device "
-                   "check members in for your gym.")
+                   "request door access and record entries for your gym.")
         st.code(station_link(key), language=None)

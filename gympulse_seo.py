@@ -42,7 +42,7 @@ FAQ = [
      "Predictive retention intelligence is built into the same system."),
     ("Do I need another gym management system?",
      "No. GYMPULSE AI brings everyday gym operations and member retention into one platform. Your team can "
-     "manage members, record front-desk or QR check-ins, track payments and renewals, and follow up with "
+     "manage members, connect Hikvision facial-recognition and fingerprint terminals with card or key-fob backup, track payments and renewals, and follow up with "
      "members at risk of disengaging without running two gym management systems."),
     ("Can I move my existing member records into GYMPULSE AI?",
      "Yes. Import member records, membership details, payment balances, visit history and photos from a "
@@ -50,7 +50,7 @@ FAQ = [
      "directly in GYMPULSE AI."),
     ("What if my gym uses other software, or Excel?",
      "GYMPULSE AI works with any software that can export a spreadsheet, such as Mindbody, Glofox, Excel or Google "
-     "Sheets. Gyms with no software can use GYMPULSE AI's own QR check-in."),
+     "Sheets. GYMPULSE AI can then run as the primary system, with compatible Hikvision biometric terminals and linked card or key-fob credentials controlling entry."),
     ("Is GYMPULSE AI available now?",
      "Yes. GYMPULSE AI launched in 2026 and is open to gyms across Nigeria. Sign up at usegympulseai.com for a "
      "30-day free trial; paid plans are billed through Paystack. It is made by GYMPULSE AI LTD (RC 9996401) in "
@@ -115,7 +115,7 @@ PAGES = [
         "sections": [
             ("Everything you need to keep members", [
                 "Member records with photos, plans and renewal dates",
-                "QR check-in at the front desk, with HMO and corporate members",
+                "Hikvision facial recognition, fingerprint and card access, with HMO and corporate membership rules",
                 "Payments and renewals in naira, with receipts that carry your gym's name",
                 "Staff logins, so coaches and front desk only see what they need",
                 "A member app with workouts, progress, classes and how busy the gym is now",
@@ -285,14 +285,14 @@ PAGES = [
     {
         "slug": "gym-management-operations",
         "title": "Gym operations software for members, payments and trainers · GYMPULSE AI",
-        "description": "Manage gym members, QR check-ins, payment records, renewals, trainer sessions and member services, with predictive member-retention intelligence built in.",
+        "description": "Manage gym members, biometric door access, payment records, renewals, trainer sessions and member services, with predictive member-retention intelligence built in.",
         "h1": "A clearer way to manage everyday gym operations",
         "lead": "GYMPULSE AI combines member records, attendance, payments, renewals and team workflows with retention insights that help your staff know where to act.",
         "sections": [
             ("Member operations", [
                 "Keep member profiles, membership plans, expiry dates and attendance history together",
-                "Record QR check-ins and review visit patterns",
-                "Give members a personal portal for plan details, visits, QR access, messages and available services",
+                "Connect Hikvision facial recognition, fingerprint and membership-card credentials to verify entry and record visits",
+                "Give members a personal portal for plan details, visits, messages and available services; the optional connected QR Door Station uses a live door credential",
                 "Organise trainer profiles, assigned clients and PT session records",
             ]),
             ("Payments and access", [
@@ -327,7 +327,7 @@ PAGES = [
             ]),
             ("Run daily operations in one place", [
                 "Manage member profiles, memberships and renewal dates",
-                "Record front-desk and QR check-ins in GYMPULSE AI",
+                "Verify member entry through connected facial-recognition, fingerprint and card readers",
                 "Track payment records and online renewals through your configured payment provider",
                 "Manage staff access, trainer workflows and member communications",
                 "Use Risk Radar and the Action Centre to identify and follow up with members at risk",
@@ -378,7 +378,7 @@ PAGES = [
         "lead": "Explore the tools in GYMPULSE AI. One connected workspace for everyday gym operations, member engagement and retention follow-through.",
         "sections": [
             ("Members and memberships", ["Maintain member profiles, membership plans, renewal dates and attendance history.", "Import member records from supported spreadsheet exports and review matched records before importing."]),
-            ("Check-in and access", ["Record visits with QR check-in and review attendance patterns.", "Supported Hikvision access integrations depend on compatible hardware, installation and site testing."]),
+            ("Door access and attendance", ["Verify entry using compatible Hikvision facial-recognition and fingerprint terminals, with linked membership cards or key fobs as backup.", "Enforce membership expiry and configured balance rules at the door; offline enforcement depends on the local bridge and supported terminal setup."]),
             ("Payments and renewals", ["Track payment records and membership renewal activity.", "Online payment and renewal options depend on the gym's configured payment provider."]),
             ("Risk Radar and retention", ["Surface members whose attendance or renewal patterns may indicate disengagement.", "Review the reason behind a risk flag and prioritise a relevant staff follow-up.", "Use recorded outcomes to understand what works for your own gym."]),
             ("Smart Communications", ["Organise campaigns, gym updates, templates, scheduled messages and communication history.", "Recommend audiences using member context while keeping the gym in control of final selection.", "Channel availability depends on connected provider accounts and setup."]),
@@ -437,7 +437,7 @@ def _ld_json():
                    "description": "Monthly plan by gym size, 30-day free trial"},
         "featureList": [
             "Member management and membership records",
-            "QR check-in and attendance history",
+            "Biometric door access, card credentials and attendance history",
             "Member retention insights and Risk Radar",
             "Action Centre and staff follow-up workflows",
             "Smart Communications campaigns and automation",
@@ -710,7 +710,7 @@ def prerender():
             "Keep replies and follow-up work organised alongside retention actions",
         ]),
         ("Everyday gym operations in one place", [
-            "Member records, plans, renewal dates, attendance and QR check-ins",
+            "Member records, plans, renewal dates, attendance and door-access history",
             "Payment records and online renewal options where the payment provider is configured",
             "Member portal for plan details, visits, QR access, messages and available services",
             "Trainer profiles, PT sessions, loyalty and engagement workflows",
@@ -718,7 +718,7 @@ def prerender():
         ]),
         ("Run your gym from one platform", [
             "Manage member records, memberships, check-ins, payments and renewals directly in GYMPULSE AI",
-            "Use front-desk check-in and member QR codes to record attendance",
+            "Use Hikvision facial recognition, fingerprint terminals and membership cards to verify entry and record attendance",
             "Import existing member and visit records from a spreadsheet or compatible export",
             "Use Risk Radar, Action Centre and Smart Communications to manage retention and follow-ups",
         ]),

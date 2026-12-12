@@ -247,8 +247,8 @@ def render_command_centre(supabase, gym_id, assess_fn, greeting, user_name, busi
         gw._md("""<div class="cc-setup">
           <div><span>1</span><b>Add your members</b>
             <p>Name, plan, fee and renewal date. One at a time or from a spreadsheet.</p></div>
-          <div><span>2</span><b>Check members in</b>
-            <p>Use the front-desk check-in. Each visit feeds the Risk Radar automatically.</p></div>
+          <div><span>2</span><b>Connect door access</b>
+            <p>Set up facial recognition, fingerprint and card access. Each authorised entry feeds attendance and the Risk Radar.</p></div>
           <div><span>3</span><b>Run your first play</b>
             <p>Your dashboard ranks who to contact today and drafts the message.</p></div>
           <div><span>Then</span><b>Watch the revenue</b>
@@ -474,7 +474,7 @@ def render_command_centre(supabase, gym_id, assess_fn, greeting, user_name, busi
                        'because the result is unknown. Small samples are early signals only.</div>')
     with b:
         st.markdown('<div class="section-label">Shortcuts</div>', unsafe_allow_html=True)
-        tiles = [("Front-desk check-in", "Check-in", ":material/how_to_reg:"),
+        tiles = [("Door Access & Activity", "Check-in", ":material/door_front:"),
                  ("Action Centre", "Action Centre", ":material/task_alt:"),
                  ("Members", "Member Management", ":material/group:"),
                  ("Business Insights", "Business Insights", ":material/insights:")]
