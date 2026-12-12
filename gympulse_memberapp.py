@@ -71,8 +71,8 @@ body{margin:0;font-family:'Instrument Sans',system-ui,sans-serif;background:tran
 .q img,.q svg{width:100%;height:100%;display:block}
 .bar{height:3px;background:rgba(255,255,255,.1);border-radius:2px;margin-top:10px;overflow:hidden}
 .bar i{display:block;height:100%;background:#B7F34A;width:100%}
-</style></head><body><div class="c"><div class="t"><b>Door and check-in</b>
-<span>Hold this to the reader, with your screen brightness up. It changes every 30 seconds and works with no signal.</span>
+</style></head><body><div class="c"><div class="t"><b>Door access credential</b>
+<span>Show this live credential at your gym's connected QR Door Station. It changes every 30 seconds and works with no signal.</span>
 <div class="code" id="cd">MEMBER</div><div class="bar"><i id="br"></i></div></div><div class="q" id="q"></div></div>
 <script>QRJS</script><script>
 const C = CFG; const enc = new TextEncoder();
@@ -255,7 +255,7 @@ def promote_waitlist(sc, gym_id, class_id, class_name, when):
 
 # ------------------------------------------------------------------ "You're checked in" on the member's phone
 def watch_checkin(m, gym_name):
-    """While the app is open, a pop-up the moment a check-in is recorded (Scan Station, door or front desk)."""
+    """While the app is open, notify the member when an entry is recorded by a connected door device."""
     import gympulse_admin as gadm
     raw = gadm.service_client()
     if raw is None:
