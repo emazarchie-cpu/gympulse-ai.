@@ -35,7 +35,7 @@ Gym-management systems use different column names. That's fine:
 - If the database requires a field the export doesn't include (age, weight or height), a neutral placeholder is used and you're told, so you can fix it on the member's profile.
 - Up to 3,000 members per file. Import more in batches.
 
-**After import:** GYMPULSE AI becomes the primary system for member records, check-ins, payments, renewals and retention workflows. Staff can record visits using front-desk or QR check-in. Keep the original export as an archive while your team completes the transition.
+**After import:** GYMPULSE AI becomes the primary system for member records, memberships, payments, renewals and retention workflows. Connect compatible door hardware—such as Hikvision facial-recognition or fingerprint terminals, with membership cards or key fobs as backup—to verify entry and record attendance automatically. Keep the original export as an archive during setup.
 
 ## Photos
 
