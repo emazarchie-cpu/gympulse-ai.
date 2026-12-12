@@ -1,369 +1,161 @@
-# Installing GymPulse AI door access at a gym (Hikvision + Scan Station)
+# GymPulse AI setup guide — Hikvision DS-K1T673DBWFX-QR
 
-A step-by-step manual for the person setting up the gym computer: the founder, a gym's IT person or the
-installer. Follow it in order. It takes about an hour once the lock is fitted.
+This guide is specific to the **Hikvision DS-K1T673DBWFX-QR**, using the DS-K1T673 Series Face Recognition Terminal User Manual as the device reference. It is not a generic guide for every Hikvision terminal.
 
-When you finish:
-- Members open the door with their **face, finger or card** at the Hikvision terminal.
-- Members can also open it by holding the **live QR code in their member app** up to a **Scan Station tablet**.
-- Only members with an **active membership** get in, and every entry counts as a check-in.
-- **It keeps working when the internet is down.** Check-ins made offline reach GymPulse AI when it's back.
+## GymPulse AI member access methods
 
-> This setup has been tested in software but not yet on a real Hikvision terminal. Do the checks in
-> Part 9 before members rely on it, and keep the exit button and break-glass release working.
+The intended member experience has exactly three methods:
 
----
+1. **Face recognition**
+2. **Fingerprint**
+3. **Bluetooth phone authentication**
 
-## Contents
-1. [What you need](#part-1-what-you-need)
-2. [Network: fixed addresses](#part-2-network-fixed-addresses)
-3. [Set up the Hikvision terminal](#part-3-set-up-the-hikvision-terminal)
-4. [Prepare the gym computer](#part-4-prepare-the-gym-computer)
-5. [Download and fill in the GymPulse files](#part-5-download-and-fill-in-the-gympulse-files)
-6. [Start the bridge and make it start by itself](#part-6-start-the-bridge-and-make-it-start-by-itself)
-7. [Add faces, fingers and cards](#part-7-add-faces-fingers-and-cards)
-8. [Set up the Scan Station tablet](#part-8-set-up-the-scan-station-tablet)
-9. [Check everything works](#part-9-check-everything-works)
-10. [Staff phone page](#part-10-staff-phone-page)
-11. [Problems and fixes](#part-11-problems-and-fixes)
+No physical membership cards, RFID cards/key fobs or QR codes are part of the GymPulse AI member access experience. Do not enrol cards or configure QR attendance for this setup.
 
----
+> **Integration status — read before installation:** The existing GymPulse AI bridge is an initial ISAPI integration, not a completed integration for all three methods. The current bridge has no Bluetooth-phone credential handling. The repository's previous guide also stated that the integration had not been tested on a physical Hikvision terminal. Face/fingerprint operation, terminal event reporting and offline enforcement must be verified on the exact hardware and firmware before a gym relies on it. Bluetooth must not be represented as working until the mobile-app credential flow has been confirmed with Hikvision and implemented/tested in GymPulse AI.
 
-## Part 1: What you need
+## 1. Confirm the exact device and supplied modules
 
-| Item | Notes |
+Before mounting or configuring the terminal, check the label and supplier invoice. The model must read:
+
+`DS-K1T673DBWFX-QR`
+
+Hikvision lists Bluetooth support for this model. Fingerprint capacity is specified as 10,000 **with the fingerprint module**. The DS-K1T673 series uses optional peripheral modules, so ask the supplier to confirm in writing which module(s) are physically included in the delivered unit. Do not assume the fingerprint reader is included just because the model name contains F.
+
+Ask the supplier/Hikvision to confirm all of the following for this exact SKU and firmware:
+
+- The fingerprint module is installed and operational.
+- Bluetooth phone authentication is supported, not merely Bluetooth connectivity or remote-key-fob operation.
+- Which Hikvision mobile app/SDK issues and presents the Bluetooth credential.
+- Whether a third-party application such as GymPulse AI can provision/revoke credentials and receive the authentication result through a documented SDK/API or ISAPI event.
+- Whether Bluetooth authentication works without internet, and what local data/permissions it requires.
+- Whether the Bluetooth workflow can be used without cards and QR codes.
+
+Do not purchase or promise the complete three-method workflow until these points are demonstrated.
+
+## 2. Hardware and network preparation
+
+You need:
+
+- DS-K1T673DBWFX-QR terminal with the required fingerprint/Bluetooth modules confirmed.
+- Compatible electric lock, exit button, door contact and correctly rated power supply.
+- A gym computer (Windows 10/11, Linux or macOS) that stays powered on for the GymPulse AI local bridge.
+- A router/switch and Ethernet cable. Prefer a wired connection for the terminal and bridge computer.
+- GymPulse AI owner access and the terminal administrator credentials.
+
+Have a qualified access-control installer wire the lock, exit button and door contact. Keep a safe mechanical/emergency exit path. Never configure the door so a person can be trapped inside if power or network fails.
+
+Reserve fixed LAN addresses for the terminal and bridge computer in the router. Record the terminal IP, computer IP, subnet mask and gateway. Keep both devices on the same trusted local network.
+
+## 3. Activate and configure the terminal (Hikvision manual)
+
+Use Hikvision SADP to discover and activate the terminal, set a strong administrator password and assign the reserved IP address. Connect to the terminal's web interface using that address.
+
+Follow the DS-K1T673 Series User Manual for the first-start wizard and the web interface. Menu wording can differ by firmware:
+
+1. Select the language and create the administrator password.
+2. Configure the wired network (preferred) or Wi-Fi if required.
+3. Set the correct date, time and time zone. For Nigeria use West Africa time (UTC+01:00); enable time synchronisation where available.
+4. Confirm the device is reachable from the bridge computer.
+5. Check the door relay, exit button and door contact with the installer before connecting live member access.
+
+Use the manual's actual menu names on the firmware installed. Do not follow generic instructions for a different DS-K1T673 variant if the screen labels differ.
+
+## 4. Configure the three intended authentication methods
+
+### 4.1 Face recognition
+
+In the terminal's User/Person Management interface, create or locate the person record that corresponds to the GymPulse AI member. Use the GymPulse member code as the terminal's Employee No. where the bridge mapping requires it. Enrol the member's face using the terminal's own instructions and recommended positioning/lighting.
+
+### 4.2 Fingerprint
+
+Confirm the fingerprint peripheral module is physically installed and recognised by the terminal. Enrol the member's fingerprint using the terminal's User/Person Management interface and the manual's fingerprint-scanning guidance. If the module is absent, stop: the fingerprint method is not available until the correct module is supplied and installed.
+
+### 4.3 Bluetooth phone authentication — integration gate
+
+The terminal product information identifies Bluetooth support, and Hikvision's DS-K1T673 series documentation describes Bluetooth functionality associated with a mobile-app workflow. That does **not**, by itself, establish that GymPulse AI can issue its own phone credential or receive an authorised access event.
+
+Before enabling this method for members, obtain the exact Hikvision mobile-app/SDK workflow and integration documentation for the DS-K1T673DBWFX-QR. GymPulse AI must be able to associate a phone credential with the correct GymPulse member, revoke it when required, apply the same membership rules as face/fingerprint, and receive an auditable entry event. Test the workflow with internet disconnected as well.
+
+**Current bridge status:** the existing `door_bridge/gympulse_hikvision_bridge.py` has no Bluetooth-specific implementation. Do not tell members Bluetooth access is available until that implementation exists and has passed the hardware test.
+
+## 5. Connect the GymPulse AI local bridge
+
+The existing bridge is an ISAPI-based integration foundation. Its current setup uses a local gym computer to communicate with the terminal and GymPulse AI.
+
+1. Download the bridge program and gym-specific configuration from GymPulse AI's owner door-access settings.
+2. Keep the configuration file private. It contains the gym door link and terminal credentials.
+3. Set the terminal's reserved IP address, administrator username and password in the configuration.
+4. Configure the bridge listener and firewall according to the current bridge configuration and README.
+5. Start the bridge and confirm the local health page responds.
+6. Confirm the terminal can reach the bridge and that the bridge can authenticate to the terminal.
+7. Confirm the bridge synchronises the correct member identifiers and membership validity data.
+
+The current bridge's sync mode is intended to let the terminal make local access decisions from synchronised data. Verify actual offline behaviour on the delivered device and firmware; do not assume that every GymPulse rule is enforced offline until each rule has been tested.
+
+## 6. GymPulse AI access policy
+
+All three authentication methods must use one shared GymPulse AI access policy. Authentication only proves who the member is; it must not bypass membership eligibility.
+
+The intended policy includes:
+
+- Active membership: allow, subject to the member's plan and branch permissions.
+- Expired membership: deny after any explicitly configured grace period.
+- Frozen or suspended membership: deny.
+- Cancelled membership: deny according to the effective cancellation date and plan rules.
+- Restricted outstanding balance: apply the gym's configured restriction.
+- Time/day-limited plans: enforce the plan's permitted days and hours.
+- Staff override: require authorised staff access and record who granted entry and why.
+- Exit: preserve safe egress independently of member authentication.
+
+A successful entry should create one attendance/check-in record. A denied attempt should be logged with its reason. Repeated notifications or duplicate terminal events must not create duplicate visits.
+
+## 7. Offline behaviour
+
+Test offline access rather than relying on a product claim. Disconnect the internet while keeping the local router, terminal and bridge computer powered.
+
+Verify separately:
+
+- Face authentication for an active member.
+- Fingerprint authentication for an active member.
+- Bluetooth phone authentication for an active member (only after the vendor workflow and GymPulse integration are implemented).
+- Expired, frozen and restricted members are denied according to the agreed offline policy.
+- Access events are queued locally and synchronised to GymPulse AI after connectivity returns.
+- Membership changes made while offline are not assumed to be available at the door until synchronisation resumes.
+
+Document the maximum acceptable stale-data window with the gym owner. Ensure staff know the approved manual emergency procedure.
+
+## 8. Acceptance test before going live
+
+Use test accounts only. Do not enrol real members or rely on the terminal for production entry until all tests pass.
+
+| Test | Expected result |
 |---|---|
-| Hikvision face terminal | For example the DS-K1T341, DS-K1T343, DS-K1T670 or DS-K1T673 series. It must support ISAPI (most current models do). |
-| Electric lock, exit button, power supply | Fitted and wired to the terminal by an electrician or installer. The lock must be **fail-safe**: it releases when the power goes off. |
-| One computer that stays on | A mini PC or the front-desk computer. Windows 10 or 11, Linux or macOS. It must not sleep. |
-| A router or Wi-Fi network | The terminal, the computer and the Scan Station tablet must all be on the **same network**. |
-| An Android tablet or phone (for the Scan Station) | Android 8 or newer with Chrome, and a front camera. On a stand, facing members as they walk in. |
-| GymPulse AI owner login | To download the files from Settings. |
-
-The steps below use Windows. Linux and macOS notes are at the end of each part.
-
----
-
-## Part 2: Network: fixed addresses
-
-The bridge and the tablet find each other by IP address, so the addresses must not change.
-
-1. Log in to the gym's router (usually `http://192.168.1.1` or `http://192.168.0.1`; the login is on a
-   sticker underneath).
-2. Find **DHCP reservation**, **Address reservation** or **Static lease**.
-3. Reserve a fixed address for:
-   - the **gym computer**, for example `192.168.1.20`
-   - each **Hikvision terminal**, for example `192.168.1.64`
-4. Write both addresses down. You need them in Parts 3, 5 and 8.
-
-If you can't change the router, give the terminal a fixed address in its own settings (Part 3) and set a
-fixed address on the computer: Windows **Settings → Network & internet → Ethernet or Wi-Fi → IP assignment →
-Edit → Manual**.
-
-To see the computer's current address on Windows: press the Windows key, type `cmd`, press Enter, type
-`ipconfig` and press Enter. Look for **IPv4 Address**.
-
----
-
-## Part 3: Set up the Hikvision terminal
-
-Hikvision's free tools help here. Download them from Hikvision's own website:
-- **SADP**: finds terminals on the network, activates them and sets their IP address.
-- **iVMS-4200** (optional): manages faces and users from the computer.
-
-Menu names differ a little between models and firmware versions. Look for the closest match.
-
-### 3.1 Activate the terminal and set its address
-1. Connect the terminal to the router with a network cable, then power it on.
-2. Open **SADP** on the computer. The terminal appears in the list.
-3. If its status is **Inactive**, select it, choose a strong admin password and click **Activate**.
-   Write the password down somewhere safe. You need it in Part 5. Never send it in a chat or email.
-4. Set its **IPv4 address** to the fixed address from Part 2 (for example `192.168.1.64`), the
-   **gateway** to the router's address and the **subnet mask** to `255.255.255.0`. Click **Modify**
-   and enter the admin password.
-
-### 3.2 Point the terminal at the gym computer
-1. In a browser on the computer, type the terminal's address (for example `http://192.168.1.64`) and log in
-   as `admin`.
-2. Go to **Configuration → Network → Advanced → HTTP Listening** (some models: **Event Alarm IP / Alarm
-   Server** or **Network Service → HTTP(S) Listening**).
-3. Enter:
-   - **Destination IP or host**: the gym computer's address, for example `192.168.1.20`
-   - **Port**: `8099`
-   - **URL**: `/` (leave it blank if there's no URL field)
-   - **Protocol**: HTTP
-4. Save. Press **Test** once the bridge is running (Part 6).
-
-### 3.3 Settings to check
-- **Remote Verification**: **Off**. In the normal "sync" mode the terminal decides by itself, which is what
-  lets it work without the internet.
-- **Time**: set the terminal's time zone to **UTC+01:00 (West Africa)** and turn on NTP time sync if
-  available. Plans end at midnight Lagos time.
-- **Door**: check the lock opens when you press **Open Door** in the terminal's web page.
-
----
-
-## Part 4: Prepare the gym computer
-
-### 4.1 Install Python (free)
-1. Go to **python.org → Downloads** and download the latest Python 3 for Windows.
-2. Run the installer. On the first screen, **tick "Add python.exe to PATH"**, then click **Install Now**.
-3. To check it worked: open `cmd` and type `py --version`. It should show `Python 3.x`.
-
-The bridge uses only Python's built-in parts. Nothing else to install.
-
-### 4.2 Stop the computer sleeping
-**Settings → System → Power & battery → Screen and sleep**: set **"When plugged in, put my device to sleep
-after"** to **Never**. The screen can still turn off.
-
-### 4.3 Make a folder
-Create `C:\GymPulse`. Everything for the door goes in here.
-
-*Linux:* `sudo apt install python3` (usually already there). Use a folder such as `/opt/gympulse`.
-*macOS:* Python 3 from python.org. Turn off sleep in **System Settings → Energy**.
-
----
-
-## Part 5: Download and fill in the GymPulse files
-
-### 5.1 Download
-1. On the gym computer, log in to GymPulse AI as the **owner**.
-2. Go to **Settings → Door access devices → Door access**. Switch door access on if it isn't already.
-3. Open **Hikvision terminals (fingerprint, face or card)**.
-4. Download all 3 files into `C:\GymPulse`:
-   - **Bridge program**: `gympulse_hikvision_bridge.py`
-   - **Config file**: `bridge_config.json` (your gym's door link is already inside)
-   - **Setup guide**: the short version of this manual
-
-The config file holds your gym's door link. Keep it private: don't email it, post it or put it on GitHub.
-
-### 5.2 Fill in the config file
-Right-click `bridge_config.json` → **Open with → Notepad**. It looks like this:
-
-```json
-{
-  "gympulse_link": "(already filled in, don't change it)",
-  "mode": "sync",
-  "sync_minutes": 3,
-  "listen_port": 8099,
-  "terminals": [
-    {"ip": "192.168.1.64", "user": "admin", "password": "TERMINAL PASSWORD", "door": "Main door"}
-  ],
-  "staff": [{"name": "Front desk", "pin": "CHOOSE A PIN"}],
-  "public_key": "(already filled in)"
-}
-```
-
-Change only these:
-- `"ip"`: the terminal's address from Part 2.
-- `"password"`: the terminal's admin password from Part 3.1.
-- `"door"`: a name for the door, for example `Main door`. A terminal on the way **out** must be called
-  `Exit`, so everyone can always leave.
-- `"staff"`: one line per staff member who may open the door from their phone, each with a PIN of 4 to 8
-  digits. No birthdays, no 1234.
-
-**More than one terminal:** copy the `{ ... }` line inside `"terminals"`, separate them with a comma, and
-change the IP, password and door name on each.
-
-Keep `"mode": "sync"`. It's the mode that keeps working offline.
-
-Save the file. Then check it in a JSON checker if you're unsure: every `{` and `[` needs its closing pair,
-and every line inside a list except the last ends with a comma.
-
-The passwords and PINs stay on this computer. They are never sent to GymPulse AI.
-
----
-
-## Part 6: Start the bridge and make it start by itself
-
-### 6.1 First start (with internet)
-1. Open `C:\GymPulse` in File Explorer. Click the address bar, type `cmd` and press Enter.
-2. Type:
-   ```
-   py gympulse_hikvision_bridge.py
-   ```
-3. If Windows asks **"Allow Python to communicate on these networks?"**, tick **Private networks** and click
-   **Allow**. The terminal and the tablet can't reach the bridge without this.
-4. Within a minute you should see lines like:
-   - `GymPulse AI door bridge (sync mode) listening on port 8099 for 1 terminal(s)`
-   - `Scan Station for a tablet on the gym's Wi-Fi: http://<this computer's IP>:8099/scan`
-   - `Terminal 192.168.1.64 (Main door): updated 42 member(s)`
-5. In a browser on the computer, open `http://localhost:8099`. It should say
-   **GymPulse AI door bridge is running**.
-6. Go back to the terminal's **HTTP Listening** page (Part 3.2) and press **Test**. It should succeed.
-
-On the first start, with internet, the bridge also saves:
-- the member list (`roster_cache.json`), used by the Scan Station and the staff page when offline;
-- the QR reader for the Scan Station (`jsQR.js`).
-
-Leave the window open for now.
-
-### 6.2 If Windows didn't ask about the firewall
-Open `cmd` **as administrator** (right-click → Run as administrator) and type:
-```
-netsh advfirewall firewall add rule name="GymPulse door bridge" dir=in action=allow protocol=TCP localport=8099 profile=private
-```
-Also make sure the gym network is set to **Private**: **Settings → Network & internet → (your network) →
-Network profile type → Private**.
-
-### 6.3 Start it automatically when the computer turns on
-1. In `C:\GymPulse`, create a file called `start-bridge.bat` (Notepad → Save as → "All files") containing:
-   ```
-   @echo off
-   cd /d C:\GymPulse
-   py gympulse_hikvision_bridge.py >> bridge.log 2>&1
-   ```
-2. Open **Task Scheduler** (Windows key, type "Task Scheduler").
-3. Click **Create Task...** (not "Basic Task").
-   - **General** tab: name it `GymPulse door bridge`. Choose **Run whether user is logged on or not**.
-     Tick **Run with highest privileges**.
-   - **Triggers** tab: **New → Begin the task: At startup → OK**.
-   - **Actions** tab: **New → Start a program**. Program: `C:\GymPulse\start-bridge.bat`.
-     Start in: `C:\GymPulse`. **OK**.
-   - **Conditions** tab: untick **Start the task only if the computer is on AC power**.
-   - **Settings** tab: tick **If the task fails, restart every 1 minute**, up to 999 times. Untick
-     **Stop the task if it runs longer than**.
-4. Click **OK** and enter the Windows password.
-5. Close the window from 6.1, restart the computer, and check `http://localhost:8099` again. It should say the
-   bridge is running. `C:\GymPulse\bridge.log` shows what it's doing.
-
-*Linux (systemd):* create `/etc/systemd/system/gympulse-bridge.service` with
-`ExecStart=/usr/bin/python3 /opt/gympulse/gympulse_hikvision_bridge.py`, `WorkingDirectory=/opt/gympulse`,
-`Restart=always`, then `sudo systemctl enable --now gympulse-bridge`.
-
----
-
-## Part 7: Add faces, fingers and cards
-
-GymPulse AI has already put every current member on the terminal by name, with their member code as the
-**Employee No.** and their paid-until date. You only add the face, finger or card.
-
-Only for members who agreed: **GymPulse AI → Settings → Door access devices → Door access → Face and fingerprint
-consent**.
-
-1. On the terminal (or in its web page, or iVMS-4200), open **User** (or **Person Management**).
-2. Find the member by name. Don't create a new user: it would have the wrong Employee No.
-3. Add their **face** (look at the screen), **fingerprint** or **card**. Save.
-4. Ask them to try the door.
-
-New members appear on the terminal within a few minutes of being added in GymPulse AI.
-
----
-
-## Part 8: Set up the Scan Station tablet
-
-Members who haven't added a face, or who prefer their phone, check in with the live QR code in their member
-app. There are two ways to run the Scan Station:
-
-| | Online Scan Station | Offline Scan Station (through the bridge) |
-|---|---|---|
-| Link | From **Settings → Check-in devices → Scan Station** | `http://<computer IP>:8099/scan` |
-| Works without internet | No | **Yes** |
-| Opens the Hikvision door | Yes, while the bridge is running | Yes |
-| Devices | Any tablet or iPad | **Android with Chrome** |
-
-**Use the offline one** at gyms with the bridge, so the door keeps opening when the internet drops.
-
-### 8.1 Offline Scan Station (Android tablet)
-1. Connect the tablet to the **same Wi-Fi network** as the gym computer.
-2. Chrome only lets a page use the camera on secure (https) addresses. The bridge's page is on the gym
-   network (http), so tell Chrome to trust it, once:
-   1. In Chrome on the tablet, open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`
-   2. In the box, type `http://192.168.1.20:8099` (your computer's address, with `:8099`).
-   3. Set the option to **Enabled**, then tap **Relaunch**.
-3. Open `http://192.168.1.20:8099/scan` (your computer's address). Tap **Allow** when Chrome asks for the
-   camera.
-4. Tap Chrome's menu **⋮ → Add to Home screen**, so it's one tap after a restart.
-5. Put the tablet on a stand at chest height, facing people as they come in. Keep it plugged in.
-6. Stop the screen turning off: **Settings → Display → Screen timeout → longest**, or use the tablet's
-   **Stay awake while charging** option (in Developer options).
-7. Optional: use Android's **App pinning** (Settings → Security → App pinning) so members can't leave the
-   page.
-
-### 8.2 How it decides
-- **With internet:** GymPulse AI decides, using everything: door rules, plans, branches and freezes.
-- **Without internet:** the gym computer decides with the same rules, using the member list it saved:
-  - only the **live code** from the member app works. It changes every 30 seconds. Screenshots, old codes
-    and the 8-character saved code are refused;
-  - the member must have an **active membership**: paid until today or later, not frozen, not stopped by
-    the gym's door rules;
-  - **weekday, weekend and off-peak plans** only work on their days and hours.
-- A green screen means the door opened and the member is checked in. A red screen says why not and sends
-  them to the front desk.
-- Check-ins made offline reach GymPulse AI when the internet is back.
-- A renewal or freeze done in GymPulse AI while the internet is down reaches the gym computer when the
-  internet returns.
-
-### 8.3 iPads
-Safari only gives the camera to secure (https) pages, so an iPad can't use the offline page. An iPad can use
-the online Scan Station link from Settings. It works while the internet is up.
-
----
-
-## Part 9: Check everything works
-
-Do these with the owner or manager watching. Tick each one.
-
-**Face, finger, card**
-- [ ] A paid member with a face added: the door opens.
-- [ ] A member whose plan has ended: the door stays shut.
-- [ ] Both appear in GymPulse AI under **Door access → At the door today** within a minute.
-
-**Scan Station, with internet**
-- [ ] A paid member holds up the live code in their member app: green screen, the door opens, and a pop-up
-      on their phone says they're checked in.
-- [ ] A screenshot of a code taken over a minute ago: red screen, "Old or copied code".
-- [ ] A member whose plan has ended: red screen with the reason.
-
-**Unplug the internet** (pull the cable out of the router, keep the router on)
-- [ ] Face/finger/card still opens the door for a paid member.
-- [ ] Scan Station: a paid member's live code opens the door (green screen).
-- [ ] Scan Station: an expired member is refused.
-- [ ] Staff phone page (`:8099/open`) opens the door with a PIN.
-
-**Plug the internet back in**
-- [ ] Within a few minutes, the offline entries appear in **Door access → At the door today** and as
-      check-ins.
-
-**Restart test**
-- [ ] Restart the gym computer. Without logging in, the bridge starts by itself
-      (`http://<computer IP>:8099` from the tablet shows "door bridge is running").
-
-**Safety**
-- [ ] The exit button opens the door from inside.
-- [ ] With the lock's power switched off, the door releases.
-
----
-
-## Part 10: Staff phone page
-
-Staff open the door for guests, deliveries, or a member whose face won't read, even with no internet:
-1. On the gym Wi-Fi, open `http://<computer IP>:8099/open` and add it to the home screen.
-2. Enter the staff PIN from the config file.
-3. **Open door** opens it. **Let a member in** finds a member and opens the door and checks them in.
-
-Each opening shows in GymPulse AI with the staff member's name. After 5 wrong PINs the page waits 5 minutes.
-If you can, put members on a separate guest Wi-Fi, so only staff phones can reach this page and the bridge.
-The Scan Station tablet must stay on the staff network.
-
----
-
-## Part 11: Problems and fixes
-
-| Problem | Fix |
-|---|---|
-| `py` is not recognised | Python isn't on PATH. Reinstall it and tick **Add python.exe to PATH**. |
-| "Put your GymPulse door link in bridge_config.json" | The config file is missing or not next to the program. Download it again from Settings. |
-| `json.decoder.JSONDecodeError` when starting | A typo in `bridge_config.json`, usually a missing comma or quote. Download a fresh copy and fill it in again. |
-| "GymPulse AI not reachable" in the log | No internet. The door keeps working from the saved list; this goes away when the internet is back. |
-| "GymPulse AI refused the door link" | The door link changed or door access was switched off. Download a new config file and copy your terminals and PINs into it. |
-| Terminal **Test** fails in HTTP Listening | Check the bridge is running, the IP and port `8099` are right, and the firewall rule (Part 6.2). |
-| Members don't appear on the terminal | Check the terminal IP and admin password in the config file. The log shows "terminal did not answer" if they're wrong. |
-| Scan Station says "Camera blocked" | Redo Part 8.1 step 2 with the exact address, including `http://` and `:8099`, then relaunch Chrome. |
-| Scan Station page won't load | The tablet isn't on the same Wi-Fi as the computer, or the computer's address changed (Part 2). |
-| Scan Station: "The door computer is not answering" | The bridge stopped. Check Task Scheduler, or restart the computer. |
-| Green screen but the door didn't open | Check the terminal IP and password in the config file, and that **Open Door** works in the terminal's web page. |
-| A member who just renewed is refused while offline | Their renewal reaches the computer when the internet is back. Staff can let them in from the phone page. |
-| Times look wrong | Set the terminal and the computer to West Africa time (UTC+01:00). |
-
-Still stuck? Send a screenshot of the error, never of the config file, to GymPulse AI support.
+| Active test member — face | Door opens; one GymPulse check-in is recorded |
+| Active test member — fingerprint | Door opens; one GymPulse check-in is recorded |
+| Active test member — Bluetooth phone | Door opens through the approved phone credential; one GymPulse check-in is recorded |
+| Expired member — each enabled method | Access denied |
+| Frozen member — each enabled method | Access denied |
+| Restricted-balance member | Access follows the gym's configured restriction |
+| Wrong/unregistered credential | Access denied and attempt logged |
+| Revoke a member's phone credential | Bluetooth access is denied after the defined revocation/sync behaviour |
+| Internet disconnected | Each enabled method follows the tested local policy |
+| Internet restored | Offline events synchronise once, without duplicate visits |
+| Staff override | Only authorised staff can override; action is audited |
+| Exit button / power-loss safety | Safe exit works as designed by the installer |
+
+Record the terminal model, serial number, firmware version, installed peripheral-module part numbers, bridge version and test results.
+
+## 9. Known limitations and support
+
+- This guide is based on the DS-K1T673 Series manual and Hikvision's published specifications for the exact DS-K1T673DBWFX-QR model. Firmware and installed modules can change available menu items and functions.
+- The current GymPulse AI bridge is not yet Bluetooth-phone integrated.
+- The current repository contains legacy QR Scan Station/card-related code and documentation. This guide does not instruct installers to use those methods; separate code cleanup is required before claiming the entire product has removed them.
+- Real-terminal validation is outstanding until the exact device and firmware have passed the acceptance tests above.
+
+Useful references:
+- [Hikvision DS-K1T673DBWFX-QR product page](https://www.hikvision.com/en/products/Access-Control-Products/terminals/face-recognition-terminal/ds-k1t673dbwfx-qr/)
+- [Hikvision DS-K1T673DBWFX-QR datasheet](https://assets.hikvision.com/prd/normal/all/doc/m000147401/DS-K1T673DBWFX-QR_Datasheet_20250321.pdf)
+- [DS-K1T673 Series User Manual](https://device.report/m/7f77e0fd054d01388ac67248c138553af21c37b7f6296ac5232ade1aa99d62a2)
+
+Use the exact model's manual supplied by Hikvision for final installation. If the distributor supplies a newer manual or firmware-specific addendum, use that revision and record it with the installation.
