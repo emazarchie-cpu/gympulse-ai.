@@ -249,8 +249,6 @@ def due_messages(supabase, gym_id, profile=None, today=None):
     import gympulse_grow as gg
     today = today or gw.today_local()
     auto = auto_cfg(profile)
-    import gympulse_sidebyside as gsbs
-    side_by_side = gsbs.skips_renewals(profile)       # the old software still sends renewal reminders
     sent, sent_rows = _sent_refs(supabase, gym_id)
     if sent is None:
         return None
