@@ -347,7 +347,7 @@ def _render_hikvision(supabase, gym_id, key):
                            ["deny", "allow"], index=["deny", "allow"].index(saved_offline) if saved_offline in ["deny", "allow"] else 0,
                            format_func=lambda x: "Deny entry (recommended)" if x == "deny" else "Use locally cached permissions",
                            key="hikvision_offline_policy")
-    unlock = p2.selectbox("Door unlock duration", [2, 3], index=0 if saved_unlock == 2 else 1,
+    unlock = p2.selectbox("Requested door unlock duration", [2, 3], index=0 if saved_unlock == 2 else 1,
                           format_func=lambda x: f"{x} seconds", key="hikvision_unlock_duration")
     if st.button("Save device access settings", type="primary", key="hikvision_save_policy"):
         try:
@@ -359,7 +359,7 @@ def _render_hikvision(supabase, gym_id, key):
             st.error(f"Couldn't save access settings: {exc}")
 
     st.markdown("**Download local bridge package**")
-    st.caption("The terminal's admin username and password are entered only in the private config file on the gym computer. Never paste them into GymPulse AI.")
+    st.caption("The requested unlock duration is a commissioning setting for the installer to apply on the terminal; this screen does not remotely change relay timing. The terminal admin username and password stay in the private config file on the gym computer.")
     c1, c2, c3 = st.columns(3)
     try:
         code = open(os.path.join(BRIDGE_DIR, "gympulse_hikvision_bridge.py"), encoding="utf-8").read()
