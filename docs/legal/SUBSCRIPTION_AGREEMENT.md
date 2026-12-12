@@ -16,7 +16,7 @@ The Company and the Subscriber are each a "Party" and together the "Parties".
 
 ## Background
 **WHEREAS:**
-A. The Company owns and operates GymPulse AI, an online member retention platform that helps gyms keep their members, and that can run alongside the Subscriber's other gym software.
+A. The Company owns and operates GYMPULSE AI, standalone member retention and operating management software that enables gyms to manage their members, check-ins, payments, renewals, staff workflows and retention from one primary platform.
 B. The Subscriber wishes to use GymPulse AI for its business, after a free trial, on a paid subscription.
 C. The Parties wish to record the terms on which the Company provides, and the Subscriber pays for, GymPulse AI.
 
