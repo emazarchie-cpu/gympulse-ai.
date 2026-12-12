@@ -965,7 +965,7 @@ def landing_top(lockup_uri, icon):
         <div class="lx-trust">
           <span>{icon('check', 15)} 30-day free trial</span>
           <span>{icon('check', 15)} No card needed</span>
-          <span>{icon('check', 15)} Works with GymMaster, Excel or any software</span>
+          <span>{icon('check', 15)} Standalone gym operating management platform</span>
           <span>{icon('check', 15)} You choose what gets sent</span>
         </div>
       </div>
@@ -1039,16 +1039,15 @@ SHOWCASE = [
         ("target", "Loyalty & rewards", "Points for visits and renewals, rewards members actually want."),
         ("pulse", "Archie, your AI analyst", "Ask anything about your gym and get answers with the figures."),
     ]),
-    ("run", "What GYMPULSE AI reads", "Members, check-ins and payments: from your software or ours",
-     "Retention starts with knowing who comes and who pays. Keep your gym software: GYMPULSE AI reads what it "
-     "records, or records it for you if you have none.",
-     "<b>Live</b> check-ins from GymMaster", [
+    ("run", "What GYMPULSE AI reads", "Members, check-ins and payments, managed in one platform",
+     "Manage members, check-ins, payments and renewals directly in GYMPULSE AI, with predictive retention intelligence built in.",
+     "<b>Live</b> check-ins in GYMPULSE AI", [
         ("users", "Your member list", "Name, phone, plan, fee and expiry date, imported once from any software."),
-        ("pulse", "Every check-in", "Live from GymMaster, from a weekly export, or by QR at your front desk."),
+        ("pulse", "Every check-in", "Recorded directly in GYMPULSE AI through front-desk or member QR check-in."),
         ("download", "Payments and renewals", "Who paid and when, so a missed renewal is caught the same day."),
-        ("upload", "Import in minutes", "From GymMaster, Excel or any software, with visits and photos."),
+        ("upload", "Import in minutes", "Import existing member records, visit history and photos from CSV or Excel."),
         ("shield", "Staff logins", "Front desk and trainers see their follow-ups. Revenue stays with you."),
-        ("check", "Nothing to replace", "No new hardware, no change to your doors, billing or front desk."),
+        ("check", "One operating platform", "Manage everyday gym operations and member retention from one place."),
     ]),
     ("trainer", "Keep members coming back", "Give members reasons to stay, and trainers a reason to check in",
      "Members who train with a plan, see their progress and know the gym is quiet stay longer. Members get their "
@@ -1102,23 +1101,19 @@ def landing_showcase(icon):
 def CONNECT_HTML(icon):
     """Works with what you already use: the three ways member data comes in."""
     return f'''<div class="lx-sec" id="connect">
-      <div class="lx-kicker">Works with what you already use</div>
-      <div class="lx-h2">Keep your gym software. We add the part it doesn't do: keeping members.</div>
-      <div class="lx-sub">GYMPULSE AI isn't another system to run your gym. It's the retention layer on top:
-        it needs your members, their check-ins and their renewals, and there are three ways in.</div>
+      <div class="lx-kicker">Your gym, managed in one place</div>
+      <div class="lx-h2">Run your gym operations and member retention from one platform.</div>
+      <div class="lx-sub">GYMPULSE AI manages member records, check-ins, payments, renewals and staff workflows, with predictive retention intelligence built in.</div>
       <div class="lx-principles">
-        <div class="lx-card"><div class="lx-num">USE GYMMASTER?</div><div class="lx-ic">{icon('pulse')}</div>
-          <h4>Connected, live</h4><p>Paste one GYMPULSE AI link into GymMaster and every check-in comes across as
-          it happens. Your doors, billing and front desk stay exactly as they are.</p>
-          <div class="lx-out">Set up in about 5 minutes</div></div>
-        <div class="lx-card"><div class="lx-num">OTHER SOFTWARE OR EXCEL?</div><div class="lx-ic">{icon('upload')}</div>
-          <h4>Upload a spreadsheet</h4><p>Export your members and visits from any software and upload them. Do it
-          again each week: members are updated, never added twice.</p>
-          <div class="lx-out">Any CSV or Excel file</div></div>
-        <div class="lx-card"><div class="lx-num">NO SOFTWARE YET?</div><div class="lx-ic">{icon('check')}</div>
-          <h4>Use our check-in</h4><p>Members scan a QR code at the front desk, or staff tap them in on a phone.
-          No scanners or new hardware.</p>
-          <div class="lx-out">Ready the day you sign up</div></div>
+        <div class="lx-card"><div class="lx-num">MEMBERS</div><div class="lx-ic">{icon('users')}</div>
+          <h4>One member database</h4><p>Manage member profiles, plans, expiry dates and attendance in one place. Import your existing records when you start.</p>
+          <div class="lx-out">CSV and Excel import</div></div>
+        <div class="lx-card"><div class="lx-num">OPERATIONS</div><div class="lx-ic">{icon('pulse')}</div>
+          <h4>Daily gym management</h4><p>Record front-desk and QR check-ins, manage payments and renewals, and organise staff workflows.</p>
+          <div class="lx-out">Your primary gym system</div></div>
+        <div class="lx-card"><div class="lx-num">RETENTION</div><div class="lx-ic">{icon('check')}</div>
+          <h4>Predictive retention</h4><p>Spot members whose attendance is slipping, understand the warning signs and take action before they cancel.</p>
+          <div class="lx-out">Built into daily operations</div></div>
       </div>
     </div>'''
 
@@ -1133,8 +1128,8 @@ def landing_sections(icon, bot_svg):
         behaviour means, recommends what to do next, and measures whether it worked.</div>
       <div class="lx-loop">
         <div class="lx-card"><div class="lx-num">01 · DATA</div><div class="lx-ic">{icon('users')}</div>
-          <h4>Connect your data</h4><p>Members, renewal dates and every check-in, from GymMaster, a spreadsheet or our own check-in.</p>
-          <div class="lx-out">GymMaster · Import · Check-in</div></div>
+          <h4>Connect your data</h4><p>Members, renewal dates and check-ins managed directly in GYMPULSE AI.</p>
+          <div class="lx-out">Members · Payments · Check-ins</div></div>
         <div class="lx-card"><div class="lx-num">02 · DETECT</div><div class="lx-ic">{icon('pulse')}</div>
           <h4>Spot the drift early</h4><p>Each member is compared with their own habits, so a daily lifter who goes quiet is flagged fast.</p>
           <div class="lx-out">Risk Radar · Drop-off alerts</div></div>
@@ -1277,7 +1272,7 @@ def landing_sections(icon, bot_svg):
         <a class="lx-btn" href="?demo=book" target="_self">Book a 15-minute demo</a>
       </div>
     </div>
-    <div class="lx-foot"><span><a href="/gym-management-software-nigeria.html" target="_self">Member retention platform</a> · <a href="/gym-member-retention.html" target="_self">Keep members from cancelling</a> · <a href="/why-gym-members-leave-research.html" target="_self">Why members leave: the research</a> · <a href="/gym-whatsapp-renewal-reminders.html" target="_self">WhatsApp reminders</a> · <a href="/switch-from-gymmaster-or-excel.html" target="_self">Works with GymMaster</a> · <a href="/gym-hmo-members.html" target="_self">HMO members</a></span></div>
+    <div class="lx-foot"><span><a href="/gym-management-software-nigeria.html" target="_self">Member retention platform</a> · <a href="/gym-member-retention.html" target="_self">Keep members from cancelling</a> · <a href="/why-gym-members-leave-research.html" target="_self">Why members leave: the research</a> · <a href="/gym-whatsapp-renewal-reminders.html" target="_self">WhatsApp reminders</a> · <a href="/switch-from-gymmaster-or-excel.html" target="_self">Move to GYMPULSE AI</a> · <a href="/gym-hmo-members.html" target="_self">HMO members</a></span></div>
     <div class="lx-foot"><span>© 2026 GYMPULSE AI LTD · RC 9996401 · Registered in Nigeria</span><span>Calabar, Cross River State · <a href="mailto:hello@usegympulseai.com">hello@usegympulseai.com</a> · <a href="mailto:emmanuel@usegympulseai.com">emmanuel@usegympulseai.com</a></span></div>
     """
 
@@ -1674,8 +1669,8 @@ def landing3_top(lockup_uri):
         <p class="l3-lead">Manage members, check-ins, payments, renewals and staff workflows in one place. Risk Radar helps your team spot members drifting away and act before they leave.</p>
         <div class="l3-cta"><a class="l3-btn" href="?start=1" target="_self">Start your free trial</a></div>
       </div>
-      <div class="l3-works"><small>Works alongside what your gym already uses</small>
-        <span>GymMaster</span><span>Excel</span><span>Google Sheets</span><span>QR check-in</span></div>
+      <div class="l3-works"><small>One platform for your daily gym operations</small>
+        <span>Members</span><span>Payments</span><span>Check-ins</span><span>Retention</span></div>
     </div>
     """
 
@@ -1734,11 +1729,10 @@ def landing3_story(supabase=None):
       </div>
       <div class="l3-sec" id="how">
         <p class="l3-n">How it works</p>
-        <div class="l3-h2 l3-serif" role="heading" aria-level="2">Three steps, no new front desk system.</div>
-        <p class="l3-sub">Keep GymMaster, Excel or whatever you use today. GYMPULSE AI adds the part they don't do.</p>
+        <div class="l3-h2 l3-serif" role="heading" aria-level="2">Three steps to run your gym in one place.</div>
+        <p class="l3-sub">GYMPULSE AI brings your core gym operations and predictive member retention together in one system.</p>
         <div class="l3-steps">
-          <div><span class="l3-serif">1</span><b>Bring your members in</b><p>Connect GymMaster for live check-ins, upload a
-            spreadsheet, or use our QR check-in.</p></div>
+          <div><span class="l3-serif">1</span><b>Set up your members</b><p>Import your existing member records and visit history, or add members directly in GYMPULSE AI.</p></div>
           <div><span class="l3-serif">2</span><b>See who's drifting</b><p>Every member is scored each day, with the reason
             and the renewal date.</p></div>
           <div><span class="l3-serif">3</span><b>Call, message, record</b><p>Your team gets one list of who to contact and
@@ -1818,7 +1812,7 @@ def landing3_end():
             <a href="#retention" target="_self">Risk Radar</a>
           </div>
           <div class="l3-footer-col"><b>Compare</b>
-            <a href="/switch-from-gymmaster-or-excel.html" target="_self">GymMaster & spreadsheets</a>
+            <a href="/switch-from-gymmaster-or-excel.html" target="_self">Switch to GYMPULSE AI</a>
             <a href="/gym-management-software-nigeria.html" target="_self">Gym management software</a>
           </div>
           <div class="l3-footer-col"><b>Resources</b>
