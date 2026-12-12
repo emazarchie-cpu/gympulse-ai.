@@ -266,7 +266,7 @@ def _render_hikvision(supabase, gym_id, key):
     st.caption("Register each terminal and its entrance here. The local bridge connects the terminal to GymPulse AI.")
     try:
         cfg_rows = (supabase.table("door_config")
-                    .select("hikvision_devices, bridge_seen_at")
+                    .select("hikvision_devices, bridge_seen_at, hikvision_offline_policy, hikvision_unlock_seconds")
                     .eq("gym_id", gym_id).limit(1).execute().data or [])
         saved = (cfg_rows[0].get("hikvision_devices") or []) if cfg_rows else []
         bridge_seen = (cfg_rows[0].get("bridge_seen_at") if cfg_rows else None)
@@ -274,6 +274,8 @@ def _render_hikvision(supabase, gym_id, key):
         saved, bridge_seen = [], None
         st.warning("Device management needs one database update. Run sql/phase77_hikvision_devices.sql in Supabase, then refresh this page.")
 
+    saved_offline = (cfg_rows[0].get("hikvision_offline_policy") or "deny") if cfg_rows else "deny"
+    saved_unlock = int((cfg_rows[0].get("hikvision_unlock_seconds") or 3) if cfg_rows else 3)
     with st.container(border=True):
         st.markdown("**Add a Hikvision terminal**")
         with st.form("hikvision_add_device", clear_on_submit=True):
@@ -341,10 +343,10 @@ def _render_hikvision(supabase, gym_id, key):
     st.markdown("**Access policy**")
     p1, p2 = st.columns(2)
     offline = p1.selectbox("When GymPulse AI is unreachable",
-                           ["deny", "allow"], index=0,
+                           ["deny", "allow"], index=["deny", "allow"].index(saved_offline) if saved_offline in ["deny", "allow"] else 0,
                            format_func=lambda x: "Deny entry (recommended)" if x == "deny" else "Use locally cached permissions",
                            key="hikvision_offline_policy")
-    unlock = p2.selectbox("Door unlock duration", [2, 3], index=1,
+    unlock = p2.selectbox("Door unlock duration", [2, 3], index=0 if saved_unlock == 2 else 1,
                           format_func=lambda x: f"{x} seconds", key="hikvision_unlock_duration")
     if st.button("Save device access settings", type="primary", key="hikvision_save_policy"):
         try:
