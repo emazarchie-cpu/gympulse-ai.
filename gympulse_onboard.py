@@ -166,7 +166,7 @@ def render_waiting(log_out=None):
                  'your check-ins, and who to call first. Your 30 free days start then, so you don\'t lose any of '
                  'them.</div>'
                '<ol class="onb-steps"><li><b>Before the call:</b> have your member list ready, from Excel, '
-               'GymMaster or your register.</li><li><b>On the call:</b> we load it together and record your '
+               'your current software or register.</li><li><b>On the call:</b> we load it together and record your '
                'first check-ins.</li><li><b>After the call:</b> the app opens here, and your 30 free days start.</li>'
                '</ol>')
         c1, c2 = st.columns(2)
