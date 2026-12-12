@@ -4721,7 +4721,7 @@ def archie_context(roster, actions, business_name, supabase=None, gym_id=None):
     today = today_local()
     L = [f"Gym business: {business_name}",
          f"Today: {today:%A %d %B %Y}",
-         "Data period: attendance from front-desk check-ins over the last 90 days "
+         "Data period: attendance from connected door-access events and imported visit history over the last 90 days "
          "(typed-in activity where a member has no check-ins); outcomes over the last 30 days.",
          "Money is per month, in the gym's own currency, with no symbol."]
     if roster.empty:
@@ -5058,7 +5058,7 @@ def render_archie(supabase, gym_id, assess_fn, business_name, owner_name="the gy
                "To answer, member names, attendance, renewal and follow-up details from "
                "your workspace are shared with the AI service. Phone numbers and emails are not.")
 
-# ------------------------------------------------------ front desk check-in
+# ------------------------------------------------------ door access and attendance activity
 def _page_checkins(supabase, gym_id, since, cols):
     return fetch_all_fast(lambda: supabase.table("checkins").select(cols)
                           .eq("gym_id", gym_id).gte("checked_in_at", since)
