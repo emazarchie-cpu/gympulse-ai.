@@ -2428,7 +2428,7 @@ with st.container(key="top_nav"):
                                   use_container_width=True)
                         st.button("Check-in devices", icon=":material/qr_code_scanner:",
                                   key="pm_item_devices", type="tertiary",
-                                  on_click=open_settings, args=("Check-in devices",),
+                                  on_click=open_settings, args=("Door access devices",),
                                   use_container_width=True)
                         st.button("Preferences", icon=":material/tune:",
                                   key="pm_item_prefs", type="tertiary",
@@ -2494,7 +2494,7 @@ with st.container(key="top_nav"):
                                           on_click=open_settings, args=("Trainers",), use_container_width=True)
                                 st.button("Check-in devices", icon=":material/qr_code_scanner:",
                                           key="mob_acct_devices", on_click=open_settings,
-                                          args=("Check-in devices",), use_container_width=True)
+                                          args=("Door access devices",), use_container_width=True)
                                 st.button("Preferences", icon=":material/tune:", key="mob_acct_prefs",
                                           on_click=open_settings, args=("Preferences",), use_container_width=True)
                             st.button("Log out", icon=":material/logout:", key="mob_acct_logout",
