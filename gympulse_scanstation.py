@@ -1,9 +1,10 @@
-"""GymPulse AI · Scan Station: a cheap tablet or old phone at the desk becomes the check-in point.
+"""GymPulse AI · Connected QR Door Station: an optional door-access reader, not a manual attendance kiosk.
 
-The owner opens Settings → Check-in devices → Scan Station on the tablet once. Its front camera reads the QR in
-each member's app (the live code, or a door pass); the check goes to the same door-access edge function as door
-terminals (door_check), so door rules, plans and branch access all apply, and the visit is recorded. The screen
-shows a big green welcome or a red reason. No scanner, turnstile or app install needed.
+The owner opens Settings → Door access devices → Connected QR Door Station on the tablet once. Its front camera
+reads the member's live code and sends it through the same door-access decision as the Hikvision terminals.
+Membership expiry, balances, door rules and branch access are enforced before the door opens. The visit is
+recorded as part of the access event. The live code is a hardware-connected door credential, not a standalone
+attendance check-in method.
 
 The gym's door link key reaches the tablet in the page address after '#' (never sent to the server) and is kept in
 the tablet's browser storage, like the key in a door terminal.
@@ -171,13 +172,13 @@ if (!key) {
 
 
 def render_setup(supabase, gym_id):
-    """Settings → Check-in devices: open the station on a tablet."""
-    st.markdown("**Scan Station: a tablet or old phone as your check-in point**")
-    st.caption("No scanner or turnstile needed. Put a tablet or spare phone on a stand at the desk, facing the door. "
+    """Settings → Door access devices: configure an optional QR-based door reader."""
+    st.markdown("**Connected QR Door Station (optional)**")
+    st.caption("For gyms that want a QR-based door reader as an additional access method, place a tablet or spare phone on a stand at the entrance. "
                "Members hold up the live QR in their member app (it changes every 30 seconds, so saved pictures and "
                "screenshots are refused). Only members with an active membership get the green welcome; door rules, "
                "plans and branch access all apply, and the visit is recorded.")
-    st.caption("The door: with a Hikvision terminal and the door bridge running, the bridge opens it within about 2 "
+    st.caption("When connected to the Hikvision door bridge, the station follows the same door rules and opens the lock within about 2 "
                "seconds of a green scan, alongside face, fingerprint and card. Without one, add a smart relay's link as "
                "the Door opener link below.")
     st.caption("No internet? With the door bridge, an Android tablet on the gym's Wi-Fi can use the bridge's own "
