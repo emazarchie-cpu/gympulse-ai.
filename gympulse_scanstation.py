@@ -174,17 +174,10 @@ if (!key) {
 def render_setup(supabase, gym_id):
     """Settings → Door access devices: configure an optional QR-based door reader."""
     st.markdown("**Connected QR Door Station (optional)**")
-    st.caption("For gyms that want a QR-based door reader as an additional access method, place a tablet or spare phone on a stand at the entrance. "
-               "Members hold up the live door credential in their member app (it changes every 30 seconds, so saved "
-               "pictures and screenshots are refused). The same membership, balance, plan and branch-access rules "
-               "as the other door readers apply; authorised entry is recorded.")
-    st.caption("When connected to the Hikvision door bridge, the station follows the same door rules and opens the lock within about 2 "
-               "seconds of a green scan, alongside face, fingerprint and card. Without one, add a smart relay's link as "
-               "the Door opener link below.")
-    st.caption("No internet? With the door bridge, an Android tablet on the gym's Wi-Fi can use the bridge's own "
-               "Scan Station page. It follows the same rules offline and opens the door. See Door access, Hikvision.")
+    st.caption("Optional tablet or phone reader. Members scan the live QR code in their app; the same door rules apply.")
+    st.caption("Connect it to the Hikvision bridge for lock control and supported offline access. Otherwise, use the Door opener link.")
     if st.session_state.get("role") == "staff":
-        st.caption("Ask the owner to set it up: the link contains your gym's door key.")
+        st.caption("Ask the owner to set up this station.")
         return
     try:
         key = (supabase.table("gyms").select("device_key").eq("id", gym_id).limit(1).execute().data or [{}])[0].get("device_key")
