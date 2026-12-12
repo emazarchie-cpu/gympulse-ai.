@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import urllib.request
+import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -23,8 +24,9 @@ def check_config(path):
     link = str(cfg.get("gympulse_link") or "")
     if not link.startswith("https://") or "/functions/v1/door-access?key=" not in link:
         problems.append("gympulse_link must be the HTTPS GymPulse AI door-access URL with its device key.")
-    if len(bridge.device_key_from_link(link)) < 16 if hasattr(bridge, "device_key_from_link") else False:
-        problems.append("GymPulse AI device key is too short.")
+    key = (urllib.parse.parse_qs(urllib.parse.urlparse(link).query).get("key") or [""])[0]
+    if len(key) < 16:
+        problems.append("GymPulse AI device key is missing or too short.")
     mode = cfg.get("mode", "sync")
     if mode not in ("sync", "remote"):
         problems.append("mode must be 'sync' or 'remote'.")
