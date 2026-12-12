@@ -220,7 +220,7 @@ def render_settings(supabase, gym_id):
             "Hikvision terminals below). For other brands, tell us the exact model before you buy.\n"
             "- **Leaving:** name a reader \"Exit\" and it always opens, for fire safety, and records who left.")
     if key:
-        _render_hikvision(key)
+        _render_hikvision(supabase, gym_id, key)
     _render_consent(supabase, gym_id)
     _render_cards(supabase, gym_id)
     _render_log(supabase, gym_id)
@@ -259,49 +259,136 @@ def bridge_config(key):
                        "public_key": public_key()}, indent=2)
 
 
-def _render_hikvision(key):
+def _render_hikvision(supabase, gym_id, key):
+    """Owner-facing Hikvision device setup. Device credentials remain on the gym's local bridge."""
     import os
-    with st.expander("Hikvision terminals (fingerprint, face or card)"):
-        st.markdown("**How it works:** a member shows their face, finger or card. Paid members get in. "
-                    "Expired, suspended or frozen members don't.")
-        st.markdown("**Works without internet.** Every few minutes GymPulse copies each member's paid-until date "
-                    "onto the terminal, so it decides by itself. Entries made offline are sent when the "
-                    "internet is back.")
-        st.markdown("**You need:** a Hikvision face terminal, an electric lock and exit button fitted by your "
-                    "installer, and one computer at the gym that stays on.")
-        st.markdown("**Set it up in 5 steps**\n\n"
-                    "1. **Download** the 3 files below onto that computer. Put them in one folder.\n"
-                    "2. **Open the config file.** Type the terminal's IP address and password.\n"
-                    "3. **On the terminal**, under *HTTP Listening*, enter the computer's IP address and port "
-                    "**8099**. Leave *Remote Verification* off.\n"
-                    "4. **Start the bridge** by double-clicking it, or run `python3 gympulse_hikvision_bridge.py`. "
-                    "The bridge refreshes the local roster cache; remote mode uses GymPulse AI for each online access decision.\n"
-                    "5. **Scan faces.** On the terminal, find each member by name and add their face, finger or "
-                    "card. Only members who agreed (see Face and fingerprint consent).")
-        st.markdown("**Let members in from their profile.** While the bridge is running, staff and the owner "
-                    "see *Open door and check in* on each member's profile. Members never see it.")
-        st.markdown("**Staff open the door from their phone, even with no internet.** Set staff PINs in the "
-                    "config file. On the gym's Wi-Fi, staff open the computer's address with `:8099/open`, "
-                    "enter their PIN, then tap Open door, or find a member and tap Let in.")
-        st.markdown("**Scan Station that works with no internet.** Put an Android tablet on the gym's Wi-Fi and "
-                    "open the computer's address with `:8099/scan`. Members hold up the live code in their member "
-                    "app. With internet, GymPulse AI decides. Without it, the bridge checks the same rules from "
-                    "its saved member list (a fresh code, an active plan, the plan's days and hours), opens the "
-                    "door, and sends the check-ins when the internet is back. Setup steps are in the guide.")
-        c1, c2, c3 = st.columns(3)
+    st.markdown("### Hikvision device management")
+    st.caption("Register each terminal and its entrance here. The local bridge connects the terminal to GymPulse AI.")
+    try:
+        cfg_rows = (supabase.table("door_config")
+                    .select("hikvision_devices, bridge_seen_at")
+                    .eq("gym_id", gym_id).limit(1).execute().data or [])
+        saved = (cfg_rows[0].get("hikvision_devices") or []) if cfg_rows else []
+        bridge_seen = (cfg_rows[0].get("bridge_seen_at") if cfg_rows else None)
+    except Exception:
+        saved, bridge_seen = [], None
+        st.warning("Device management needs one database update. Run sql/phase77_hikvision_devices.sql in Supabase, then refresh this page.")
+
+    with st.container(border=True):
+        st.markdown("**Add a Hikvision terminal**")
+        with st.form("hikvision_add_device", clear_on_submit=True):
+            c1, c2 = st.columns(2)
+            name = c1.text_input("Device name", placeholder="Main entrance terminal")
+            entrance = c2.text_input("Entrance / door", placeholder="Main door")
+            c3, c4 = st.columns(2)
+            ip = c3.text_input("Terminal local IP address", placeholder="192.168.1.64")
+            branch = c4.text_input("Gym branch", placeholder="Main branch")
+            add = st.form_submit_button("Add device", type="primary", use_container_width=True)
+        if add:
+            import ipaddress
+            try:
+                parsed_ip = str(ipaddress.ip_address(ip.strip()))
+                if not name.strip() or not entrance.strip():
+                    st.error("Enter a device name and entrance.")
+                elif any(str(x.get("ip")) == parsed_ip for x in saved):
+                    st.error("A terminal with that IP address is already registered.")
+                elif len(saved) >= 20:
+                    st.error("You can register up to 20 terminals.")
+                else:
+                    saved.append({"id": __import__("uuid").uuid4().hex[:12], "name": name.strip()[:80],
+                                  "door": entrance.strip()[:60], "ip": parsed_ip,
+                                  "branch": branch.strip()[:80] or "Main branch"})
+                    supabase.table("door_config").upsert(
+                        {"gym_id": gym_id, "hikvision_devices": saved}, on_conflict="gym_id").execute()
+                    st.success("Terminal added. Download the updated bridge config below.")
+                    st.rerun()
+            except ValueError:
+                st.error("Enter a valid local IP address, such as 192.168.1.64.")
+            except Exception as exc:
+                st.error(f"Couldn't save the device: {exc}")
+
+    st.markdown("**Registered devices**")
+    if not saved:
+        st.info("No Hikvision terminals registered yet. Add the first terminal above.")
+    for idx, device in enumerate(saved):
+        with st.container(border=True):
+            left, mid, right = st.columns([2.2, 1.2, 1])
+            left.markdown(f"**{device.get('name') or 'Hikvision terminal'}**")
+            left.caption(f"{device.get('branch') or 'Main branch'} · {device.get('door') or 'Entrance'} · {device.get('ip')}")
+            mid.markdown("**Awaiting bridge**")
+            mid.caption("Device-level heartbeat is not yet available.")
+            if right.button("Remove", key=f"hikvision_remove_{device.get('id', idx)}"):
+                saved.pop(idx)
+                try:
+                    supabase.table("door_config").upsert(
+                        {"gym_id": gym_id, "hikvision_devices": saved}, on_conflict="gym_id").execute()
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"Couldn't remove device: {exc}")
+
+    st.markdown("**Bridge connection**")
+    if bridge_seen:
         try:
-            code = open(os.path.join(BRIDGE_DIR, "gympulse_hikvision_bridge.py"), encoding="utf-8").read()
-            guide = open(os.path.join(BRIDGE_DIR, "README.md"), encoding="utf-8").read()
-        except OSError:
-            code, guide = "", ""
-        c1.download_button("Bridge program", code, "gympulse_hikvision_bridge.py", "text/x-python",
-                           use_container_width=True, key="door_dl_bridge", disabled=not code)
-        c2.download_button("Config file", bridge_config(key), "bridge_config.json", "application/json",
-                           use_container_width=True, key="door_dl_cfg")
-        c3.download_button("Setup guide", guide, "GymPulse door bridge guide.md", "text/markdown",
-                           use_container_width=True, key="door_dl_guide", disabled=not guide)
-        st.caption("Keep the config file private: it holds your door link and staff PINs. Give the setup guide to "
-                   "your installer.")
+            age = (datetime.utcnow() - pd.Timestamp(bridge_seen).to_pydatetime().replace(tzinfo=None)).total_seconds()
+            st.success("Gym bridge recently contacted GymPulse AI." if age < 180 else
+                       "Bridge has not checked in recently.")
+            st.caption(f"Last bridge contact: {pd.Timestamp(bridge_seen):%d %b %Y, %H:%M UTC}")
+        except Exception:
+            st.caption(f"Last bridge contact recorded: {bridge_seen}")
+    else:
+        st.info("No bridge heartbeat received yet. The bridge status will appear after the local bridge connects.")
+
+    st.markdown("**Access policy**")
+    p1, p2 = st.columns(2)
+    offline = p1.selectbox("When GymPulse AI is unreachable",
+                           ["deny", "allow"], index=0,
+                           format_func=lambda x: "Deny entry (recommended)" if x == "deny" else "Use locally cached permissions",
+                           key="hikvision_offline_policy")
+    unlock = p2.selectbox("Door unlock duration", [2, 3], index=1,
+                          format_func=lambda x: f"{x} seconds", key="hikvision_unlock_duration")
+    if st.button("Save device access settings", type="primary", key="hikvision_save_policy"):
+        try:
+            supabase.table("door_config").upsert(
+                {"gym_id": gym_id, "hikvision_offline_policy": offline,
+                 "hikvision_unlock_seconds": int(unlock)}, on_conflict="gym_id").execute()
+            st.success("Access settings saved. The local bridge config must be downloaded again if its settings changed.")
+        except Exception as exc:
+            st.error(f"Couldn't save access settings: {exc}")
+
+    st.markdown("**Download local bridge package**")
+    st.caption("The terminal's admin username and password are entered only in the private config file on the gym computer. Never paste them into GymPulse AI.")
+    c1, c2, c3 = st.columns(3)
+    try:
+        code = open(os.path.join(BRIDGE_DIR, "gympulse_hikvision_bridge.py"), encoding="utf-8").read()
+        guide = open(os.path.join(BRIDGE_DIR, "README.md"), encoding="utf-8").read()
+    except OSError:
+        code, guide = "", ""
+    terminals = [{"ip": x["ip"], "user": "admin", "password": "ENTER_TERMINAL_PASSWORD_LOCALLY",
+                  "door": x.get("door") or x.get("name") or "Main door"} for x in saved]
+    cfg_text = bridge_config(key)
+    try:
+        import json
+        cfg_obj = json.loads(cfg_text)
+        cfg_obj["terminals"] = terminals or cfg_obj.get("terminals", [])
+        cfg_obj["when_offline"] = offline
+        cfg_obj["unlock_seconds"] = int(unlock)
+        cfg_text = json.dumps(cfg_obj, indent=2)
+    except Exception:
+        pass
+    c1.download_button("Bridge program", code, "gympulse_hikvision_bridge.py", "text/x-python",
+                       use_container_width=True, disabled=not code, key="door_dl_bridge_v2")
+    c2.download_button("Bridge config", cfg_text, "bridge_config.json", "application/json",
+                       use_container_width=True, key="door_dl_cfg_v2")
+    c3.download_button("Setup guide", guide, "GymPulse_Hikvision_Setup.md", "text/markdown",
+                       use_container_width=True, disabled=not guide, key="door_dl_guide_v2")
+    with st.expander("Commissioning checklist"):
+        st.markdown("- [ ] Installer confirms terminal model, firmware and fingerprint module.\n"
+                    "- [ ] Electric lock, exit button, door contact and emergency release are tested.\n"
+                    "- [ ] Terminal can send authentication events to the local bridge.\n"
+                    "- [ ] Remote allow/deny round-trip is tested with an active and an expired member.\n"
+                    "- [ ] Offline policy is approved by the gym owner and tested.\n"
+                    "- [ ] Face/fingerprint enrolment is completed only after member consent.")
+    st.caption("Bluetooth phone credentials are not yet available in this setup. They require Hikvision's third-party SDK/API and a real-device validation.")
 
 
 # ------------------------------------------------------------------ face or fingerprint: consent first
