@@ -157,9 +157,7 @@ def render_settings(supabase, gym_id):
         st.info(SQL_HINT)
         return
     key = device_key(supabase, gym_id)
-    st.caption("Let members with an active membership through the door and stop everyone else, with the reason. "
-               "Each entry also counts as a check-in. You need a reader at the door, and an electric lock with a "
-               "relay fitted by your electrician if you want the door to open by itself.")
+    st.caption("Checks membership and door rules. Every approved entry is recorded as a check-in. Automatic unlocking needs a compatible reader, electric lock and relay.")
     c1, c2 = st.columns(2)
     enabled = c1.toggle("Door access on", value=cfg["enabled"], key="door_on",
                         help="Off: devices and the door screen only record visits, and nobody is stopped.")
@@ -171,13 +169,10 @@ def render_settings(supabase, gym_id):
                                 "(for example Shelly) give you one in their app. Must start with https://.")
     live_only = st.toggle("Only accept the live code from the member app (no screenshots)",
                           value=cfg.get("live_qr_only", False), key="door_live_only",
-                          help="The member app's live door credential changes every 30 seconds. With this on, saved or printed "
-                               "codes are refused at the connected QR Door Station; cards, fobs, face and finger "
-                               "still work. Hikvision terminals use face, finger and card, so they're not affected.")
+                          help="Rejects saved or printed QR codes at the connected Scan Station. Face, fingerprint and card access are unaffected.")
     renew = st.toggle("Send the renewal message to members stopped because their plan expired",
                       value=cfg["renew_message"], key="door_renew",
-                      help="Within about 10 minutes, by WhatsApp and/or email (as set in Grow → Automatic "
-                           "messages), with their pay link. Once a day at most.")
+                      help="Sends the member a payment link by WhatsApp or email, at most once a day.")
     rules = _rules_controls(cfg)
     if st.button("Save door settings", type="primary", key="door_save"):
         if opener.strip() and not opener.strip().lower().startswith("https://"):
@@ -204,21 +199,17 @@ def render_settings(supabase, gym_id):
 
     if key:
         st.markdown("**Door screen**")
-        st.caption("Open this link on a door-side device connected to a compatible membership-card or key-fob reader. "
-                   "Keep it private: anyone with it can submit a door credential.")
+        st.caption("Use on a door-side card or key-fob reader. Keep this private.")
         st.code(screen_url(key), language="text")
         with st.expander("For door controllers that call a web address"):
-            st.caption("Set the controller to call this address with the member's code. It answers with "
-                       '{"allow": true or false, "reason": …}. Add &format=text to get just OPEN or DENY.')
+            st.caption("The controller sends a member code and receives OPEN or DENY.")
             st.code(controller_url(key), language="text")
 
     with st.expander("Which door hardware?"):
         st.markdown(
-            "- **Backup credential:** a membership card or key fob linked to the member. Compatible readers can submit "
-            "the credential to the door screen.\n"
-            "- **Fingerprint or face:** a Hikvision face terminal is connected, and it works without internet (see "
-            "Hikvision terminals below). For other brands, tell us the exact model before you buy.\n"
-            "- **Leaving:** name a reader \"Exit\" and it always opens, for fire safety, and records who left.")
+            "- **Face/fingerprint:** supported Hikvision terminal.\n"
+            "- **Card/key fob:** compatible reader linked to the member.\n"
+            "- **Emergency exit:** must work independently of GymPulse AI.")
     if key:
         _render_hikvision(supabase, gym_id, key)
     _render_consent(supabase, gym_id)
@@ -263,7 +254,7 @@ def _render_hikvision(supabase, gym_id, key):
     """Owner-facing Hikvision device setup. Device credentials remain on the gym's local bridge."""
     import os
     st.markdown("### Hikvision device management")
-    st.caption("Register each terminal and its entrance here. The local bridge connects the terminal to GymPulse AI.")
+    st.caption("Register terminals here. The local bridge connects them to GymPulse AI.")
     cfg_rows = []
     try:
         cfg_rows = (supabase.table("door_config")
@@ -312,7 +303,7 @@ def _render_hikvision(supabase, gym_id, key):
 
     st.markdown("**Registered devices**")
     if not saved:
-        st.info("No Hikvision terminals registered yet. Add the first terminal above.")
+        st.info("No terminals registered yet.")
     for idx, device in enumerate(saved):
         with st.container(border=True):
             left, mid, right = st.columns([2.2, 1.2, 1])
@@ -339,7 +330,7 @@ def _render_hikvision(supabase, gym_id, key):
         except Exception:
             st.caption(f"Last bridge contact recorded: {bridge_seen}")
     else:
-        st.info("No bridge heartbeat received yet. The bridge status will appear after the local bridge connects.")
+        st.info("Waiting for the local bridge to connect.")
 
     st.markdown("**Access policy**")
     p1, p2 = st.columns(2)
@@ -354,12 +345,12 @@ def _render_hikvision(supabase, gym_id, key):
             supabase.table("door_config").upsert(
                 {"gym_id": gym_id, "hikvision_offline_policy": offline,
                  "hikvision_unlock_seconds": int(unlock)}, on_conflict="gym_id").execute()
-            st.success("Access settings saved. The local bridge config must be downloaded again if its settings changed.")
+            st.success("Access settings saved. Download the bridge package again to apply changes.")
         except Exception as exc:
             st.error(f"Couldn't save access settings: {exc}")
 
     st.markdown("**Download local bridge package**")
-    st.caption("The requested unlock duration is a commissioning setting for the installer to apply on the terminal; this screen does not remotely change relay timing. The terminal admin username and password stay in the private config file on the gym computer.")
+    st.caption("Your installer must set and test the unlock time on the terminal. Terminal passwords stay in the local bridge config.")
     c1, c2, c3 = st.columns(3)
     try:
         code = open(os.path.join(BRIDGE_DIR, "gympulse_hikvision_bridge.py"), encoding="utf-8").read()
@@ -501,9 +492,7 @@ def _rules_controls(cfg):
         st.caption("Door rules need a one-time database update: run sql/phase58_door_rules.sql in Supabase.")
         return None
     st.markdown("**Door rules**")
-    st.caption("Plan ended (after your grace days) and frozen plans always stop at the door. These rules are "
-               "yours to choose. Warn lets the member in and tells the front desk; Stop keeps the door shut, "
-               "even when the internet is down, because the door terminal itself holds the list.")
+    st.caption("Expired plans (after grace days) and frozen plans are always stopped. Warn allows entry; Stop denies it.")
     on = st.toggle("Use door rules", value=cfg["rules_on"], key="door_rules_on")
     out = {"rules_on": bool(on)}
     if not on:
@@ -512,8 +501,7 @@ def _rules_controls(cfg):
     today = gw.today_local()
     in_trial = bool(trial) and str(trial) >= today.isoformat()
     if not cfg["rules_on"]:
-        if st.checkbox("Start with a trial week (rules only warn for 7 days, so you see who would be stopped)",
-                       value=True, key="door_rules_trial"):
+        if st.checkbox("Start with a 7-day warning-only trial", value=True, key="door_rules_trial"):
             out["trial_until"] = (today + timedelta(days=6)).isoformat()
         else:
             out["trial_until"] = None
@@ -537,8 +525,7 @@ def _rules_controls(cfg):
     out["cancelled_rule"] = c4.segmented_control("Cancelled (last day passed)", list(RULE_WORDS),
                                                  format_func=RULE_WORDS.get, default=cfg["cancelled_rule"],
                                                  key="door_cancel_rule") or cfg["cancelled_rule"]
-    st.caption("Staff are never stopped. When someone pays (QR, transfer or cash recorded here), the door lets them "
-               "in again within about 3 minutes. Until then, staff tap Let in.")
+    st.caption("Staff are never stopped. Recorded payments update access in about 3 minutes; use Let in meanwhile.")
     return out
 
 
