@@ -1,161 +1,196 @@
-# GymPulse AI setup guide — Hikvision DS-K1T673DBWFX-QR
+# GymPulse AI software setup guide — Hikvision DS-K1T673DBWFX-QR
 
-This guide is specific to the **Hikvision DS-K1T673DBWFX-QR**, using the DS-K1T673 Series Face Recognition Terminal User Manual as the device reference. It is not a generic guide for every Hikvision terminal.
+## Purpose and responsibility split
 
-## GymPulse AI member access methods
+This guide is for a GymPulse AI-supported software setup on the **Hikvision DS-K1T673DBWFX-QR**. It is not a guide for physically installing or wiring the door.
 
-The intended member experience has exactly three methods:
+**The distributor / qualified access-control installer is responsible for:**
+- Supplying the exact terminal, confirming the included modules and current firmware.
+- Mounting the terminal and installing/wiring the electric lock, power supply, exit button, door contact and any required controller.
+- Testing safe egress, fire/life-safety behaviour and the physical door hardware.
+- Providing GymPulse AI with the terminal's LAN details, administrator access (through a secure handover), firmware version and installation details.
 
-1. **Face recognition**
-2. **Fingerprint**
-3. **Bluetooth phone authentication**
+**GymPulse AI is responsible for the software setup:**
+- Configuring the terminal's network/software settings with the distributor's cooperation.
+- Connecting the terminal to the GymPulse AI integration/bridge.
+- Mapping terminal identities to GymPulse AI member records.
+- Configuring and testing membership-based access decisions, event reporting and synchronisation.
+- Training the gym owner/staff on normal operation and escalation.
 
-No physical membership cards, RFID cards/key fobs or QR codes are part of the GymPulse AI member access experience. Do not enrol cards or configure QR attendance for this setup.
+The gym owner supplies the member data and confirms the gym's access rules. GymPulse AI must not ask its customer to wire mains power, locks or door hardware.
 
-> **Integration status — read before installation:** The existing GymPulse AI bridge is an initial ISAPI integration, not a completed integration for all three methods. The current bridge has no Bluetooth-phone credential handling. The repository's previous guide also stated that the integration had not been tested on a physical Hikvision terminal. Face/fingerprint operation, terminal event reporting and offline enforcement must be verified on the exact hardware and firmware before a gym relies on it. Bluetooth must not be represented as working until the mobile-app credential flow has been confirmed with Hikvision and implemented/tested in GymPulse AI.
+## 1. Confirm the exact model and hardware before booking setup
 
-## 1. Confirm the exact device and supplied modules
-
-Before mounting or configuring the terminal, check the label and supplier invoice. The model must read:
+The device label and invoice must state:
 
 `DS-K1T673DBWFX-QR`
 
-Hikvision lists Bluetooth support for this model. Fingerprint capacity is specified as 10,000 **with the fingerprint module**. The DS-K1T673 series uses optional peripheral modules, so ask the supplier to confirm in writing which module(s) are physically included in the delivered unit. Do not assume the fingerprint reader is included just because the model name contains F.
+Use the official model datasheet and the DS-K1T673 Series User Manual for the delivered firmware. The published model specifications list face recognition, fingerprint, Bluetooth and QR-code functionality, ISAPI/ISUP and TCP/IP. Fingerprint capacity is specified as 10,000 **with the fingerprint module**. Do not infer from the model name alone that every required peripheral is included.
 
-Ask the supplier/Hikvision to confirm all of the following for this exact SKU and firmware:
+Before the distributor ships or installs the device, obtain written confirmation of:
+- Exact model, serial number and firmware version.
+- Fingerprint module part number and confirmation that it is fitted and working.
+- Bluetooth phone-authentication workflow: mobile app/SDK, credential provisioning and revocation, third-party integration interface, and offline behaviour.
+- QR functionality and the exact QR module/configuration required for this SKU.
+- Whether GymPulse AI can receive each authentication attempt and return an allow/deny decision using a documented interface.
+- Whether the terminal supports the remote-verification settings described in the DS-K1T673 Series User Manual on the supplied firmware.
+- Which lock/controller output is used and whether the terminal directly controls the lock or signals an external controller.
 
-- The fingerprint module is installed and operational.
-- Bluetooth phone authentication is supported, not merely Bluetooth connectivity or remote-key-fob operation.
-- Which Hikvision mobile app/SDK issues and presents the Bluetooth credential.
-- Whether a third-party application such as GymPulse AI can provision/revoke credentials and receive the authentication result through a documented SDK/API or ISAPI event.
-- Whether Bluetooth authentication works without internet, and what local data/permissions it requires.
-- Whether the Bluetooth workflow can be used without cards and QR codes.
+**Do not advertise or enable a credential method as GymPulse AI-supported until the complete credential-to-door-to-GymPulse event flow has passed a test on this exact model and firmware.** Hardware support listed by Hikvision does not, by itself, prove that GymPulse AI's current bridge supports that method.
 
-Do not purchase or promise the complete three-method workflow until these points are demonstrated.
+## 2. Intended GymPulse AI access model
 
-## 2. Hardware and network preparation
+GymPulse AI is the source of truth for a member's membership status and access policy. The terminal identifies the person/credential; it must not independently decide that a membership is paid merely because a credential is enrolled.
 
-You need:
+The intended online flow is:
 
-- DS-K1T673DBWFX-QR terminal with the required fingerprint/Bluetooth modules confirmed.
-- Compatible electric lock, exit button, door contact and correctly rated power supply.
-- A gym computer (Windows 10/11, Linux or macOS) that stays powered on for the GymPulse AI local bridge.
-- A router/switch and Ethernet cable. Prefer a wired connection for the terminal and bridge computer.
-- GymPulse AI owner access and the terminal administrator credentials.
+1. A member presents an enabled credential at the Hikvision terminal (face, fingerprint, Bluetooth phone credential, or QR only where the gym has explicitly enabled the QR workflow).
+2. The terminal sends the authentication/identity information to the configured GymPulse AI verification service using the supported Hikvision remote-verification integration.
+3. GymPulse AI securely identifies the member and validates the gym, branch, terminal/door and credential.
+4. GymPulse AI evaluates the current membership and gym access rules.
+5. GymPulse AI returns an explicit allow or deny result to the terminal within the configured timeout.
+6. On allow, the terminal/access controller actuates the door relay. On deny, the door remains locked.
+7. GymPulse AI records the decision and reason. A successful entry creates one attendance/check-in record; denied attempts are recorded without creating attendance.
 
-Have a qualified access-control installer wire the lock, exit button and door contact. Keep a safe mechanical/emergency exit path. Never configure the door so a person can be trapped inside if power or network fails.
+The door must not unlock simply because face/fingerprint/phone/QR recognition succeeded. Recognition establishes identity; GymPulse AI decides eligibility.
 
-Reserve fixed LAN addresses for the terminal and bridge computer in the router. Record the terminal IP, computer IP, subnet mask and gateway. Keep both devices on the same trusted local network.
+## 3. Access rules GymPulse AI must apply
 
-## 3. Activate and configure the terminal (Hikvision manual)
-
-Use Hikvision SADP to discover and activate the terminal, set a strong administrator password and assign the reserved IP address. Connect to the terminal's web interface using that address.
-
-Follow the DS-K1T673 Series User Manual for the first-start wizard and the web interface. Menu wording can differ by firmware:
-
-1. Select the language and create the administrator password.
-2. Configure the wired network (preferred) or Wi-Fi if required.
-3. Set the correct date, time and time zone. For Nigeria use West Africa time (UTC+01:00); enable time synchronisation where available.
-4. Confirm the device is reachable from the bridge computer.
-5. Check the door relay, exit button and door contact with the installer before connecting live member access.
-
-Use the manual's actual menu names on the firmware installed. Do not follow generic instructions for a different DS-K1T673 variant if the screen labels differ.
-
-## 4. Configure the three intended authentication methods
-
-### 4.1 Face recognition
-
-In the terminal's User/Person Management interface, create or locate the person record that corresponds to the GymPulse AI member. Use the GymPulse member code as the terminal's Employee No. where the bridge mapping requires it. Enrol the member's face using the terminal's own instructions and recommended positioning/lighting.
-
-### 4.2 Fingerprint
-
-Confirm the fingerprint peripheral module is physically installed and recognised by the terminal. Enrol the member's fingerprint using the terminal's User/Person Management interface and the manual's fingerprint-scanning guidance. If the module is absent, stop: the fingerprint method is not available until the correct module is supplied and installed.
-
-### 4.3 Bluetooth phone authentication — integration gate
-
-The terminal product information identifies Bluetooth support, and Hikvision's DS-K1T673 series documentation describes Bluetooth functionality associated with a mobile-app workflow. That does **not**, by itself, establish that GymPulse AI can issue its own phone credential or receive an authorised access event.
-
-Before enabling this method for members, obtain the exact Hikvision mobile-app/SDK workflow and integration documentation for the DS-K1T673DBWFX-QR. GymPulse AI must be able to associate a phone credential with the correct GymPulse member, revoke it when required, apply the same membership rules as face/fingerprint, and receive an auditable entry event. Test the workflow with internet disconnected as well.
-
-**Current bridge status:** the existing `door_bridge/gympulse_hikvision_bridge.py` has no Bluetooth-specific implementation. Do not tell members Bluetooth access is available until that implementation exists and has passed the hardware test.
-
-## 5. Connect the GymPulse AI local bridge
-
-The existing bridge is an ISAPI-based integration foundation. Its current setup uses a local gym computer to communicate with the terminal and GymPulse AI.
-
-1. Download the bridge program and gym-specific configuration from GymPulse AI's owner door-access settings.
-2. Keep the configuration file private. It contains the gym door link and terminal credentials.
-3. Set the terminal's reserved IP address, administrator username and password in the configuration.
-4. Configure the bridge listener and firewall according to the current bridge configuration and README.
-5. Start the bridge and confirm the local health page responds.
-6. Confirm the terminal can reach the bridge and that the bridge can authenticate to the terminal.
-7. Confirm the bridge synchronises the correct member identifiers and membership validity data.
-
-The current bridge's sync mode is intended to let the terminal make local access decisions from synchronised data. Verify actual offline behaviour on the delivered device and firmware; do not assume that every GymPulse rule is enforced offline until each rule has been tested.
-
-## 6. GymPulse AI access policy
-
-All three authentication methods must use one shared GymPulse AI access policy. Authentication only proves who the member is; it must not bypass membership eligibility.
-
-The intended policy includes:
-
-- Active membership: allow, subject to the member's plan and branch permissions.
-- Expired membership: deny after any explicitly configured grace period.
+The same policy must apply regardless of the enabled authentication method:
+- Active membership: allow if the plan, branch and time permissions permit entry.
+- Expired membership: deny, subject only to a grace period explicitly configured by the gym.
 - Frozen or suspended membership: deny.
-- Cancelled membership: deny according to the effective cancellation date and plan rules.
+- Cancelled membership: apply the effective cancellation date and agreement rules.
 - Restricted outstanding balance: apply the gym's configured restriction.
-- Time/day-limited plans: enforce the plan's permitted days and hours.
-- Staff override: require authorised staff access and record who granted entry and why.
-- Exit: preserve safe egress independently of member authentication.
+- Time/day-limited membership: enforce allowed days and hours.
+- Wrong gym, branch, door or unrecognised member: deny.
+- Revoked credential: deny.
+- Staff override: available only to authorised staff, with staff identity, reason and timestamp logged.
+- Exit: preserve safe egress independently of member authentication and cloud availability.
 
-A successful entry should create one attendance/check-in record. A denied attempt should be logged with its reason. Repeated notifications or duplicate terminal events must not create duplicate visits.
+The access decision should be auditable, tenant-isolated and protected against replay or duplicate events. A repeated event from the same access attempt must not create multiple attendance records.
 
-## 7. Offline behaviour
+## 4. Distributor's physical installation and handover
 
-Test offline access rather than relying on a product claim. Disconnect the internet while keeping the local router, terminal and bridge computer powered.
+The distributor/installer completes the physical work before GymPulse AI's software commissioning appointment.
 
-Verify separately:
+Ask the distributor to:
+1. Mount the terminal at the agreed entry point and install the compatible lock/controller.
+2. Wire and test the exit button and door contact.
+3. Provide a safe mechanical/emergency egress method and confirm power-loss behaviour.
+4. Connect the terminal by Ethernet to the gym's trusted LAN where possible.
+5. Reserve a fixed IP address for the terminal and provide the subnet/gateway details.
+6. Ensure the GymPulse AI bridge computer (if required by the deployed integration mode) is on the same trusted LAN and can reach the terminal.
+7. Confirm the terminal's web interface is reachable from that computer.
+8. Hand over the model, serial number, firmware, module part numbers, IP details and administrator access securely.
 
-- Face authentication for an active member.
-- Fingerprint authentication for an active member.
-- Bluetooth phone authentication for an active member (only after the vendor workflow and GymPulse integration are implemented).
-- Expired, frozen and restricted members are denied according to the agreed offline policy.
-- Access events are queued locally and synchronised to GymPulse AI after connectivity returns.
-- Membership changes made while offline are not assumed to be available at the door until synchronisation resumes.
+Do not expose the terminal's web interface or ISAPI port directly to the public internet. Use the approved secure GymPulse AI connection method. Change default passwords and keep administrator credentials private.
 
-Document the maximum acceptable stale-data window with the gym owner. Ensure staff know the approved manual emergency procedure.
+## 5. GymPulse AI software commissioning
 
-## 8. Acceptance test before going live
+This section is completed by GymPulse AI, not by the customer.
 
-Use test accounts only. Do not enrol real members or rely on the terminal for production entry until all tests pass.
+### 5.1 Device preparation
+
+- Verify the model and firmware against the commissioning record.
+- Confirm date/time/time zone (Nigeria: West Africa Time, UTC+01:00).
+- Confirm stable network reachability and DNS/time synchronisation as required.
+- Set a strong unique device administrator password and store credentials securely.
+- Confirm the door number/relay mapping with the installer.
+- Confirm the terminal's firmware exposes the required remote-verification settings and API/event behaviour.
+
+### 5.2 Remote verification configuration
+
+The DS-K1T673 Series User Manual describes **Remote Verification**: when a person authenticates, the terminal uploads the authentication information to a platform, which judges whether to open the door. It also documents related options such as verifying person type remotely, verifying the credential locally, remote-verification timeout and offline remote-verifying unlocking.
+
+GymPulse AI should use this model for the online access decision wherever supported by the exact device firmware:
+- Enable the terminal's remote-verification feature.
+- Configure the approved GymPulse AI verification endpoint/bridge destination using the integration instructions for the deployed version.
+- Configure the permitted person/credential types and timeout.
+- Configure the result-return mode as required by the Hikvision manual and the GymPulse AI bridge.
+- Test that an authenticated identity is sent to GymPulse AI and that the terminal waits for the explicit decision.
+- Verify allow opens the correct door and deny leaves it locked.
+
+**Important implementation boundary:** the repository currently contains an ISAPI bridge foundation and a local synchronisation mode. Its existing sync mode can let the terminal make local decisions from synchronised validity data; that is not the same as a live GymPulse AI decision for every entry. The remote-verification mode and its event/decision path must be verified and, where necessary, completed in the bridge before claiming that GymPulse AI checks every entry in real time. Do not silently describe the current sync mode as live cloud authorisation.
+
+### 5.3 Member and credential mapping
+
+- Use a stable GymPulse AI member identifier as the terminal's employee/person number where supported by the integration.
+- Ensure the mapping is unique within the gym and cannot collide across tenants.
+- Enrol only the credential methods confirmed and enabled for that installation.
+- Keep biometric templates on the terminal where the Hikvision design supports local template storage; do not export or store raw biometric images in GymPulse AI.
+- Ensure member suspension, expiry, deletion and credential revocation are reflected in the access system.
+
+### 5.4 Authentication methods
+
+**Face recognition:** enrol the member on the terminal using the Hikvision procedure and map the terminal person number to the GymPulse AI member record.
+
+**Fingerprint:** first confirm the fingerprint module is installed and operational. Enrol the member using the terminal's fingerprint procedure and verify the remote-verification result is sent to GymPulse AI.
+
+**Bluetooth phone authentication:** obtain the vendor's documented app/SDK flow. GymPulse AI must be able to associate and revoke the phone credential, receive the correct member identity and apply the same membership rules. The current bridge source has no Bluetooth-specific phone-credential implementation; this method is not production-ready until developed and tested.
+
+**QR code:** the exact -QR model lists QR support. Enable this only if the gym chooses to offer QR as an additional member credential and GymPulse AI has a secure, member-bound QR flow integrated with the terminal. Prefer short-lived, signed, non-reusable tokens; do not use a static QR code as proof of an active membership. If this integration is not available, leave QR authentication disabled.
+
+**Cards / RFID / key fobs:** not part of the intended GymPulse AI member access experience. Do not issue or configure them as the normal member method.
+
+## 6. Online and offline behaviour
+
+### Online (normal operating mode)
+
+The preferred flow is terminal → secure GymPulse AI verification service/bridge → GymPulse AI membership decision → explicit result to terminal → door relay. The bridge must authenticate the terminal, validate the request, enforce gym/door mapping, log the decision and prevent duplicate processing.
+
+### Internet or service unavailable
+
+A live cloud decision cannot be made when the verification service is unreachable. The installation must have an explicitly selected offline policy; do not imply that live GymPulse AI verification continues without connectivity.
+
+If the deployment uses Hikvision's offline remote-verification feature or the existing local bridge synchronisation mode, document exactly what local data and rules are cached, how often they sync, how revocations/expiry changes behave, and what happens when cached data becomes stale. The gym owner must approve the fail-safe policy (deny entry, or allow only under a defined and time-limited cached policy). Safe exit must always remain possible.
+
+Test:
+- Active member with internet available.
+- Active member with internet disconnected but LAN/bridge available.
+- Expired, frozen and restricted member while offline.
+- A member revoked while offline.
+- Bridge/computer powered off.
+- Internet restored and queued events synchronised once.
+- Duplicate/replayed event delivery.
+
+Never claim that every live membership rule is enforced offline unless that exact rule has been tested under the selected offline mode.
+
+## 7. Acceptance test and go-live sign-off
+
+GymPulse AI and the distributor should jointly test using test accounts before production use.
 
 | Test | Expected result |
 |---|---|
-| Active test member — face | Door opens; one GymPulse check-in is recorded |
-| Active test member — fingerprint | Door opens; one GymPulse check-in is recorded |
-| Active test member — Bluetooth phone | Door opens through the approved phone credential; one GymPulse check-in is recorded |
-| Expired member — each enabled method | Access denied |
-| Frozen member — each enabled method | Access denied |
-| Restricted-balance member | Access follows the gym's configured restriction |
-| Wrong/unregistered credential | Access denied and attempt logged |
-| Revoke a member's phone credential | Bluetooth access is denied after the defined revocation/sync behaviour |
-| Internet disconnected | Each enabled method follows the tested local policy |
-| Internet restored | Offline events synchronise once, without duplicate visits |
-| Staff override | Only authorised staff can override; action is audited |
-| Exit button / power-loss safety | Safe exit works as designed by the installer |
+| Active member — face | GymPulse AI authorises; correct door opens; one check-in |
+| Active member — fingerprint | Same result, if module fitted |
+| Active member — Bluetooth | Same result, only after supported phone integration |
+| Active member — QR | Same result only if QR is explicitly enabled and integrated |
+| Expired / frozen member | Denied with reason logged |
+| Restricted-balance member | Follows the gym's configured restriction |
+| Unrecognised or revoked credential | Denied |
+| Wrong gym/branch/door | Denied |
+| GymPulse AI verification timeout | Follows the configured fail-safe policy; no accidental unlock |
+| Internet unavailable | Follows the documented and approved offline policy |
+| Internet restored | Queued events sync once; no duplicate visits |
+| Staff override | Authorised staff only; reason and identity logged |
+| Exit button / power failure | Safe egress works as confirmed by installer |
 
-Record the terminal model, serial number, firmware version, installed peripheral-module part numbers, bridge version and test results.
+Record the terminal model/serial, firmware, module part numbers, bridge version, network mode, enabled credential methods, offline policy and test results. The gym owner signs off the access rules and offline policy before go-live.
 
-## 9. Known limitations and support
+## 8. Current integration status — do not overpromise
 
-- This guide is based on the DS-K1T673 Series manual and Hikvision's published specifications for the exact DS-K1T673DBWFX-QR model. Firmware and installed modules can change available menu items and functions.
-- The current GymPulse AI bridge is not yet Bluetooth-phone integrated.
-- The current repository contains legacy QR Scan Station/card-related code and documentation. This guide does not instruct installers to use those methods; separate code cleanup is required before claiming the entire product has removed them.
-- Real-terminal validation is outstanding until the exact device and firmware have passed the acceptance tests above.
+- The current repository bridge is an ISAPI integration foundation; it is not proof that all credential methods or live remote verification are production-ready.
+- The bridge currently has no Bluetooth-phone credential implementation.
+- QR functionality exists in the device specification, but the GymPulse AI QR flow must be explicitly integrated and tested before it is enabled.
+- Existing bridge sync mode can use locally synchronised member validity data. That must not be confused with GymPulse AI making a fresh online decision for every entry.
+- Real-device testing on the exact DS-K1T673DBWFX-QR and supplied firmware remains a go-live requirement.
+- The current repository contains legacy QR Scan Station/card-related code. This guide does not mean that all legacy paths have been removed from the product.
 
-Useful references:
-- [Hikvision DS-K1T673DBWFX-QR product page](https://www.hikvision.com/en/products/Access-Control-Products/terminals/face-recognition-terminal/ds-k1t673dbwfx-qr/)
-- [Hikvision DS-K1T673DBWFX-QR datasheet](https://assets.hikvision.com/prd/normal/all/doc/m000147401/DS-K1T673DBWFX-QR_Datasheet_20250321.pdf)
-- [DS-K1T673 Series User Manual](https://device.report/m/7f77e0fd054d01388ac67248c138553af21c37b7f6296ac5232ade1aa99d62a2)
+## Official references
 
-Use the exact model's manual supplied by Hikvision for final installation. If the distributor supplies a newer manual or firmware-specific addendum, use that revision and record it with the installation.
+- [Hikvision DS-K1T673DBWFX-QR product page and technical documents](https://securitylab.hikvision.com/sg/products/Access-Control-Products/terminals/face-recognition-terminal/ds-k1t673dbwfx-qr/)
+- [Hikvision DS-K1T673DBWFX-QR datasheet](https://assets.hikvision.com/prd/normal/all/doc/m000147401/DS-K1T673DBWFX-QR_Datasheet_20260210.pdf)
+- [Hikvision DS-K1T673 Series release notes](https://assets.hikvision.com/prd/public/all/files/202503/releasenote%5CDS-K1T673_Series_MinMoe_Terminal_V4.39.20_build250304_Release_Note.pdf)
+
+Use the user manual supplied by the distributor for the exact firmware revision. Menu names and supported options can vary by firmware. GymPulse AI's software commissioning must be performed against the delivered unit, not assumed from a generic Hikvision model description.
