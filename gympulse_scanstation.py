@@ -72,7 +72,7 @@ try { key = localStorage.getItem('gp_scan_key'); } catch (e) {}
 if (!key) {
   app.innerHTML = '<div class="setup"><h1>Set up this Scan Station</h1><p>Open it from GymPulse AI: Settings, Door access devices, Connected QR Door Station, on this tablet.</p></div>';
 } else {
-  app.innerHTML = '<div><h1>Check in here</h1><p>Open your member app and hold the live QR code up to the camera.</p></div>' +
+  app.innerHTML = '<div><h1>Door access</h1><p>Show your live door credential from the member app to the camera.</p></div>' +
     '<div class="cam"><video id="v" playsinline muted></video><div class="frame"></div></div><div class="res" id="r">Ready</div>';
   const pop = document.createElement('div'); pop.className = 'pop'; document.body.appendChild(pop);
   const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>';
