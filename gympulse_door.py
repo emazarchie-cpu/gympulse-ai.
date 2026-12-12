@@ -264,6 +264,7 @@ def _render_hikvision(supabase, gym_id, key):
     import os
     st.markdown("### Hikvision device management")
     st.caption("Register each terminal and its entrance here. The local bridge connects the terminal to GymPulse AI.")
+    cfg_rows = []
     try:
         cfg_rows = (supabase.table("door_config")
                     .select("hikvision_devices, bridge_seen_at, hikvision_offline_policy, hikvision_unlock_seconds")
