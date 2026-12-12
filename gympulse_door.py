@@ -252,7 +252,7 @@ def public_key():
 def bridge_config(key):
     import json
     link = controller_url(key).split("&code=")[0]
-    return json.dumps({"gympulse_link": link, "mode": "sync", "sync_minutes": 3, "listen_port": 8099,
+    return json.dumps({"gympulse_link": link, "mode": "remote", "sync_minutes": 3, "listen_port": 8099,
                        "terminals": [{"ip": "192.168.1.64", "user": "admin", "password": "TERMINAL PASSWORD",
                                       "door": "Main door"}],
                        "staff": [{"name": "Front desk", "pin": "CHOOSE A PIN"}],
@@ -275,7 +275,7 @@ def _render_hikvision(key):
                     "3. **On the terminal**, under *HTTP Listening*, enter the computer's IP address and port "
                     "**8099**. Leave *Remote Verification* off.\n"
                     "4. **Start the bridge** by double-clicking it, or run `python3 gympulse_hikvision_bridge.py`. "
-                    "Your members appear on the terminal by name within a minute.\n"
+                    "The bridge refreshes the local roster cache; remote mode uses GymPulse AI for each online access decision.\n"
                     "5. **Scan faces.** On the terminal, find each member by name and add their face, finger or "
                     "card. Only members who agreed (see Face and fingerprint consent).")
         st.markdown("**Let members in from their profile.** While the bridge is running, staff and the owner "
