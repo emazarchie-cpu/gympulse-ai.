@@ -5413,105 +5413,6 @@ def _recently_checked_in(supabase, gym_id, member_id, minutes=DUPLICATE_WINDOW_M
         return False
 
 
-def door_verdict(member_id):
-    """The door rules' answer for one member today: {action: allow|warn|stop, reason}, or None when unknown."""
-    try:
-        import gympulse_admin as gadm
-        sc = gadm.service_client()
-        if sc is None:
-            return None
-        data = sc.rpc("door_verdict", {"p_member": member_id, "p_day": today_local().isoformat()}).execute().data
-        row = data[0] if isinstance(data, list) and data else data if isinstance(data, dict) else None
-        return row if row and row.get("action") else None
-    except Exception:
-        return None
-
-
-def render_stop_box(supabase, gym_id, profile=False):
-    """The door rules' answer after a front-desk check-in: a warning, or a stop with what staff can do."""
-    ms = st.session_state.pop("ck_flash_milestone", None)
-    if ms:
-        st.info(ms, icon=":material/celebration:")
-    warn = st.session_state.pop("ck_flash_warn", None)
-    if warn:
-        st.warning(warn, icon=":material/warning:")
-    stop = st.session_state.get("ck_stop")
-    if stop:
-        first = (stop["name"] or "").split(" ")[0] or "This member"
-        with st.container(border=True):
-            st.error(f"**Don't let {first} in yet.** {stop['reason']}.", icon=":material/block:")
-            c1, c2, c3 = st.columns(3)
-            if not profile and c1.button("Open their profile", key="ck_stop_prof", type="primary",
-                                         use_container_width=True):
-                st.session_state.pop("ck_stop", None)
-                open_profile(stop["id"], back_page="Check-in")
-                st.rerun()
-            if c2.button("Let them in anyway", key="ck_stop_ok", use_container_width=True):
-                _do_checkin(supabase, gym_id, stop["id"], stop["name"], stop["use_class"], stop["source"],
-                            override=True)
-                st.rerun()
-            if c3.button("Cancel", key="ck_stop_x", type="tertiary", use_container_width=True):
-                st.session_state.pop("ck_stop", None)
-                st.rerun()
-
-
-MILESTONES = (10, 25, 50, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1000)
-
-
-def checkin_milestone(supabase, member_id, first):
-    """What the front desk should say to this member right now: a visit milestone, a first visit, or a warm
-    welcome back after a long gap. None when there's nothing special."""
-    try:
-        res = supabase.table("checkins").select("checked_in_at", count="exact").eq("member_id", member_id) \
-            .order("checked_in_at", desc=True).limit(2).execute()
-        n, rows = int(res.count or 0), res.data or []
-    except Exception:
-        return None
-    if n == 1:
-        return f"First visit for {first}. Show them around and introduce a trainer."
-    if n in MILESTONES:
-        return f"It's {first}'s {n}th visit. Congratulate them!"
-    if len(rows) == 2:
-        prev = pd.to_datetime(rows[1]["checked_in_at"], errors="coerce", utc=True)
-        if not pd.isna(prev):
-            gap = (datetime.now(timezone.utc) - prev.to_pydatetime()).days
-            if gap >= 14:
-                return f"{first} is back after {gap} days away. Welcome them back warmly."
-    return None
-
-
-def _do_checkin(supabase, gym_id, member_id, name, use_class=False, source="front_desk", override=False):
-    cid = st.session_state.get("ck_class_sel") if use_class else None
-    first = (name or "").split(" ")[0] or "there"
-    st.session_state.pop("ck_stop", None)
-    v = None if override else door_verdict(member_id)
-    if v and v.get("action") == "stop":
-        # The door rules say no: don't check them in; staff can take payment or let them in anyway
-        st.session_state["ck_stop"] = {"id": member_id, "name": name, "reason": _text(v.get("reason")),
-                                       "use_class": use_class, "source": source}
-        st.session_state["ck_n"] = st.session_state.get("ck_n", 0) + 1
-        return
-    if _recently_checked_in(supabase, gym_id, member_id):
-        st.session_state["ck_flash"] = f"{first} is already checked in."
-    else:
-        try:
-            result = record_checkin(supabase, gym_id, member_id, source, class_id=cid)
-            st.session_state["ck_flash"] = (f"{first} is already checked in." if result == "duplicate"
-                                            else f"Welcome, {first}! You're checked in.")
-            if result != "duplicate":
-                note = checkin_milestone(supabase, member_id, first)
-                if note:
-                    st.session_state["ck_flash_milestone"] = note
-            if v and v.get("action") == "warn" and result != "duplicate":
-                st.session_state["ck_flash_warn"] = f"{first}: {_text(v.get('reason'))}"
-            if override:
-                st.session_state["ck_flash_warn"] = f"{first} was let in by staff despite the door rules."
-        except Exception as error:
-            st.session_state["ck_flash"] = f"Could not check in: {error}"
-    bump_data_version()
-    st.session_state["ck_n"] = st.session_state.get("ck_n", 0) + 1
-
-
 CHECKIN_IMPORT_HELP = (
     "One row per visit. Columns: **member** (name, email, phone or member code) and "
     "**date** (for example 2026-10-14). Optional: **time** (18:30). Visits already in "
@@ -5911,7 +5812,7 @@ def render_settings(supabase, owner_id, gym_id, log_out):
         st.rerun()
 
     SECTIONS = ["Personal info", "Photo", "Gym", "Plans", "Email & branding", "Trainers", "Team & automation",
-                "Check-in devices", "Preferences", "Account"]
+                "Door access devices", "Preferences", "Account"]
     st.session_state.setdefault("settings_section", "Personal info")
     section = st.segmented_control("Settings section", SECTIONS, key="settings_section",
                                    label_visibility="collapsed") or "Personal info"
@@ -6054,7 +5955,7 @@ def render_settings(supabase, owner_id, gym_id, log_out):
                                "weekly_summary": {"on": bool(wsum)}}},
                  "Preferences saved.")
 
-    if section == "Check-in devices":
+    if section == "Door access devices":
         st.markdown("**Automated door access methods**")
         st.write(
             "- **Primary:** Hikvision facial-recognition terminals verify the member and request door access.\n"
@@ -6084,12 +5985,11 @@ FAQS = [
          "Open Member Management, fill in the member's details and tap Register Member. "
          "Only the full name is required, but a phone number and email let you message them."),
         ("What should I do right after registering members?",
-         "Give each member their activity once: plan, monthly fee and visits. Open the Risk Radar, "
-         "then Data tools, and use Update activity or Import CSV. After that, check-ins keep "
-         "attendance up to date by themselves."),
+         "Add each member's plan, fee and membership end date, then connect the gym's door hardware. "
+         "Door events keep attendance history up to date and feed the Risk Radar. Historical visits can be imported."),
         ("Does it work on a phone or tablet?",
-         "Yes. GymPulse AI works in any modern browser on a laptop, tablet or phone. "
-         "A tablet at the front desk works well for check-in."),
+         "Yes. GymPulse AI works in any modern browser on a laptop, tablet or phone. A supported tablet can also "
+         "run the optional connected QR Door Station."),
         ("Is my gym's data separate from other gyms?",
          "Yes. Every account has its own workspace, and you only ever see your own members."),
     ]),
@@ -6109,7 +6009,7 @@ FAQS = [
          "When a member who usually visits regularly stops coming, or still comes but much less while their plan is current (quietly slipping), they appear under Drop-off alerts. "
          "Alerts start once a member has about four visits across the last eight weeks."),
         ("How are classes tracked?",
-         "Add your classes under Check-in → Classes. Members who check in during a class are counted "
+         "Add your classes under Door Access & Activity → Classes. Members whose door entry is recorded during a class are counted "
          "as attending. Absent members can then be invited to a similar upcoming class."),
     ]),
     ("Risk Radar and scores", [
