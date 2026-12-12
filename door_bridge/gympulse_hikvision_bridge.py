@@ -184,7 +184,7 @@ def set_open_duration_xml(raw_xml, seconds):
     if seconds not in (2, 3):
         raise ValueError("unlock_duration_seconds must be 2 or 3")
     updated, count = re.subn(
-        r"(<openDuration(?:\\s[^>]*)?>)\\s*[^<]*\\s*(</openDuration>)",
+        r"(<openDuration(?:\s[^>]*)?>)\s*[^<]*\s*(</openDuration>)",
         lambda match: match.group(1) + str(seconds) + match.group(2),
         raw_xml,
         count=1,
@@ -197,8 +197,8 @@ def set_open_duration_xml(raw_xml, seconds):
 
 def configure_unlock_duration(term):
     """Set the terminal's relay-unlock window. Physical door closing remains a hardware function."""
-    seconds = int(CFG.get("unlock_duration_seconds", 3))
     try:
+        seconds = int(CFG.get("unlock_duration_seconds", 3))
         status, current = isapi_xml(term, "GET", "/ISAPI/AccessControl/Door/param/1")
         if not 200 <= status < 300 or not current.strip():
             log.warning("Terminal %s: couldn't read Door 1 parameters; set Open Duration manually", term["ip"])
