@@ -242,7 +242,7 @@ def render_admin(sc, gyms, audit):
 START_PARAM = "start"
 MEMBERS = ["Under 100", "100 to 300", "300 to 700", "700 to 1,500", "Over 1,500"]
 BRANCHES = ["One gym", "2 to 3 branches", "4 or more"]
-SOFTWARE = ["GymMaster", "Excel or Google Sheets", "Paper register", "Another app", "Nothing yet"]
+SOFTWARE = ["Another gym management system", "Excel or Google Sheets", "Paper register", "Another app", "Nothing yet"]
 CHECKINS = ["Front desk writes it down", "QR code or card scan", "In our gym software", "We don't record visits"]
 WORRIES = ["Members stop coming", "Late or missed renewals", "Too much admin", "Getting new members",
            "Something else"]
