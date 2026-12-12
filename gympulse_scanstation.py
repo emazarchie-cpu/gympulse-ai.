@@ -70,7 +70,7 @@ try { const h = window.parent.location.hash.match(/k=([A-Za-z0-9_-]+)/); if (h) 
       window.parent.history.replaceState(null, '', window.parent.location.pathname + window.parent.location.search); } } catch (e) {}
 try { key = localStorage.getItem('gp_scan_key'); } catch (e) {}
 if (!key) {
-  app.innerHTML = '<div class="setup"><h1>Set up this Scan Station</h1><p>Open it from GymPulse AI: Settings, Check-in devices, Scan Station, on this tablet.</p></div>';
+  app.innerHTML = '<div class="setup"><h1>Set up this Scan Station</h1><p>Open it from GymPulse AI: Settings, Door access devices, Connected QR Door Station, on this tablet.</p></div>';
 } else {
   app.innerHTML = '<div><h1>Check in here</h1><p>Open your member app and hold the live QR code up to the camera.</p></div>' +
     '<div class="cam"><video id="v" playsinline muted></video><div class="frame"></div></div><div class="res" id="r">Ready</div>';
