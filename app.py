@@ -2426,7 +2426,7 @@ with st.container(key="top_nav"):
                                   key="pm_item_trainers", type="tertiary",
                                   on_click=open_settings, args=("Trainers",),
                                   use_container_width=True)
-                        st.button("Check-in devices", icon=":material/qr_code_scanner:",
+                        st.button("Door access devices", icon=":material/qr_code_scanner:",
                                   key="pm_item_devices", type="tertiary",
                                   on_click=open_settings, args=("Door access devices",),
                                   use_container_width=True)
@@ -2492,7 +2492,7 @@ with st.container(key="top_nav"):
                             if not gteam.is_staff():
                                 st.button("Trainers", icon=":material/groups:", key="mob_acct_trainers",
                                           on_click=open_settings, args=("Trainers",), use_container_width=True)
-                                st.button("Check-in devices", icon=":material/qr_code_scanner:",
+                                st.button("Door access devices", icon=":material/qr_code_scanner:",
                                           key="mob_acct_devices", on_click=open_settings,
                                           args=("Door access devices",), use_container_width=True)
                                 st.button("Preferences", icon=":material/tune:", key="mob_acct_prefs",
