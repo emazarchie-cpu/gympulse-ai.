@@ -6131,8 +6131,8 @@ def render_dashboard(supabase, gym_id, assess_fn, greeting, user_name, business_
             <h4>Register your members</h4>
             <p>Add each member with a photo, contact details and goal in Member Management.</p></div>
           <div class="lp-stepcard"><div class="lp-num">02</div>
-            <h4>Add their activity</h4>
-            <p>Enter visits and renewal timing, or import a CSV from the Risk Radar.</p></div>
+            <h4>Connect door access</h4>
+            <p>Set up supported facial-recognition, fingerprint and card readers. Every authorised entry updates attendance automatically.</p></div>
           <div class="lp-stepcard"><div class="lp-num">03</div>
             <h4>Reach out early</h4>
             <p>See who is drifting away and follow up from the Action Centre.</p></div>
