@@ -5957,12 +5957,8 @@ def render_settings(supabase, owner_id, gym_id, log_out):
 
     if section == "Door access devices":
         st.markdown("**Access methods**")
-        st.caption("Face · Fingerprint · Membership card/RFID · Live QR. Offline access uses the last synchronised permissions.")
-        try:
-            import gympulse_scanstation as _gscan
-            _gscan.render_setup(supabase, gym_id)
-        except Exception:
-            pass
+        st.caption("Face · Fingerprint · Bluetooth phone access (Hikvision SDK integration pending).")
+        st.caption("Live control: terminal → GymPulse AI decision → terminal unlocks or denies entry. The Hikvision bridge handles this connection.")
         st.divider()
         import gympulse_door as _gdoor
         _gdoor.render_settings(supabase, gym_id)
@@ -5981,23 +5977,20 @@ FAQS = [
          "Add each member's plan, fee and membership end date, then connect the gym's door hardware. "
          "Door events keep attendance history up to date and feed the Risk Radar. Historical visits can be imported."),
         ("Does it work on a phone or tablet?",
-         "Yes. GymPulse AI works in any modern browser on a laptop, tablet or phone. A supported tablet can also "
-         "run the optional connected QR Door Station."),
+         "Yes. GymPulse AI works in any modern browser on a laptop, tablet or phone."),
         ("Is my gym's data separate from other gyms?",
          "Yes. Every account has its own workspace, and you only ever see your own members."),
     ]),
     ("Smart door access", [
         ("How does automated door access work?",
          "GYMPULSE AI checks a member's membership and the gym's door rules before allowing entry. "
-         "Supported Hikvision terminals can use facial recognition, fingerprint or a linked card."),
+         "With remote verification configured, the terminal sends an authentication event through the local bridge. GymPulse AI checks the member's current status and returns an allow or deny decision to the terminal. Face recognition and fingerprint are supported; Bluetooth phone access depends on Hikvision's third-party SDK/API integration."),
         ("What happens when a membership expires?",
          "The door can deny entry after the configured grace period. The member is shown the reason, "
          "and the gym can send an automatic renewal message."),
         ("Can door access work without internet?",
          "With the Hikvision door bridge configured, the terminal uses its locally synchronised member "
          "and access data while offline. Offline events sync when the connection returns."),
-        ("Can members use a card or key fob?",
-         "Yes. Link a member's card or key-fob credential in Door access and use a compatible reader."),
         ("What are drop-off alerts?",
          "When a member who usually visits regularly stops coming, or still comes but much less while their plan is current (quietly slipping), they appear under Drop-off alerts. "
          "Alerts start once a member has about four visits across the last eight weeks."),

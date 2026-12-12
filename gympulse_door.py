@@ -157,32 +157,22 @@ def render_settings(supabase, gym_id):
         st.info(SQL_HINT)
         return
     key = device_key(supabase, gym_id)
-    st.caption("Checks membership and door rules. Every approved entry is recorded as a check-in. Automatic unlocking needs a compatible reader, electric lock and relay.")
+    st.caption("Hikvision terminal → GymPulse AI checks the member and current door rules → GymPulse AI returns allow or deny to the terminal. The terminal releases the lock only when GymPulse AI approves.")
     c1, c2 = st.columns(2)
     enabled = c1.toggle("Door access on", value=cfg["enabled"], key="door_on",
                         help="Off: devices and the door screen only record visits, and nobody is stopped.")
     grace = c2.number_input("Grace days after a plan ends", 0, 30, cfg["grace_days"], key="door_grace",
                             help="Members whose plan ended up to this many days ago still get in. 0 means none.")
-    opener = st.text_input("Door opener link (optional)", value=cfg["opener_url"], key="door_opener",
-                           placeholder="https://… the link that releases your lock",
-                           help="When a member is let in, GymPulse calls this link to open the door. Smart relays "
-                                "(for example Shelly) give you one in their app. Must start with https://.")
-    live_only = st.toggle("Only accept the live code from the member app (no screenshots)",
-                          value=cfg.get("live_qr_only", False), key="door_live_only",
-                          help="Rejects saved or printed QR codes at the connected Scan Station. Face, fingerprint and card access are unaffected.")
     renew = st.toggle("Send the renewal message to members stopped because their plan expired",
                       value=cfg["renew_message"], key="door_renew",
                       help="Sends the member a payment link by WhatsApp or email, at most once a day.")
     rules = _rules_controls(cfg)
     if st.button("Save door settings", type="primary", key="door_save"):
-        if opener.strip() and not opener.strip().lower().startswith("https://"):
-            st.error("The door opener link must start with https://.")
-        elif rules and rules.get("owes_stop_from") is not None and rules["owes_stop_from"] < rules["owes_warn_from"]:
+        if rules and rules.get("owes_stop_from") is not None and rules["owes_stop_from"] < rules["owes_warn_from"]:
             st.error("The stop amount must be the same as or more than the warn amount.")
         else:
             row = {"gym_id": gym_id, "enabled": bool(enabled), "grace_days": int(grace),
-                   "opener_url": opener.strip() or None, "renew_message": bool(renew),
-                   "live_qr_only": bool(live_only),
+                   "renew_message": bool(renew),
                    "updated_at": datetime.utcnow().isoformat() + "Z"}
             if rules:
                 row.update(rules)
@@ -193,27 +183,16 @@ def render_settings(supabase, gym_id):
                                                      not cfg["rules_on"] else ""))
             except Exception:
                 st.error("Couldn't save. Run sql/phase58_door_rules.sql in Supabase for door rules.")
-    if cfg["opener_url"] and st.button("Test the door opener", key="door_test_btn"):
-        st.success("The door opener answered.") if open_door(cfg["opener_url"]) else \
-            st.error("The door opener didn't answer. Check the link and that the relay is online.")
-
-    if key:
-        st.markdown("**Door screen**")
-        st.caption("Use on a door-side card or key-fob reader. Keep this private.")
-        st.code(screen_url(key), language="text")
-        with st.expander("For door controllers that call a web address"):
-            st.caption("The controller sends a member code and receives OPEN or DENY.")
-            st.code(controller_url(key), language="text")
-
-    with st.expander("Which door hardware?"):
+    with st.expander("Access methods"):
         st.markdown(
-            "- **Face/fingerprint:** supported Hikvision terminal.\n"
-            "- **Card/key fob:** compatible reader linked to the member.\n"
+            "- **Face recognition:** supported Hikvision terminal.\n"
+            "- **Fingerprint:** supported Hikvision terminal with the fingerprint module fitted.\n"
+            "- **Bluetooth phone access:** pending Hikvision third-party SDK/API approval and integration.\n"
+            "- **Live authorisation:** the terminal sends the authentication event to the local bridge; the bridge asks GymPulse AI for a current allow/deny decision and returns it to the terminal.\n"
             "- **Emergency exit:** must work independently of GymPulse AI.")
     if key:
         _render_hikvision(supabase, gym_id, key)
     _render_consent(supabase, gym_id)
-    _render_cards(supabase, gym_id)
     _render_log(supabase, gym_id)
 
 
