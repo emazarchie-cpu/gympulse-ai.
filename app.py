@@ -2604,11 +2604,6 @@ try:
         gbill.render_banner(supabase, st.session_state.get("gym_id"))
         if st.session_state.get("gym_id") and st.session_state.get("current_page") in ("Dashboard", "Member Management"):
             gbill.render_limit_banner(supabase, st.session_state.get("gym_id"))
-            try:
-                import gympulse_sidebyside as gsbs
-                gsbs.render_banner(supabase, st.session_state.get("gym_id"))
-            except Exception:
-                pass
     if page not in gbill.ALWAYS_OPEN and gbill.must_lock(supabase, st.session_state.get("gym_id")):
         page = "Subscription"
     elif not gbill.page_allowed(supabase, st.session_state.get("gym_id"), page):
@@ -2743,7 +2738,7 @@ elif page == "Member Management":
             gwv.render_new_member(supabase, gym_id, st.session_state["mm_new_member"])
         # Member tools: one tidy row of cards; the chosen one opens underneath
         _MM_TOOLS = [
-            ("import", ":material/upload_file:", "Import members", "From GymMaster, Excel or any software"),
+            ("import", ":material/upload_file:", "Import members", "Bring your existing member records into GYMPULSE AI"),
             ("waivers", ":material/contract:", "Agreements & waivers", "Every member signs once"),
             ("signup", ":material/qr_code_2:", "Sign-up link & QR", "Members add their own details"),
             ("app", ":material/smartphone:", "Member app", "Renew, check in, book and message you"),
