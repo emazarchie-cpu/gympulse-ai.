@@ -90,7 +90,7 @@ html body .stApp [data-testid="InputInstructions"] { display: none !important; }
 def _focus_input():
     import streamlit.components.v1 as components
     components.html("""<script>
-      const f = () => { const i = window.parent.document.querySelector('input[aria-label="Member code"]');
+      const f = () => { const i = window.parent.document.querySelector('input[aria-label="Membership card / key-fob credential"]');
                         if (i && window.parent.document.activeElement !== i) i.focus(); };
       f(); setInterval(f, 1500);
     </script>""", height=0)
@@ -171,8 +171,8 @@ def render_settings(supabase, gym_id):
                                 "(for example Shelly) give you one in their app. Must start with https://.")
     live_only = st.toggle("Only accept the live code from the member app (no screenshots)",
                           value=cfg.get("live_qr_only", False), key="door_live_only",
-                          help="The member app's door code changes every 30 seconds. With this on, saved or printed "
-                               "codes are refused at the door screen and QR readers; cards, fobs, face and finger "
+                          help="The member app's live door credential changes every 30 seconds. With this on, saved or printed "
+                               "codes are refused at the connected QR Door Station; cards, fobs, face and finger "
                                "still work. Hikvision terminals use face, finger and card, so they're not affected.")
     renew = st.toggle("Send the renewal message to members stopped because their plan expired",
                       value=cfg["renew_message"], key="door_renew",
