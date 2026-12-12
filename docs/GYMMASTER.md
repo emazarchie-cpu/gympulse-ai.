@@ -2,9 +2,7 @@
 
 Members page, two ways:
 
-1. **Bring your members in: import from your previous gym software, Excel or any software.** This takes a CSV or Excel export from:
-   - your previous gym software, Mindbody, Glofox or Spark;
-   - Excel or Google Sheets, or any other list.
+1. **Bring your members in:** upload a CSV or Excel export from your current gym-management system, Excel, Google Sheets or another member register.
 
    Pick where your members are now to see how to export. It handles up to **20,000 members per file**, saved in batches of 500, so 5,000 members take seconds.
 2. **Member sign-up link and QR code.** Share one link (WhatsApp) or print the QR code (front desk), and members fill in their own name, phone, email, goal and age, with consent. New sign-ups appear in the member list, marked "joined via link". Add their plan on the Risk Radar. The owner can switch the link off or make a new one. Needs `sql/phase14_member_signup.sql`.
@@ -24,9 +22,9 @@ Large gyms: member lists, activity, plays and payments now load page by page, so
    - Last Visit (if available)
 3. Choose **Export to CSV** and upload the file. Excel files work too.
 
-your previous gym software lets each gym choose its own columns, so headings differ. That's fine:
+Gym-management systems use different column names. That's fine:
 - GymPulse guesses each column from common names, and you can change any guess before importing.
-- Each your previous gym software membership name (e.g. "12 Month Membership", "Monthly Gold") is matched to a GymPulse plan, and you can change those too. The price is converted to a monthly fee.
+- Each membership name in the export (e.g. "12 Month Membership", "Monthly Gold") is matched to a GymPulse plan, and you can change those too. The price is converted to a monthly fee.
 
 ## What happens on import
 - **New members are created** with their name, email and phone. Their age is worked out from the date of birth, if the file has one.
@@ -34,7 +32,7 @@ your previous gym software lets each gym choose its own columns, so headings dif
 - **Last visit is recorded as a check-in**, so the Risk Radar starts with real data.
 - **Members already in GymPulse** are matched by email, then phone, then name, and updated rather than duplicated. You can untick updating.
 - Duplicate rows in the file are imported once.
-- If the database requires a field your previous gym software doesn't export (age, weight or height), a neutral placeholder is used and you're told, so you can fix it on the member's profile.
+- If the database requires a field the export doesn't include (age, weight or height), a neutral placeholder is used and you're told, so you can fix it on the member's profile.
 - Up to 3,000 members per file. Import more in batches.
 
 **After import:** GYMPULSE AI becomes the primary system for member records, check-ins, payments, renewals and retention workflows. Staff can record visits using front-desk or QR check-in. Keep the original export as an archive while your team completes the transition.
@@ -53,11 +51,11 @@ Photos are resized to a small JPEG (192px) before saving. The import also brings
 
 Drop everything into one box: the member list (CSV or Excel), a visit / attendance history export, and a ZIP of photos, or one ZIP containing all of them. GymPulse AI:
 
-- works out which file is the member list and which is visit history, and which software it came from;
-- shows one summary, e.g. "1,240 members · 1,198 with plans · 18,400 past visits · 312 photos found · 6 duplicates merged", with a plan table (plan name in the old software → GymPulse plan type, members, active, ended);
+- works out which file is the member list and which is visit history, and what type of data it contains;
+- shows one summary, e.g. "1,240 members · 1,198 with plans · 18,400 past visits · 312 photos found · 6 duplicates merged", with a plan table (original plan name → GYMPULSE AI plan type, members, active, ended);
 - merges duplicate rows (e.g. one row per membership), keeping the newest membership;
 - keeps each member's original plan name, member number, start date, last renewal and last payment;
-- brings over the full visit / check-in history (up to 300,000 visits), so visit counts, "days since last visit" and the Risk Radar carry on from the old software; importing the same file twice never doubles visits;
+- brings over the full visit / check-in history (up to 300,000 visits), so visit counts, "days since last visit" and the Risk Radar starts with the imported visit history; importing the same file twice never doubles visits;
 - logs each import with an **Undo** button (removes the members that import created, with their plans and visits).
 
 Column and plan matching is automatic; "Review the matching" shows and changes it. Run `sql/phase16_import.sql` once for plan names, member numbers and undo (the import works without it).
