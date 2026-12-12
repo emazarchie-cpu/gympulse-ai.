@@ -1,8 +1,7 @@
-"""GymPulse AI · Bring members in from any software or spreadsheet.
+"""GYMPULSE AI · Import existing members from any software or spreadsheet.
 
-Works with GymMaster, Mindbody, Glofox, Spark, Excel / Google Sheets or any
-CSV: each system names its columns differently (and GymMaster lets every gym
-pick its own), so the importer:
+The importer accepts standard CSV and Excel exports. Each system names its
+columns differently, so it:
   1. reads the CSV or Excel file (up to 20,000 members),
   2. guesses which column is which from common headings and lets the owner
      correct any guess,
@@ -24,7 +23,7 @@ import streamlit as st
 import gympulse_workspaces as gw
 
 NONE = "(not in file)"
-FIELDS = [  # key, label, common GymMaster/other headings (lowercase, spaces normalised)
+FIELDS = [  # key, label, common member-data headings (lowercase, spaces normalised)
     ("first", "First name", ["first name", "firstname", "first", "given name", "forename"]),
     ("last", "Surname", ["surname", "last name", "lastname", "family name", "last"]),
     ("name", "Full name (if one column)", ["name", "full name", "member name", "member", "fullname", "client name",
@@ -69,15 +68,8 @@ FIELDS = [  # key, label, common GymMaster/other headings (lowercase, spaces nor
                              "image url", "picture url", "profile photo"]),
 ]
 SOURCES = {
-    "GymMaster": "In GymMaster open **Reports**, run a member list or memberships report, use **Add Column** to "
-                 "include First Name, Surname, Email, Mobile, Membership, Start Date, Expiry Date, Price and Last "
-                 "Visit, then **Export to CSV**. Leaving GymMaster? Its cancellation step also offers a full data export.",
-    "Mindbody": "In Mindbody open **Reports → Client lists** (or Memberships), include name, email, phone, "
-                "membership and expiration date, then **Export → Excel/CSV**.",
-    "Glofox": "In Glofox open **Members**, filter to active members, and use **Export** (CSV). Include membership "
-              "name and expiry date.",
-    "Spark / other gym software": "Look for **Reports** or **Members → Export** and download a CSV with name, email, "
-                                  "phone, membership and end date. Most systems have this.",
+    "Other gym software": "Open **Members** or **Reports**, export your member list as CSV or Excel, and include "
+                          "name, email, phone, membership, start date, expiry date, price and last visit where available.",
     "Excel or Google Sheets": "Use one row per member with columns such as Name, Phone, Email, Plan, Start date, "
                               "End date and Amount. In Google Sheets: **File → Download → CSV**.",
     "Paper register or WhatsApp list": "Type the list into Excel or Google Sheets (Name, Phone, Plan, End date is "
@@ -866,12 +858,10 @@ def read_uploads(files):
 def detect_source(columns, names=()):
     """A friendly guess at where the file came from, for the summary."""
     text = " ".join(_norm(c) for c in columns) + " " + " ".join(n.lower() for n in names)
-    if "gymmaster" in text or ("surname" in text and "expiry date" in text):
-        return "GymMaster"
-    if "mindbody" in text or "client id" in text or "pricing option" in text:
-        return "Mindbody"
-    if "glofox" in text:
-        return "Glofox"
+    if "gymmaster" in text or "mindbody" in text or "glofox" in text:
+        return "Existing gym software"
+    if "surname" in text and "expiry date" in text:
+        return "Existing gym software"
     return "your file"
 
 
@@ -882,19 +872,15 @@ def _pick(store, wkey, default, options):
 
 
 def render_gymmaster_import(supabase, gym_id):
-    gw.intro("Bring your members in", ":material/upload_file:",
-             "Drop in the export from GymMaster, Mindbody, Glofox, Excel or any list, from 10 members to 20,000. "
-             "Plans, visits and photos come with them, so everything carries on where your old software left off.")
+    gw.intro("Bring your members into GYMPULSE AI", ":material/upload_file:",
+             "Import your existing member list, plans, visit history and photos from a CSV or Excel file. "
+             "Once imported, manage your gym's daily operations directly in GYMPULSE AI.")
     flash = st.session_state.pop("gm_flash", None)
     if flash:
         st.success(flash)
     errs = st.session_state.pop("gm_errors", None)
     if errs:
         st.error("These rows were not imported:\n\n" + "\n".join(f"- {e}" for e in errs[:20]))
-    import gympulse_switchkit as gsk
-    gsk.render_check()
-    import gympulse_sidebyside as gsbs
-    gsbs.render_panel(supabase, gym_id)
     _render_recent(supabase, gym_id)
 
     with st.popover("How do I export my members?", icon=":material/help:"):
