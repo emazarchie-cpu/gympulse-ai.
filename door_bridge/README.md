@@ -24,7 +24,7 @@ When a member renews, the terminal knows within a few minutes, once the internet
    the router.
 
 ## Step 1: Download the files
-In GymPulse AI, go to **Settings → Check-in devices → Door access → Hikvision terminals**.
+In GymPulse AI, go to **Settings → Door access devices → Door access → Hikvision terminals**.
 Download all 3 files and put them in one folder on the computer:
 - `gympulse_hikvision_bridge.py` (the bridge)
 - `bridge_config.json` (your settings, with your door link already in it)
