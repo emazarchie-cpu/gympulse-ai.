@@ -5956,15 +5956,8 @@ def render_settings(supabase, owner_id, gym_id, log_out):
                  "Preferences saved.")
 
     if section == "Door access devices":
-        st.markdown("**Automated door access methods**")
-        st.write(
-            "- **Primary:** Hikvision facial-recognition terminals verify the member and request door access.\n"
-            "- **Biometric backup:** fingerprint recognition on supported Hikvision terminals.\n"
-            "- **Credential backup:** membership cards and RFID/key fobs linked to the member.\n"
-            "- **Connected Scan Station:** an optional live-QR station connected to the same door rules and lock "
-            "workflow; it is not a standalone attendance kiosk.\n"
-            "- **Offline access:** the local Hikvision bridge and terminal enforce the last synchronised membership "
-            "and door rules when the internet is unavailable.")
+        st.markdown("**Access methods**")
+        st.caption("Face · Fingerprint · Membership card/RFID · Live QR. Offline access uses the last synchronised permissions.")
         try:
             import gympulse_scanstation as _gscan
             _gscan.render_setup(supabase, gym_id)
