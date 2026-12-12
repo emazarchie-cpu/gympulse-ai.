@@ -1,9 +1,9 @@
-# Bringing members into GymPulse AI
+# Importing existing members into GYMPULSE AI
 
 Members page, two ways:
 
-1. **Bring your members in: import from GymMaster, Excel or any software.** This takes a CSV or Excel export from:
-   - GymMaster, Mindbody, Glofox or Spark;
+1. **Bring your members in: import from your previous gym software, Excel or any software.** This takes a CSV or Excel export from:
+   - your previous gym software, Mindbody, Glofox or Spark;
    - Excel or Google Sheets, or any other list.
 
    Pick where your members are now to see how to export. It handles up to **20,000 members per file**, saved in batches of 500, so 5,000 members take seconds.
@@ -13,8 +13,8 @@ Large gyms: member lists, activity, plays and payments now load page by page, so
 
 ## Import details
 
-## How to export from GymMaster
-1. In GymMaster, open **Reports** and run a member report (a member list or memberships report).
+## How to export from your previous gym software
+1. In your previous gym software, open **Reports** and run a member report (a member list or memberships report).
 2. Use **Add Column** to include the columns you have from this list:
    - First Name, Surname
    - Email, Mobile
@@ -24,9 +24,9 @@ Large gyms: member lists, activity, plays and payments now load page by page, so
    - Last Visit (if available)
 3. Choose **Export to CSV** and upload the file. Excel files work too.
 
-GymMaster lets each gym choose its own columns, so headings differ. That's fine:
+your previous gym software lets each gym choose its own columns, so headings differ. That's fine:
 - GymPulse guesses each column from common names, and you can change any guess before importing.
-- Each GymMaster membership name (e.g. "12 Month Membership", "Monthly Gold") is matched to a GymPulse plan, and you can change those too. The price is converted to a monthly fee.
+- Each your previous gym software membership name (e.g. "12 Month Membership", "Monthly Gold") is matched to a GymPulse plan, and you can change those too. The price is converted to a monthly fee.
 
 ## What happens on import
 - **New members are created** with their name, email and phone. Their age is worked out from the date of birth, if the file has one.
@@ -34,10 +34,10 @@ GymMaster lets each gym choose its own columns, so headings differ. That's fine:
 - **Last visit is recorded as a check-in**, so the Risk Radar starts with real data.
 - **Members already in GymPulse** are matched by email, then phone, then name, and updated rather than duplicated. You can untick updating.
 - Duplicate rows in the file are imported once.
-- If the database requires a field GymMaster doesn't export (age, weight or height), a neutral placeholder is used and you're told, so you can fix it on the member's profile.
+- If the database requires a field your previous gym software doesn't export (age, weight or height), a neutral placeholder is used and you're told, so you can fix it on the member's profile.
 - Up to 3,000 members per file. Import more in batches.
 
-**Live check-ins:** GymPulse AI runs side by side with GymMaster. Each gym gets a private link (Member Management → Import → Running side by side → Automatic check-ins from GymMaster) to paste into GymMaster's **Settings → Integrations → Webhook Manager**; every GymMaster check-in then comes across as it happens (`supabase/functions/gymmaster-webhook`, `sql/phase39_gymmaster_checkins.sql`). Members and plans still come from an export: re-upload one weekly to add new members and renewals.
+**After import:** GYMPULSE AI becomes the primary system for member records, check-ins, payments, renewals and retention workflows. Staff can record visits using front-desk or QR check-in. Keep the original export as an archive while your team completes the transition.
 
 ## Photos
 
