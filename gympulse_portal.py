@@ -179,8 +179,7 @@ def send_link(sc, member, gym_name, force=False):
     email = gw._text(member.get("email")).strip()
     if "@" in email:
         body = (f'<p>Hi {ge.esc(first)},</p><p>Here is your private link to your <b>{ge.esc(gym_name)}</b> membership '
-                "page: renew your plan, view your membership and use the connected QR Door Station if your gym has enabled it. "
-                "classes.</p>" + ge.button("Open my membership", url)
+                "page: renew your plan, view your membership, see your visits and rewards, and use the connected QR Door Station if your gym has enabled it.</p>" + ge.button("Open my membership", url)
                 + "<p style='color:#6B7686;font-size:13px'>Keep this link to yourself: it opens your page without a "
                   "password. Tip: open it on your phone and choose <b>Add to Home Screen</b>.</p>")
         text = (f"Hi {first},\n\nYour private link to your {gym_name} membership page:\n{url}\n\n"
