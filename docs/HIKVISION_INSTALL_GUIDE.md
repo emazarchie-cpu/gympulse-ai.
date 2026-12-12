@@ -128,7 +128,7 @@ Create `C:\GymPulse`. Everything for the door goes in here.
 
 ### 5.1 Download
 1. On the gym computer, log in to GymPulse AI as the **owner**.
-2. Go to **Settings → Check-in devices → Door access**. Switch door access on if it isn't already.
+2. Go to **Settings → Door access devices → Door access**. Switch door access on if it isn't already.
 3. Open **Hikvision terminals (fingerprint, face or card)**.
 4. Download all 3 files into `C:\GymPulse`:
    - **Bridge program**: `gympulse_hikvision_bridge.py`
@@ -238,7 +238,7 @@ Network profile type → Private**.
 GymPulse AI has already put every current member on the terminal by name, with their member code as the
 **Employee No.** and their paid-until date. You only add the face, finger or card.
 
-Only for members who agreed: **GymPulse AI → Settings → Check-in devices → Door access → Face and fingerprint
+Only for members who agreed: **GymPulse AI → Settings → Door access devices → Door access → Face and fingerprint
 consent**.
 
 1. On the terminal (or in its web page, or iVMS-4200), open **User** (or **Person Management**).
