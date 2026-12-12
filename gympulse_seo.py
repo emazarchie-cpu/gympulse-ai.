@@ -28,7 +28,7 @@ INDEXNOW_KEY = os.environ.get("INDEXNOW_KEY") or "f848cdbe83c604ffcb8a19b72cf7f5
 INDEXNOW_URL = "https://api.indexnow.org/indexnow"
 GOOGLE_VERIFY = os.environ.get("GOOGLE_SITE_VERIFICATION", "").strip()
 NAME = "GYMPULSE AI"
-TITLE = "GYMPULSE AI | Gym Retention, Communications & Operations"
+TITLE = "GYMPULSE AI | Member Retention and Operating Management Software"
 DESCRIPTION = ("GYMPULSE AI helps Nigerian gyms manage members, check-ins, payments and renewals, spot "
                "churn risk, and organise member campaigns and follow-ups. Works alongside existing gym tools. "
                "Try every feature free for 30 days.")
