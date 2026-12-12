@@ -942,15 +942,6 @@ def _home(sc, m, gym_name, prof):
         _gma.watch_checkin(m, gym_name)
     except Exception:
         pass
-    if not live_only:
-        try:
-            import gympulse_door as _gdoor
-            st.download_button("Save my door pass", _gdoor.door_pass_png(m.get("full_name"), gym_name, code),
-                               f"door-pass-{code}.png", "image/png", use_container_width=True,
-                               icon=":material/download:", key="mp2_door_pass")
-            st.caption("Saves a picture of your code to your phone, for when you have no internet.")
-        except Exception:
-            pass
     try:
         import gympulse_door as _gdoor
         _gdoor.render_member_consent(sc, m)
