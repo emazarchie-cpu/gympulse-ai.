@@ -159,6 +159,65 @@ def _ok(status, reply):
     return 200 <= status < 300 and str(reply.get("statusCode", 1)) == "1"
 
 
+def isapi_xml(term, method, path, xml=None, timeout=6):
+    """Return (HTTP status, raw XML/text) for an ISAPI request."""
+    url = f"http://{term['ip']}{path}"
+    pm = urllib.request.HTTPPasswordMgrWithDefaultRealm()
+    pm.add_password(None, f"http://{term['ip']}/", term.get("user", "admin"), term.get("password", ""))
+    opener = urllib.request.build_opener(urllib.request.HTTPDigestAuthHandler(pm))
+    data = xml.encode("utf-8") if xml is not None else None
+    headers = {"Content-Type": "application/xml"} if data is not None else {}
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
+    try:
+        with opener.open(req, timeout=timeout) as response:
+            return response.status, response.read().decode("utf-8", "ignore")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "ignore")
+    except Exception as e:
+        log.warning("Terminal %s door parameters unavailable (%s)", term.get("ip", "?"), e)
+        return 0, ""
+
+
+def set_open_duration_xml(raw_xml, seconds):
+    """Change only DoorParam.openDuration, preserving the terminal's other settings."""
+    seconds = int(seconds)
+    if seconds not in (2, 3):
+        raise ValueError("unlock_duration_seconds must be 2 or 3")
+    updated, count = re.subn(
+        r"(<openDuration(?:\\s[^>]*)?>)\\s*[^<]*\\s*(</openDuration>)",
+        lambda match: match.group(1) + str(seconds) + match.group(2),
+        raw_xml,
+        count=1,
+        flags=re.IGNORECASE,
+    )
+    if count != 1:
+        raise ValueError("The terminal response did not contain a supported <openDuration> field")
+    return updated
+
+
+def configure_unlock_duration(term):
+    """Set the terminal's relay-unlock window. Physical door closing remains a hardware function."""
+    seconds = int(CFG.get("unlock_duration_seconds", 3))
+    try:
+        status, current = isapi_xml(term, "GET", "/ISAPI/AccessControl/Door/param/1")
+        if not 200 <= status < 300 or not current.strip():
+            log.warning("Terminal %s: couldn't read Door 1 parameters; set Open Duration manually", term["ip"])
+            return False
+        updated = set_open_duration_xml(current, seconds)
+        if updated == current:
+            log.info("Terminal %s: Door 1 unlock duration already %d seconds", term["ip"], seconds)
+            return True
+        status, reply = isapi_xml(term, "PUT", "/ISAPI/AccessControl/Door/param/1", xml=updated)
+        if 200 <= status < 300:
+            log.info("Terminal %s: Door 1 unlock duration set to %d seconds", term["ip"], seconds)
+            return True
+        log.warning("Terminal %s: couldn't set unlock duration (%s); set Open Duration manually",
+                    term["ip"], reply[:180])
+    except (TypeError, ValueError) as e:
+        log.warning("Terminal %s: invalid unlock-duration configuration (%s)", term.get("ip", "?"), e)
+    return False
+
+
 # ------------------------------------------------------------------ sync mode: paid-until dates on the terminal
 STATE_FILE = os.path.join(HERE, "sync_state.json")
 ROSTER_FILE = os.path.join(HERE, "roster_cache.json")       # the member list, for the staff page offline
@@ -966,6 +1025,9 @@ def main():
     if "door-access?key=" not in CFG.get("gympulse_link", ""):
         sys.exit("Put your GymPulse door link in bridge_config.json (Settings -> Check-in devices -> Door access).")
     port = int(CFG["listen_port"])
+    CFG.setdefault("unlock_duration_seconds", 3)
+    for term in CFG["terminals"]:
+        configure_unlock_duration(term)
     threading.Thread(target=sync_loop if CFG["mode"] != "remote" else roster_loop, daemon=True).start()
     threading.Thread(target=send_loop, daemon=True).start()        # entries and staff openings
     if CFG.get("public_key"):
