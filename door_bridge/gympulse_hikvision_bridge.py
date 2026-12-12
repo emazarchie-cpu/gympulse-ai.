@@ -6,15 +6,16 @@ Hikvision terminals. Python 3.8+ only, nothing to install.
 
 Two ways of working ("mode" in bridge_config.json):
 
-  "sync" (recommended, keeps working when the internet drops)
+  "sync" (terminal-cached membership dates; not live GymPulse authorisation)
     Every few minutes the bridge downloads each member's paid-until date from GymPulse AI and writes it onto
     the terminal, adding new members by name and member code. The terminal then decides by itself: paid
     members open the door, expired ones are refused, with or without internet. Staff only scan the member's
     face, finger or card on the terminal once. Every entry is sent back to GymPulse AI as a check-in; entries
     made while the internet was down are kept in pending_events.json and sent when it's back.
 
-  "remote" (live check on every tap, needs internet)
-    The terminal asks the bridge on every tap ("remote verification"), and the bridge asks GymPulse AI.
+  "remote" (recommended for GymPulse-controlled access; needs internet)
+    The terminal sends each authentication event to the bridge using Remote Verification. The bridge asks GymPulse AI
+    to evaluate current membership and access rules, then returns an explicit allow/deny result to the terminal.
 
 Staff can also open the door from their phone on the gym's Wi-Fi, with no internet: open
 http://<this computer's IP>:8099/open and enter a staff PIN (set in "staff" below). They can open the door, or
@@ -28,7 +29,7 @@ profile). In sync mode the bridge creates these for you.
 Setup: see door_bridge/README.md. Settings live in bridge_config.json next to this file:
 {
   "gympulse_link": "https://<project>.supabase.co/functions/v1/door-access?key=<your device key>",
-  "mode": "sync",
+  "mode": "remote",
   "sync_minutes": 3,
   "listen_port": 8099,
   "terminals": [
@@ -66,7 +67,7 @@ def load_config():
         cfg = json.load(f)
     cfg.setdefault("listen_port", 8099)
     cfg.setdefault("when_offline", "deny")
-    cfg.setdefault("mode", "sync")
+    cfg.setdefault("mode", "remote")
     cfg.setdefault("sync_minutes", 3)
     cfg.setdefault("terminals", [])
     return cfg
