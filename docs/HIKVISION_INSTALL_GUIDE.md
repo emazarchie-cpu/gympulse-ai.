@@ -99,6 +99,19 @@ This section is completed by GymPulse AI, not by the customer.
 - Confirm the door number/relay mapping with the installer.
 - Confirm the terminal's firmware exposes the required remote-verification settings and API/event behaviour.
 
+### 5.1.1 Short unlock window and automatic relocking
+
+The GymPulse AI bridge targets a **3-second unlock window** on Door 1 (configurable to 2 seconds). This is the time the lock relay is released after a successful authentication; it is not a promise that the physical door will close within 2–3 seconds.
+
+- The bridge reads `/ISAPI/AccessControl/Door/param/1`, changes only `openDuration`, and writes the existing Door 1 parameters back. Other door settings are preserved.
+- The default is `"unlock_duration_seconds": 3`. Set it to `2` in `bridge_config.json` if the installer confirms that two seconds gives members enough time to operate the door. Only 2 or 3 is accepted.
+- The setting is terminal-level, so it applies to successful face, fingerprint and supported Bluetooth authentication that actuates this same door relay. It does not implement Bluetooth credentials or proximity detection.
+- If the terminal rejects the ISAPI parameter update, set it on the device/web interface under **Access Control → Parameter Settings → Door Parameters → Open Duration**, then save. Hikvision documents an available range of 1–255 seconds; use 2–3 seconds only after a supervised test.
+- The installer must verify the door closer, door contact and **Lock Door when Door Closed** behaviour (where supported). The physical door must close fully and the lock must re-engage. Keep a separate door-open-timeout alarm for a door that is held open; do not confuse that alarm duration with the unlock window.
+- Test with real users and the actual lock. If the member cannot reliably open the door before the relay relocks, increase the setting rather than weakening safe access or egress.
+
+**Bluetooth proximity is separate:** target the closest reliable supported setting (approximately 30–60 cm if the terminal's Bluetooth workflow exposes that range). Do not use a 2-metre trigger for this installation. The exact range and background/locked-phone behaviour still require confirmation from Hikvision's supported SDK and real-device testing.
+
 ### 5.2 Remote verification configuration
 
 The DS-K1T673 Series User Manual describes **Remote Verification**: when a person authenticates, the terminal uploads the authentication information to a platform, which judges whether to open the door. It also documents related options such as verifying person type remotely, verifying the credential locally, remote-verification timeout and offline remote-verifying unlocking.
