@@ -1,8 +1,6 @@
 # GymPulse AI: rules for Claude
 
-GymPulse AI (GYMPULSE AI LTD, Calabar) is a **member retention platform for Nigerian gyms**. It works alongside
-GymMaster, Excel or whatever a gym already uses, or on its own for gyms that don't want to pay for two apps
-(check-ins, renewals and door access). Built with
+GYMPULSE AI (GYMPULSE AI LTD, Calabar) is **standalone member retention and operating management software for Nigerian gyms**. It manages members, check-ins, payments, renewals, staff workflows and retention in one primary platform. Existing member records can be imported from CSV or Excel. Built with
 Streamlit, Supabase (Frankfurt) and Render, with Paystack billing and the WhatsApp Cloud API.
 
 These rules always apply. The skills in `.claude/skills/` hold the detail for each kind of task.
