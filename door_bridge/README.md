@@ -46,15 +46,14 @@ Save the file. The passwords and PINs stay on this computer. They are never sent
 Open the terminal's web page (type its IP address in a browser) or use iVMS-4200.
 1. Find **HTTP Listening** (sometimes called *Event Alarm IP / Alarm Server*).
    Enter the computer's IP address and port **8099**. Press **Test**.
-2. Make sure **Remote Verification** is **off**. The terminal decides by itself.
+2. Enable **Remote Verification** for the configured door/person authentication flow. Configure the terminal's event destination to the bridge computer on port **8099**. The exact menu labels and callback/result settings vary by firmware; follow the DS-K1T673 series manual and verify the round-trip with the installer. Do not proceed if the terminal cannot return the bridge's decision.
 
 ## Step 4: Start the bridge
 Double-click `gympulse_hikvision_bridge.py`, or open a terminal in the folder and type:
 ```
 python3 gympulse_hikvision_bridge.py
 ```
-Within a minute it says **"updated … member(s)"**: every current member is now on the terminal, with
-their member code as the *Employee No.* and their paid-until date.
+The bridge starts listening for terminal authentication events and periodically refreshes the local member roster cache. In **remote** mode, the bridge does not make cached membership dates the authority for entry; it asks GymPulse AI for each online access decision.
 Keep it running. To start it by itself when the computer turns on, ask your installer to add it to
 *Task Scheduler* (Windows) or as a service (Linux).
 

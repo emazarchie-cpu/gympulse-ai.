@@ -116,7 +116,7 @@ The GymPulse AI bridge targets a **3-second unlock window** on Door 1 (configura
 
 The DS-K1T673 Series User Manual describes **Remote Verification**: when a person authenticates, the terminal uploads the authentication information to a platform, which judges whether to open the door. It also documents related options such as verifying person type remotely, verifying the credential locally, remote-verification timeout and offline remote-verifying unlocking.
 
-GymPulse AI should use this model for the online access decision wherever supported by the exact device firmware:
+The GymPulse AI bridge includes a remote-verification request/response path. Use this mode for the intended live access decision only after confirming the exact terminal firmware supports the callback and response round-trip:
 - Enable the terminal's remote-verification feature.
 - Configure the approved GymPulse AI verification endpoint/bridge destination using the integration instructions for the deployed version.
 - Configure the permitted person/credential types and timeout.
@@ -124,7 +124,7 @@ GymPulse AI should use this model for the online access decision wherever suppor
 - Test that an authenticated identity is sent to GymPulse AI and that the terminal waits for the explicit decision.
 - Verify allow opens the correct door and deny leaves it locked.
 
-**Important implementation boundary:** the repository currently contains an ISAPI bridge foundation and a local synchronisation mode. Its existing sync mode can let the terminal make local decisions from synchronised validity data; that is not the same as a live GymPulse AI decision for every entry. The remote-verification mode and its event/decision path must be verified and, where necessary, completed in the bridge before claiming that GymPulse AI checks every entry in real time. Do not silently describe the current sync mode as live cloud authorisation.
+**Implementation boundary:** the bridge has a remote-verification event handler: it extracts the terminal identity and serial number, asks the GymPulse AI door-access endpoint to evaluate the member, and returns the result through the ISAPI remoteCheck endpoint. This is code-level support, not proof of compatibility with every terminal firmware. The exact event payload, Remote Verification settings, response timing, retry behaviour and physical unlock must pass on the supplied DS-K1T673DBWFX-QR before describing the integration as commissioned. Sync mode remains a separate cached-date fallback and is not equivalent to live cloud authorisation.
 
 ### 5.3 Member and credential mapping
 
