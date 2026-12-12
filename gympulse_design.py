@@ -1034,7 +1034,7 @@ SHOWCASE = [
      "<b>12</b> friends invited this month", [
         ("chat", "Email & WhatsApp reminders", "Renewal reminders, missed-visit check-ins, welcome-backs, birthdays. By email now; WhatsApp is switching on this month."),
         ("users", "Bring-a-friend referrals", "Every member gets an invite link; rewards are tracked for you."),
-        ("shield", "HMO & corporate members", "QR check-in by HMO ID, visit reports and covers ending."),
+        ("shield", "HMO & corporate members", "Track covered members, visit history and cover end dates alongside door-access rules."),
         ("sliders", "Campaigns", "Branded emails with your logo for promos, classes and challenges."),
         ("target", "Loyalty & rewards", "Points for visits and renewals, rewards members actually want."),
         ("pulse", "Archie, your AI analyst", "Ask anything about your gym and get answers with the figures."),
@@ -1043,7 +1043,7 @@ SHOWCASE = [
      "Manage members, check-ins, payments and renewals directly in GYMPULSE AI, with predictive retention intelligence built in.",
      "<b>Live</b> check-ins in GYMPULSE AI", [
         ("users", "Your member list", "Name, phone, plan, fee and expiry date, imported once from any software."),
-        ("pulse", "Every check-in", "Recorded directly in GYMPULSE AI through front-desk or member QR check-in."),
+        ("pulse", "Every door entry", "Recorded automatically through connected facial, fingerprint, card and door-reader hardware."),
         ("download", "Payments and renewals", "Who paid and when, so a missed renewal is caught the same day."),
         ("upload", "Import in minutes", "Import existing member records, visit history and photos from CSV or Excel."),
         ("shield", "Staff logins", "Front desk and trainers see their follow-ups. Revenue stays with you."),
@@ -1053,7 +1053,7 @@ SHOWCASE = [
      "Members who train with a plan, see their progress and know the gym is quiet stay longer. Members get their "
      "own app with no download, and trainers see which of their clients are going quiet.",
      "<b>Today</b> · 4 sessions · 07:00 leg day", [
-        ("pulse", "Member app", "Renew, check-in code, visits, rewards, classes and messages."),
+        ("pulse", "Member app", "Membership, renewals, visits, rewards, classes and messages; live door credential for connected QR stations."),
         ("target", "Train tab", "Log sets, personal records, progress charts and today's workout."),
         ("gauge", "Gym now", "How busy the gym is right now, and the quietest times today."),
         ("user", "Trainer workspace", "Today's sessions, timetable, availability and their clients."),
@@ -1108,7 +1108,7 @@ def CONNECT_HTML(icon):
           <h4>One member database</h4><p>Manage member profiles, plans, expiry dates and attendance in one place. Import your existing records when you start.</p>
           <div class="lx-out">CSV and Excel import</div></div>
         <div class="lx-card"><div class="lx-num">OPERATIONS</div><div class="lx-ic">{icon('pulse')}</div>
-          <h4>Daily gym management</h4><p>Record front-desk and QR check-ins, manage payments and renewals, and organise staff workflows.</p>
+          <h4>Daily gym management</h4><p>Manage members, payments and renewals, connect door-access hardware and organise staff workflows.</p>
           <div class="lx-out">Your primary gym system</div></div>
         <div class="lx-card"><div class="lx-num">RETENTION</div><div class="lx-ic">{icon('check')}</div>
           <h4>Predictive retention</h4><p>Spot members whose attendance is slipping, understand the warning signs and take action before they cancel.</p>
@@ -1156,7 +1156,7 @@ def landing_sections(icon, bot_svg):
           <div class="lx-story"><b>Renewal watch:</b> 7 members renew in 30 days and are attending less.
             Together they pay ₦175k a month.</div></div>
         <div class="lx-card w2"><div class="lx-ic">{icon('check')}</div>
-          <h4>Front-desk check-in</h4><p>Search, tap, done. Each visit updates the Risk Radar straight away.</p></div>
+          <h4>Smart door access</h4><p>Verify members with facial recognition, fingerprint and card backup. Expired or restricted memberships are denied at the door.</p></div>
         <div class="lx-card w2"><div class="lx-ic">{icon('chat')}</div>
           <h4>Follow-ups that close</h4><p>Recommended, in progress, done, each with an outcome. One board, no lost tasks.</p></div>
         <div class="lx-card w2"><div class="lx-ic">{icon('shield')}</div>
@@ -1764,9 +1764,9 @@ def landing3_story(supabase=None):
         <div class="l3-h2 l3-serif" role="heading" aria-level="2">Retention is one part of running a gym well.</div>
         <p class="l3-sub">GYMPULSE AI brings member information and everyday operating workflows together, while helping your team act on signs of disengagement.</p>
         <div class="l3-cap-grid">
-          <div class="l3-cap"><b>Members and check-ins</b><p>Manage member records, QR check-ins, attendance history, plans and renewal dates.</p></div>
+          <div class="l3-cap"><b>Members and door access</b><p>Manage member records, membership dates and attendance from connected facial-recognition, fingerprint and card readers.</p></div>
           <div class="l3-cap"><b>Payments and renewals</b><p>Keep payment records and membership renewal activity organised, with online renewal options.</p></div>
-          <div class="l3-cap"><b>Member portal</b><p>Give members a personal page for membership details, visits, QR access, messages and available gym services.</p></div>
+          <div class="l3-cap"><b>Member portal</b><p>Give members a personal page for membership details, visits, messages and available gym services.</p></div>
           <div class="l3-cap"><b>Trainers and sessions</b><p>Organise trainer profiles, assigned clients, PT sessions and trainer results.</p></div>
           <div class="l3-cap"><b>Loyalty and engagement</b><p>Support member rewards, attendance streaks, referrals and engagement activities.</p></div>
           <div class="l3-cap"><b>Access integrations</b><p>Connect supported Hikvision access setups to membership status and check-in records. Hardware setup and testing are required.</p></div>
