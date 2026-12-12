@@ -93,8 +93,7 @@ html body .stApp.stApp .st-key-mp_tabs [role="tabpanel"] { padding-bottom: 96px;
 
 
 def app_on(prof):
-    """Does this gym use the GymPulse member app? Gyms whose members already have another app (for example
-    GymMaster's) switch it off in Member Management -> Member app. On unless switched off."""
+    """Does this gym use the GymPulse member app? Gyms whose members already have another member app switch it off in Member Management -> Member app. On unless switched off."""
     return dict(dict((prof or {}).get("settings") or {}).get("member_app") or {}).get("on", True) is not False
 
 
@@ -1477,7 +1476,7 @@ def render_owner(supabase, gym_id):
     on = app_on(prof)
     if st.session_state.get("role") != "staff":
         want = st.toggle("Use the GymPulse member app", value=on, key="mp_app_on",
-                         help="Switch off if your members already use another app, for example GymMaster's.")
+                         help="Switch off if your members already use a different member app.")
         if want != on:
             s = {**dict(prof.get("settings") or {}), "member_app": {"on": bool(want)}}
             owner_id = (st.session_state.get("auth_user") or {}).get("id") or prof.get("id")
