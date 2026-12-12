@@ -97,7 +97,7 @@ def _focus_input():
 
 
 def render_screen(supabase, key):
-    """Full-screen door page. Card, fob and QR readers type the code and press Enter."""
+    """Full-screen credential reader for compatible membership card and key-fob readers."""
     st.markdown(DOOR_CSS, unsafe_allow_html=True)
     gym = ""
     try:
@@ -105,7 +105,7 @@ def render_screen(supabase, key):
         gym = r if isinstance(r, str) else ""
     except Exception:
         gym = ""
-    gw._md(f'<div class="door-wrap"><div class="door-gym">{gw._esc(gym or "Door")} · scan your card or code</div></div>')
+    gw._md(f'<div class="door-wrap"><div class="door-gym">{gw._esc(gym or "Door")} · present your membership card or key fob</div></div>')
     last = st.session_state.get("door_last")
     if last and time.time() - last["t"] > 6:
         last = None
@@ -119,13 +119,13 @@ def render_screen(supabase, key):
         else:
             card = ("no", "Please see the front desk", gw._esc(last.get("reason") or "Not allowed in"))
     else:
-        card = ("idle", "Ready", "Hold your card, fob or QR code to the reader")
+        card = ("idle", "Ready", "Present your membership card or key fob to the reader")
     gw._md(f'<div class="door-wrap"><div class="door-card {card[0]}"><div class="door-big">{card[1]}</div>'
            f'<div class="door-sub">{card[2]}</div></div></div>')
     with st.form("door_form", clear_on_submit=True, border=False):
-        code = st.text_input("Member code", placeholder="Scan or type the member code",
+        code = st.text_input("Membership card / key-fob credential", placeholder="Present membership card or key fob",
                              label_visibility="collapsed")
-        go = st.form_submit_button("Check", use_container_width=True)
+        go = st.form_submit_button("Verify credential", use_container_width=True)
     _focus_input()
     if go and code.strip():
         try:
@@ -204,8 +204,8 @@ def render_settings(supabase, gym_id):
 
     if key:
         st.markdown("**Door screen**")
-        st.caption("Open this link on a tablet or small computer at the entrance, with a QR, card or fob reader "
-                   "plugged in. Keep it private: anyone with it can check members in.")
+        st.caption("Open this link on a door-side device connected to a compatible membership-card or key-fob reader. "
+                   "Keep it private: anyone with it can submit a door credential.")
         st.code(screen_url(key), language="text")
         with st.expander("For door controllers that call a web address"):
             st.caption("Set the controller to call this address with the member's code. It answers with "
@@ -214,15 +214,11 @@ def render_settings(supabase, gym_id):
 
     with st.expander("Which door hardware?"):
         st.markdown(
-            "- **Phone:** members open their QR code in the member app and hold it to a QR reader at the door. "
-            "Cheapest, and it works with the door screen today.\n"
-            "- **No phone:** a card or key fob, linked to the member below. Card readers work with the door screen "
-            "today.\n"
+            "- **Backup credential:** a membership card or key fob linked to the member. Compatible readers can submit "
+            "the credential to the door screen.\n"
             "- **Fingerprint or face:** a Hikvision face terminal is connected, and it works without internet (see "
             "Hikvision terminals below). For other brands, tell us the exact model before you buy.\n"
             "- **Leaving:** name a reader \"Exit\" and it always opens, for fire safety, and records who left.")
-        st.caption("Phone tap (NFC or Bluetooth, like some imported systems) needs that brand's own readers "
-                   "and app, and isn't connected yet.")
     if key:
         _render_hikvision(key)
     _render_consent(supabase, gym_id)
@@ -309,10 +305,10 @@ def _render_hikvision(key):
 
 
 # ------------------------------------------------------------------ face or fingerprint: consent first
-CONSENT_TEXT = ("You can use your face or fingerprint to open the gym door instead of a card or QR code. "
+CONSENT_TEXT = ("You can use your face or fingerprint to open the gym door instead of a membership card or key fob. "
                 "Your face or fingerprint is stored only on the gym's door terminal, not in GymPulse AI, and "
                 "is used only to let you in. You can withdraw at any time, and the gym will delete it from "
-                "the terminal. You can always use your QR code or a card instead.")
+                "the terminal. You can always use your linked membership card or key fob instead.")
 
 
 def consent_state(m):
@@ -388,8 +384,8 @@ def _render_consent(supabase, gym_id):
 
 def _render_cards(supabase, gym_id):
     with st.expander("Give a member a card or key fob"):
-        st.caption("Members can always use the QR code on their profile. For a card or fob, scan it into the "
-                   "box below to link it to the member.")
+        st.caption("Link a membership card or key fob to this member. Scan the credential with a compatible "
+                   "reader into the box below.")
         members, _ = gw.fetch_members(supabase, gym_id, archived=False, include_photo=False)
         if members.empty:
             st.info("Add members first.")
@@ -634,8 +630,7 @@ def live_code(member_id, key, at=None):
 
 
 def door_pass_png(name, gym, code):
-    """A phone-sized picture with the member's QR code: saved in their photos, it works on any phone,
-    even with no internet. The QR holds the member code, like the one on their profile."""
+    """Legacy static QR pass generator. Retained for backwards compatibility; not offered in the member UI."""
     import io
     import os
     import qrcode
