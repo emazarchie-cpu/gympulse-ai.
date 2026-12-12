@@ -1075,9 +1075,8 @@ def landing_showcase(icon):
           <div class="lx-show-sub">{sub}</div><div class="lx-feat">{items}</div></div></div>''')
     return f'''<div class="lx-sec" id="features">
       <div class="lx-kicker">Everything you need to keep members</div>
-      <div class="lx-h2">One retention platform. Every feature on every plan.</div>
-      <div class="lx-sub">Spot who's drifting, bring them back, and keep the rest coming, alongside the gym
-        software you already use. You only pay by the size of your gym.</div>
+      <div class="lx-h2">One operating platform. Every feature on every plan.</div>
+      <div class="lx-sub">Manage daily gym operations and member retention in one place. You only pay by the size of your gym.</div>
       <div class="lx-mosaic">
         <div class="ph big" style="background-image:url('PHhero.jpg')"><span>Your gym floor<em>every member scored daily</em></span></div>
         <div class="ph" style="background-image:url('PHlift.jpg')"><span>Strength<em>personal records</em></span></div>
@@ -1654,7 +1653,7 @@ def _l3_strip(pattern):
 
 
 def landing3_top(lockup_uri):
-    """Navigation, hero with one member's visit strip, and what GymPulse works alongside."""
+    """Navigation, hero with one member's visit strip, and the standalone gym operating platform."""
     return f"""
     <div class="l3">
       <div class="l3-nav"><a class="l3-brand" href="/" target="_self"><img src="{lockup_uri}" alt="GYMPULSE AI"></a>
