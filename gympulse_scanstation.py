@@ -175,9 +175,9 @@ def render_setup(supabase, gym_id):
     """Settings → Door access devices: configure an optional QR-based door reader."""
     st.markdown("**Connected QR Door Station (optional)**")
     st.caption("For gyms that want a QR-based door reader as an additional access method, place a tablet or spare phone on a stand at the entrance. "
-               "Members hold up the live QR in their member app (it changes every 30 seconds, so saved pictures and "
-               "screenshots are refused). Only members with an active membership get the green welcome; door rules, "
-               "plans and branch access all apply, and the visit is recorded.")
+               "Members hold up the live door credential in their member app (it changes every 30 seconds, so saved "
+               "pictures and screenshots are refused). The same membership, balance, plan and branch-access rules "
+               "as the other door readers apply; authorised entry is recorded.")
     st.caption("When connected to the Hikvision door bridge, the station follows the same door rules and opens the lock within about 2 "
                "seconds of a green scan, alongside face, fingerprint and card. Without one, add a smart relay's link as "
                "the Door opener link below.")
@@ -195,5 +195,5 @@ def render_setup(supabase, gym_id):
         return
     with st.popover("Open the Scan Station link", icon=":material/qr_code_scanner:"):
         st.caption("Open this link on the tablet itself, once, and allow the camera. Keep it private: it lets a device "
-                   "check members in for your gym.")
+                   "request door access and record entries for your gym.")
         st.code(station_link(key), language=None)
