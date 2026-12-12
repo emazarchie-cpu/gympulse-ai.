@@ -11,7 +11,7 @@ description: Voice, honesty and privacy rules for anything written or designed t
   No jargon ("churn", "SaaS", "webhook"), no hype, no emojis in pitches or formal emails.
 - Lead with the problem in their words: *"Most members don't cancel. They just stop coming."*
 - One clear next step: the 30-day free trial at usegympulseai.com, or a short demo.
-- When a gym already uses GymMaster, say GymPulse works **alongside** it; it doesn't replace it.
+- Position GYMPULSE AI as a standalone primary gym operating management platform, not an add-on or retention layer. Existing member records can be imported during onboarding.
 - Messages to a named prospect are short, friendly and specific; write them in the founder's voice and keep their
   own words when they supply them.
 
