@@ -1501,7 +1501,7 @@ def render_owner(supabase, gym_id):
         st.markdown("**Link for your members**")
         st.code(url, language=None)
         st.markdown("**Message for your WhatsApp group**")
-        st.code("Your membership is now on your phone 📱 Renew, see your check-in code, visits and rewards, and book "
+        st.code("Your membership is now on your phone 📱 Renew, view your door-access credential when your gym uses the connected QR Door Station, see visits and rewards, and book "
                 f"classes. Go to {gw.APP_URL.replace('https://', '')}, tap Member and sign in with your email (first time, "
                 f"we email you a code). Or open: {url}", language=None, wrap_lines=True)
     with c2:
