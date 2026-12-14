@@ -5957,7 +5957,7 @@ def render_settings(supabase, owner_id, gym_id, log_out):
 
     if section == "Door access devices":
         st.markdown("**Access methods**")
-        st.caption("Face · Fingerprint · Bluetooth phone access (Hikvision SDK integration pending).")
+        st.caption("Face: live remote verification · Fingerprint: firmware verification required · Bluetooth: Hikvision SDK pending.")
         st.caption("Live control: terminal → GymPulse AI decision → terminal unlocks or denies entry. The Hikvision bridge handles this connection.")
         st.divider()
         import gympulse_door as _gdoor
@@ -5984,7 +5984,7 @@ FAQS = [
     ("Smart door access", [
         ("How does automated door access work?",
          "GYMPULSE AI checks a member's membership and the gym's door rules before allowing entry. "
-         "With remote verification configured, the terminal sends an authentication event through the local bridge. GymPulse AI checks the member's current status and returns an allow or deny decision to the terminal. Face recognition and fingerprint are supported; Bluetooth phone access depends on Hikvision's third-party SDK/API integration."),
+         "With remote verification configured, the terminal sends an authentication event through the local bridge. GymPulse AI checks the member's current status and returns an allow or deny decision to the terminal. Face recognition can use live GymPulse AI remote verification when the terminal firmware supports the configured ISAPI flow. Fingerprint-triggered remote verification still needs confirmation on the supplied firmware; Bluetooth phone access depends on Hikvision's third-party SDK/API integration."),
         ("What happens when a membership expires?",
          "The door can deny entry after the configured grace period. The member is shown the reason, "
          "and the gym can send an automatic renewal message."),
