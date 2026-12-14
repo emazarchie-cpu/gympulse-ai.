@@ -166,11 +166,6 @@ def configure_terminal(term, cfg, isapi, isapi_xml, logger):
         "remoteCheckUserTypeList": ["normal"],
         "remoteCheckWithISAPIListen": "sync",
     })
-    status, reply = isapi(term, "PUT", "/ISAPI/AccessControl/AcsCfg?format=json", {"AcsCfg": payload}, timeout=6)
-    if not (200 <= status < 300) or str(reply.get("statusCode", 1)) != "1":
-        logger.warning("%s: Hikvision rejected AcsCfg (%s)", term.get("ip"), reply)
-        return False
-
     try:
         path = callback_path(cfg)
         host_ip = callback_ip(term, cfg)
@@ -200,6 +195,12 @@ def configure_terminal(term, cfg, isapi, isapi_xml, logger):
     status, reply_xml = isapi_xml(term, "PUT", "/ISAPI/Event/notification/httpHosts", xml=updated, timeout=6)
     if not 200 <= status < 300:
         logger.warning("%s: Hikvision rejected HTTP listening host (%s)", term.get("ip"), reply_xml[:300])
+        return False
+    # Activate remote verification only after the callback listener has been saved successfully.
+    status, reply = isapi(term, "PUT", "/ISAPI/AccessControl/AcsCfg?format=json", {"AcsCfg": payload}, timeout=6)
+    if not (200 <= status < 300) or str(reply.get("statusCode", 1)) != "1":
+        logger.warning("%s: Hikvision rejected AcsCfg (%s); listener is saved but remote verification remains unconfirmed",
+                       term.get("ip"), reply)
         return False
     logger.info("%s: configured ISAPIListen sync remote verification; callback %s:%s%s (face-only)",
                 term.get("ip"), host_ip, cfg.get("listen_port", 8099), path)
