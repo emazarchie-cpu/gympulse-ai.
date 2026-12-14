@@ -55,7 +55,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from hikvision_remote_setup import callback_path, configure_terminal as configure_hikvision_terminal
+try:
+    from .hikvision_remote_setup import callback_path, configure_terminal as configure_hikvision_terminal
+except ImportError:  # also support launching this file directly on the gym computer
+    from hikvision_remote_setup import callback_path, configure_terminal as configure_hikvision_terminal
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG_FILE = os.environ.get("BRIDGE_CONFIG", os.path.join(HERE, "bridge_config.json"))
