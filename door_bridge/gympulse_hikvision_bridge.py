@@ -55,6 +55,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from hikvision_remote_setup import callback_path, configure_terminal as configure_hikvision_terminal
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG_FILE = os.environ.get("BRIDGE_CONFIG", os.path.join(HERE, "bridge_config.json"))
@@ -710,18 +711,21 @@ def door_page(name, msg="", err=False, q=""):
 
 
 def handle(term, ev):
-    if not ev.get("remoteCheck"):
-        return                                           # an ordinary event, nothing to decide
+    """Return the synchronous ISAPI RemoteCheck response for one terminal request."""
+    if str(ev.get("remoteCheck", "")).strip().lower() not in ("true", "1"):
+        return None
     serial = ev.get("serialNo")
     if serial is None:
-        return
+        return {"RemoteCheck": {"serialNo": 0, "checkResult": "failed"}}
+    try:
+        serial = int(serial)
+    except (TypeError, ValueError):
+        return {"RemoteCheck": {"serialNo": 0, "checkResult": "failed"}}
     key = (term["ip"], serial)
     with SEEN_LOCK:
-        if key in SEEN:
-            return
-        SEEN[key] = True
-        if len(SEEN) > 5000:
-            SEEN.clear()
+        cached = SEEN.get(key)
+        if isinstance(cached, dict):
+            return cached
     code = member_code(ev)
     door = term.get("door", "Main door")
     if not code:
@@ -733,11 +737,16 @@ def handle(term, ev):
             info = "Offline" if res is None else "Check bridge setup"
         else:
             allow = bool(res.get("allow"))
-            first = (res.get("name") or "").split(" ")[0]
-            info = f"Welcome {first}".strip() if allow else (res.get("reason") or "See front desk")
-    ok = tell_terminal(term, serial, allow, info)
-    log.info("%s %s code=%s -> %s (%s)%s", door, term["ip"], code or "-", "OPEN" if allow else "DENY", info,
-             "" if ok else " [terminal not answered]")
+            info = (res.get("reason") or "Membership active") if not allow else "Membership active"
+    response = {"RemoteCheck": {"serialNo": serial, "checkResult": "success" if allow else "failed"}}
+    with SEEN_LOCK:
+        SEEN[key] = response
+        if len(SEEN) > 5000:
+            oldest = next(iter(SEEN))
+            if oldest != key:
+                SEEN.pop(oldest, None)
+    log.info("%s %s code=%s -> %s (%s)", door, term["ip"], code or "-", "OPEN" if allow else "DENY", info)
+    return response
 
 
 
@@ -968,20 +977,42 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(out)
             return
+
+        term = self._term()
+        if not term:
+            self.send_error(403, "Unregistered terminal")
+            return
+        if CFG.get("mode") == "remote":
+            try:
+                expected_path = callback_path(CFG)
+            except Exception:
+                expected_path = ""
+            if not expected_path or self.path.split("?", 1)[0] != expected_path:
+                self.send_error(404, "Unknown Hikvision callback path")
+                return
+
+        _, ev = find_event(body, self.headers.get("Content-Type", ""))
+        if CFG["mode"] == "remote" and ev and str(ev.get("remoteCheck", "")).strip().lower() in ("true", "1"):
+            # Hikvision's synchronous ISAPIListen mode expects the RemoteCheck JSON in this HTTP response.
+            # Sending an empty 200 and doing a later PUT can exceed the terminal's verification timeout.
+            response = handle(term, ev) or {"RemoteCheck": {"serialNo": int(ev.get("serialNo") or 0),
+                                                              "checkResult": "failed"}}
+            out = json.dumps(response, separators=(",", ":")).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(out)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(out)
+            return
+
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
         self.wfile.write(b'{"statusCode":1,"statusString":"OK"}')
-        term = self._term()
-        if not term:
-            log.info("Ignored a message from %s (not in bridge_config.json)", self.client_address[0])
-            return
-        _, ev = find_event(body, self.headers.get("Content-Type", ""))
         if not ev:
             return
-        if CFG["mode"] == "remote":
-            threading.Thread(target=handle, args=(term, ev), daemon=True).start()
-        else:
+        if CFG["mode"] != "remote":
             key = (term["ip"], ev.get("serialNo"))
             with SEEN_LOCK:
                 if ev.get("serialNo") is not None and key in SEEN:
@@ -1029,6 +1060,8 @@ def main():
     CFG.setdefault("unlock_duration_seconds", 3)
     for term in CFG["terminals"]:
         configure_unlock_duration(term)
+        if CFG["mode"] == "remote":
+            configure_hikvision_terminal(term, CFG, isapi, isapi_xml, log)
     threading.Thread(target=sync_loop if CFG["mode"] != "remote" else roster_loop, daemon=True).start()
     threading.Thread(target=send_loop, daemon=True).start()        # entries and staff openings
     if CFG.get("public_key"):
