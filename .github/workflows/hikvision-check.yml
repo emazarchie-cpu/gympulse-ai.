@@ -1,0 +1,28 @@
+name: Hikvision bridge checks
+
+on:
+  pull_request:
+    paths:
+      - "door_bridge/**"
+      - "docs/HIKVISION_INSTALL_GUIDE.md"
+      - ".github/workflows/hikvision-check.yml"
+  push:
+    branches: [main]
+    paths:
+      - "door_bridge/**"
+      - ".github/workflows/hikvision-check.yml"
+
+jobs:
+  python-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile bridge and ISAPI setup
+        run: |
+          python -m py_compile door_bridge/gympulse_hikvision_bridge.py door_bridge/hikvision_remote_setup.py
+      - name: Test ISAPI setup and safety checks
+        run: |
+          python -m unittest door_bridge.test_hikvision_remote_setup
