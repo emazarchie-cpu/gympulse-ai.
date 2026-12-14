@@ -75,8 +75,9 @@ def load_config():
 
 
 CFG = None
-SEEN = {}                       # (terminal ip, serialNo) -> already answered (terminals may resend)
+SEEN = {}                       # (terminal ip, serialNo) -> cached RemoteCheck response / sync duplicate marker
 SEEN_LOCK = threading.Lock()
+INFLIGHT = {}                   # remote request key -> threading.Event (coalesce terminal retries)
 
 
 # ------------------------------------------------------------------ reading the terminal's event
@@ -726,27 +727,42 @@ def handle(term, ev):
         cached = SEEN.get(key)
         if isinstance(cached, dict):
             return cached
-    code = member_code(ev)
-    door = term.get("door", "Main door")
-    if not code:
-        allow, info = False, "Not registered"
-    else:
-        res = ask_gympulse(code, door)
-        if res is None or res.get("ok") is False:
-            allow = CFG["when_offline"] == "allow" or "exit" in door.lower()
-            info = "Offline" if res is None else "Check bridge setup"
+        waiter = INFLIGHT.get(key)
+        owner = waiter is None
+        if owner:
+            waiter = threading.Event()
+            INFLIGHT[key] = waiter
+    if not owner:
+        waiter.wait(timeout=4.5)
+        with SEEN_LOCK:
+            return SEEN.get(key) or {"RemoteCheck": {"serialNo": serial, "checkResult": "failed"}}
+
+    try:
+        code = member_code(ev)
+        door = term.get("door", "Main door")
+        if not code:
+            allow, info = False, "Not registered"
         else:
-            allow = bool(res.get("allow"))
-            info = (res.get("reason") or "Membership active") if not allow else "Membership active"
-    response = {"RemoteCheck": {"serialNo": serial, "checkResult": "success" if allow else "failed"}}
-    with SEEN_LOCK:
-        SEEN[key] = response
-        if len(SEEN) > 5000:
-            oldest = next(iter(SEEN))
-            if oldest != key:
-                SEEN.pop(oldest, None)
-    log.info("%s %s code=%s -> %s (%s)", door, term["ip"], code or "-", "OPEN" if allow else "DENY", info)
-    return response
+            res = ask_gympulse(code, door)
+            if res is None or res.get("ok") is False:
+                allow = CFG["when_offline"] == "allow" or "exit" in door.lower()
+                info = "Offline" if res is None else "Check bridge setup"
+            else:
+                allow = bool(res.get("allow"))
+                info = (res.get("reason") or "Membership active") if not allow else "Membership active"
+        response = {"RemoteCheck": {"serialNo": serial, "checkResult": "success" if allow else "failed"}}
+        log.info("%s %s code=%s -> %s (%s)", door, term["ip"], code or "-", "OPEN" if allow else "DENY", info)
+        return response
+    finally:
+        with SEEN_LOCK:
+            if "response" in locals():
+                SEEN[key] = response
+            INFLIGHT.pop(key, None)
+            waiter.set()
+            if len(SEEN) > 5000:
+                oldest = next(iter(SEEN))
+                if oldest != key:
+                    SEEN.pop(oldest, None)
 
 
 
