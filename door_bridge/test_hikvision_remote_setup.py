@@ -1,7 +1,7 @@
 import unittest
 import xml.etree.ElementTree as ET
 
-from hikvision_remote_setup import callback_path, build_host_xml
+from door_bridge.hikvision_remote_setup import callback_path, build_host_xml
 
 
 class HikvisionRemoteSetupTests(unittest.TestCase):
