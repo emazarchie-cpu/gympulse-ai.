@@ -114,17 +114,21 @@ The GymPulse AI bridge targets a **3-second unlock window** on Door 1 (configura
 
 ### 5.2 Remote verification configuration
 
-The DS-K1T673 Series User Manual describes **Remote Verification**: when a person authenticates, the terminal uploads the authentication information to a platform, which judges whether to open the door. It also documents related options such as verifying person type remotely, verifying the credential locally, remote-verification timeout and offline remote-verifying unlocking.
+The supplied ISAPI Face Recognition Terminals Value Series guide documents **Remote Verification in ISAPI listening mode**. The device posts an `AccessControllerEvent` with `remoteCheck=true` to a configured listening host. In synchronous mode, the platform must return the `RemoteCheck` JSON body in that same HTTP response. The response's `serialNo` must match the event and `checkResult` must be `success` or `failed`. The guide documents a remote-verification timeout range of 1–10 seconds and the `ISAPIListen` channel.
 
-The GymPulse AI bridge includes a remote-verification request/response path. Use this mode for the intended live access decision only after confirming the exact terminal firmware supports the callback and response round-trip:
-- Enable the terminal's remote-verification feature.
-- Configure the approved GymPulse AI verification endpoint/bridge destination using the integration instructions for the deployed version.
-- Configure the permitted person/credential types and timeout.
-- Configure the result-return mode as required by the Hikvision manual and the GymPulse AI bridge.
-- Test that an authenticated identity is sent to GymPulse AI and that the terminal waits for the explicit decision.
-- Verify allow opens the correct door and deny leaves it locked.
+**Bridge setup implemented from the supplied guide:** when the bridge starts in `remote` mode, it now:
+1. Reads `/ISAPI/AccessControl/capabilities` and refuses setup unless the firmware reports `isSupportRemoteCheck` and `isSupportAcsCfg`.
+2. Reads the AcsCfg capabilities and checks that the firmware exposes the required ISAPI listening mode.
+3. Reads the current HTTP listening-host list. It creates the GymPulse listener only when no other host is configured, or updates the existing GymPulse callback. It will not silently replace another platform's host.
+4. Configures the listener for multipart POST delivery of `AccessControllerEvent` only, with picture attachments disabled.
+5. Configures AcsCfg for `checkChannelType=ISAPIListen`, synchronous response, local device credential verification, a 5-second timeout, face-only remote verification mode 2, normal users, and offline device unlock disabled.
+6. Receives the event at the bridge's tokenised callback path, asks the GymPulse AI `door_check` service to evaluate current membership/access rules, and returns the matching `RemoteCheck` result synchronously in the HTTP response. A timeout or unavailable GymPulse decision is denied by default.
 
-**Implementation boundary:** the bridge has a remote-verification event handler: it extracts the terminal identity and serial number, asks the GymPulse AI door-access endpoint to evaluate the member, and returns the result through the ISAPI remoteCheck endpoint. This is code-level support, not proof of compatibility with every terminal firmware. The exact event payload, Remote Verification settings, response timing, retry behaviour and physical unlock must pass on the supplied DS-K1T673DBWFX-QR before describing the integration as commissioned. Sync mode remains a separate cached-date fallback and is not equivalent to live cloud authorisation.
+The callback uses the bridge computer's LAN address (auto-detected from its route to the terminal); set `callback_host` in `bridge_config.json` if the computer has multiple network interfaces. The terminal and bridge must be able to communicate on the same trusted LAN. Allow inbound TCP on the configured `listen_port` (default 8099) from the terminal's LAN IP in the bridge computer's firewall; do not create a public port-forward. The callback uses HTTP with a per-gym tokenised path and source-IP matching; do not expose the terminal or bridge listener to the public internet. If the terminal already has another HTTP listening host configured, the bridge deliberately stops short of overwriting it; resolve that configuration with the gym's installer first.
+
+**Important credential limitation from the supplied guide:** the documented `remoteCheckVerifyMode` values cover face, card and QR combinations. Mode `2` is face recognition only. The guide does not document a fingerprint-only remote-verification mode. Although the terminal has separate fingerprint-management APIs, that alone does not prove fingerprint attempts can be sent through the same live GymPulse authorisation round-trip. Do not enable fingerprint as a production entry method until the supplied firmware is shown to emit a remote-check event for fingerprint and the complete allow/deny test passes. Bluetooth phone credentials are not covered by this ISAPI guide and remain unimplemented pending Hikvision's third-party SDK/API documentation.
+
+This is code-level integration, not proof of compatibility with every terminal firmware. The exact event payload, response timing, terminal configuration acceptance and physical unlock must pass on the supplied DS-K1T673DBWFX-QR before commissioning. The existing sync mode remains a separate cached-date fallback and is not equivalent to a fresh GymPulse AI decision for every entry.
 
 ### 5.3 Member and credential mapping
 
@@ -138,7 +142,7 @@ The GymPulse AI bridge includes a remote-verification request/response path. Use
 
 **Face recognition:** enrol the member on the terminal using the Hikvision procedure and map the terminal person number to the GymPulse AI member record.
 
-**Fingerprint:** first confirm the fingerprint module is installed and operational. Enrol the member using the terminal's fingerprint procedure and verify the remote-verification result is sent to GymPulse AI.
+**Fingerprint:** first confirm the fingerprint module is installed and operational. The supplied ISAPI guide documents fingerprint enrolment/management endpoints, but its documented remote-verification mode enum does not include a fingerprint-only mode. Do not allow fingerprint to unlock a production door under GymPulse-controlled live access until this exact firmware demonstrably emits a `remoteCheck=true` event for fingerprint and the GymPulse allow/deny response is proven end to end.
 
 **Bluetooth phone authentication:** obtain the vendor's documented app/SDK flow. GymPulse AI must be able to associate and revoke the phone credential, receive the correct member identity and apply the same membership rules. The current bridge source has no Bluetooth-specific phone-credential implementation; this method is not production-ready until developed and tested.
 
@@ -193,8 +197,9 @@ Record the terminal model/serial, firmware, module part numbers, bridge version,
 
 ## 8. Current integration status — do not overpromise
 
-- The current repository bridge is an ISAPI integration foundation; it is not proof that all credential methods or live remote verification are production-ready.
-- The bridge currently has no Bluetooth-phone credential implementation.
+- The repository bridge now configures the documented synchronous ISAPI listening / Remote Verification flow when the terminal advertises the required capabilities, and returns the GymPulse decision in the same HTTP response.
+- Face-only remote verification mode 2 is configured from the supplied guide. Fingerprint enrolment APIs exist in the guide, but fingerprint-triggered remote verification is not documented by its mode enum and must be proven on the supplied firmware before enabling it for door entry.
+- The bridge currently has no Bluetooth-phone credential implementation; Bluetooth provisioning, background phone behaviour and revocation still require Hikvision's third-party SDK/API.
 - QR functionality exists in the device specification, but the GymPulse AI QR flow must be explicitly integrated and tested before it is enabled.
 - Existing bridge sync mode can use locally synchronised member validity data. That must not be confused with GymPulse AI making a fresh online decision for every entry.
 - Real-device testing on the exact DS-K1T673DBWFX-QR and supplied firmware remains a go-live requirement.
