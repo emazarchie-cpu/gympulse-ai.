@@ -403,6 +403,23 @@ def queue_local(event):
     _enqueue_pending(event)
 
 
+def retain_pending_events(pending, now=None, retention_seconds=24 * 60 * 60):
+    """Keep every unacknowledged event and acknowledged copies for the recovery window."""
+    current = float(now if now is not None else time.time())
+    return [item for item in pending
+            if not item.get("_synced_at") or current - float(item["_synced_at"]) < retention_seconds]
+
+
+def acknowledge_pending_events(pending, event_ids, synced_at=None):
+    """Mark only the acknowledged batch; never discard it at upload time."""
+    timestamp = float(synced_at if synced_at is not None else time.time())
+    ids = set(event_ids)
+    for item in pending:
+        if item.get("_bridge_id") in ids and not item.get("_synced_at"):
+            item["_synced_at"] = timestamp
+    return pending
+
+
 def send_loop():
     """Upload pending events, retain acknowledged records for 24 hours, then prune them."""
     retention_seconds = 24 * 60 * 60
@@ -418,8 +435,7 @@ def send_loop():
                     item["_bridge_id"] = secrets.token_hex(16)
                     item.setdefault("_queued_at", now)
                     changed = True
-            kept = [item for item in pending
-                    if not item.get("_synced_at") or now - float(item["_synced_at"]) < retention_seconds]
+            kept = retain_pending_events(pending, now=now, retention_seconds=retention_seconds)
             if len(kept) != len(pending):
                 changed = True
             if changed:
@@ -445,9 +461,7 @@ def send_loop():
             ids = {item["_bridge_id"] for item in batch}
             with PENDING_LOCK:
                 current = _read_json(PENDING_FILE, [])
-                for item in current:
-                    if item.get("_bridge_id") in ids and not item.get("_synced_at"):
-                        item["_synced_at"] = synced_at
+                acknowledge_pending_events(current, ids, synced_at=synced_at)
                 _write_json(PENDING_FILE, current)
             log.info("GymPulse AI acknowledged %d offline event(s); retaining local copies for 24 hours", len(ids))
 
