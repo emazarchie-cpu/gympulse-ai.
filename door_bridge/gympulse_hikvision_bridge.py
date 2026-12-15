@@ -235,7 +235,8 @@ def configure_unlock_duration(term):
 
 # ------------------------------------------------------------------ sync mode: paid-until dates on the terminal
 STATE_FILE = os.path.join(HERE, "sync_state.json")
-ROSTER_FILE = os.path.join(HERE, "roster_cache.json")       # the member list, for the staff page offline
+ROSTER_FILE = os.path.join(HERE, "roster_cache.json")       # the current verified member list
+RECOVERY_ROSTER_FILE = os.path.join(HERE, "roster_cache_recovery.json")  # pre-reconnect snapshot, retained for recovery
 PENDING_FILE = os.path.join(HERE, "pending_events.json")
 PENDING_LOCK = threading.Lock()
 BLOCKED_END = "2020-01-01T23:59:59"           # a date in the past: the terminal refuses this person
@@ -339,10 +340,27 @@ def sync_terminal(term, members, state):
 
 
 def save_roster_cache(members):
-    """Atomically persist the latest verified GymPulse membership snapshot for automatic failover."""
+    """Refresh the live cache and preserve the pre-reconnect snapshot during recovery."""
+    now = time.time()
+    previous = _read_json(ROSTER_FILE, {})
+    recovery = _read_json(RECOVERY_ROSTER_FILE, {})
+    pending = _read_json(PENDING_FILE, [])
+    has_unacknowledged = any(not item.get("_synced_at") for item in pending)
+    recovery_active = isinstance(recovery, dict) and now < float(recovery.get("retention_until") or 0)
+    if (has_unacknowledged and isinstance(previous, dict) and previous.get("members")
+            and not recovery_active):
+        recovery = dict(previous)
+        recovery["recovery_started_at"] = now
+        recovery["retention_until"] = now + 24 * 60 * 60
+        _write_json(RECOVERY_ROSTER_FILE, recovery)
+    elif recovery and not recovery_active and not has_unacknowledged:
+        try:
+            os.remove(RECOVERY_ROSTER_FILE)
+        except OSError:
+            pass
     _write_json(ROSTER_FILE, {
         "saved": time.strftime("%d %b, %H:%M"),
-        "saved_at": time.time(),
+        "saved_at": now,
         "members": members,
     })
 
