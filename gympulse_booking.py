@@ -369,6 +369,17 @@ def render_booking(supabase):
 
 
 def _book(supabase, cfg, name, email, phone, gym, members, notes, start):
+    # Recheck against Supabase at the moment of confirmation. The calendar may
+    # have been open while another visitor booked this slot.
+    latest = free_slots(supabase, cfg, start.date())
+    if latest is None:
+        st.error("We couldn't verify availability. Please try again in a moment.")
+        st.rerun()
+        return
+    if start not in latest:
+        st.warning("That time has just been booked. The available times have been refreshed; please choose another.")
+        st.rerun()
+        return
     try:
         rows = supabase.rpc("book_demo", {
             "p_name": name.strip(), "p_email": email.strip(), "p_phone": phone.strip(),
@@ -387,6 +398,8 @@ def _book(supabase, cfg, name, email, phone, gym, members, notes, start):
             st.error("Please check your email address.")
         else:
             st.error("We couldn't book that right now. Please try again, or email emmanuel@usegympulseai.com.")
+        if "slot_taken" in msg or "bad_time" in msg:
+            st.rerun()
         return
     row = rows[0] if rows else {}
     token = row.get("cancel_token") or str(uuid.uuid4())
