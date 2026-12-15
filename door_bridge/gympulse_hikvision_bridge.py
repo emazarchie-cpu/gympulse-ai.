@@ -829,7 +829,7 @@ def handle(term, ev):
             queue_local({"code": code, "door": door, "allowed": bool(allow),
                          "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
         log.info("%s %s code=%s -> %s (%s)", door, term["ip"], code or "-",
-                 "OPEN" if allow else "DENY", "OFFLINE CACHE: " if offline else "" + info)
+                 "OPEN" if allow else "DENY", ("OFFLINE CACHE: " if offline else "") + info)
         return response
     finally:
         with SEEN_LOCK:
