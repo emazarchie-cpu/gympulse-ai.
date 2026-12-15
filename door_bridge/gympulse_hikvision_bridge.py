@@ -523,10 +523,7 @@ def open_door(term, staff_name, member=None, record=True):
             at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             event = ({"code": member["code"], "door": door, "allowed": True, "at": at, "by": staff_name}
                      if member else {"staff": staff_name, "door": door, "at": at})
-            with PENDING_LOCK:
-                pending = _read_json(PENDING_FILE, [])
-                pending.append(event)
-                _write_json(PENDING_FILE, pending[-20000:])
+            _enqueue_pending(event)
     who = f"{member.get('name')} let in by {staff_name}" if member else f"opened by staff ({staff_name})"
     log.info("%s %s -> %s", door, who, "OPEN" if ok else "terminal did not answer")
     return ok
