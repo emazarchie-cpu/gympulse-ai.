@@ -756,15 +756,23 @@ def cached_roster_decision(code, door, cache=None, now=None):
         return False, "Member not in offline cache"
     action = str(member.get("rule") or "").lower()
     reason = str(member.get("reason") or "").strip()
-    if action == "stop":
-        return False, reason or "Access restricted"
-    until = member.get("until")
+    # Newer roster payloads expose scan_until separately: it contains all membership
+    # and door rules but excludes plan-day/hour limits, which are evaluated locally below.
+    if "scan_until" in member:
+        until = member.get("scan_until")
+        reason = str(member.get("scan_reason") or reason).strip()
+        if not until:
+            return False, reason or "Access restricted"
+    else:
+        if action == "stop":
+            return False, reason or "Access restricted"
+        until = member.get("until")
     if not until or str(until)[:10] < _lagos_today():
         return False, reason or "Membership expired or inactive"
     plan_reason = plan_hours_block(member, now=current)
     if plan_reason:
         return False, plan_reason
-    if action not in ("allow", "warn", ""):
+    if "scan_until" not in member and action not in ("allow", "warn", ""):
         return False, reason or "Access restricted"
     return True, reason or "Offline: cached membership approved"
 
