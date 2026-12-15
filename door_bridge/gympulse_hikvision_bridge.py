@@ -73,6 +73,7 @@ def load_config():
     cfg.setdefault("when_offline", "deny")
     cfg.setdefault("mode", "remote")
     cfg.setdefault("sync_minutes", 3)
+    cfg.setdefault("offline_cache_max_age_hours", 24)
     cfg.setdefault("terminals", [])
     return cfg
 
@@ -117,10 +118,18 @@ def member_code(ev):
 
 # ------------------------------------------------------------------ GymPulse and the terminal
 def ask_gympulse(code, door):
+    """Return a live decision, None only when the service/network is unavailable."""
     url = CFG["gympulse_link"] + "&" + urllib.parse.urlencode({"code": code, "door": door})
     try:
         with urllib.request.urlopen(url, timeout=4) as r:
             return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        # Invalid/revoked device links and other client errors must never trigger cached access.
+        if e.code < 500:
+            log.error("GymPulse AI rejected the door request (HTTP %s); offline fallback is disabled for this response", e.code)
+            return {"ok": False, "error": "http_%s" % e.code}
+        log.warning("GymPulse AI service error (HTTP %s); checking local cache", e.code)
+        return None
     except Exception as e:
         log.warning("GymPulse AI not reachable (%s)", e)
         return None
@@ -329,13 +338,21 @@ def sync_terminal(term, members, state):
     return changed
 
 
+def save_roster_cache(members):
+    """Atomically persist the latest verified GymPulse membership snapshot for automatic failover."""
+    _write_json(ROSTER_FILE, {
+        "saved": time.strftime("%d %b, %H:%M"),
+        "saved_at": time.time(),
+        "members": members,
+    })
+
+
 def roster_loop():
-    """Remote mode: the terminals ask on every tap, but the member list is still saved here for the
-    Scan Station and the staff page, so both keep working when the internet is down."""
+    """Refresh the local membership snapshot while online; remote access can fail over to it automatically."""
     while True:
         members = fetch_roster()
         if members is not None:
-            _write_json(ROSTER_FILE, {"saved": time.strftime("%d %b, %H:%M"), "members": members})
+            save_roster_cache(members)
         time.sleep(max(1, float(CFG["sync_minutes"])) * 60)
 
 
@@ -345,7 +362,7 @@ def sync_loop():
     while True:
         members = fetch_roster()
         if members is not None:
-            _write_json(ROSTER_FILE, {"saved": time.strftime("%d %b, %H:%M"), "members": members})
+            save_roster_cache(members)
             all_state = _read_json(STATE_FILE, {})
             if time.time() - last_full > full_every:      # once a day, write everyone again
                 all_state, last_full = {}, time.time()
@@ -714,6 +731,44 @@ def door_page(name, msg="", err=False, q=""):
     return page(head + state_html + note + f"<div class='doors'>{holds}</div>" + search_block(q))
 
 
+def cached_roster_decision(code, door, cache=None, now=None):
+    """Return (allow, reason) from the last verified local membership snapshot.
+
+    The cache is deliberately time-bounded. Membership expiry is evaluated against Lagos
+    local date on every request; plan day/hour restrictions are evaluated at request time.
+    """
+    cache = cache if cache is not None else _read_json(ROSTER_FILE, {})
+    if not isinstance(cache, dict):
+        return False, "Offline cache unavailable"
+    try:
+        saved_at = float(cache.get("saved_at") or 0)
+        max_age_hours = float(CFG.get("offline_cache_max_age_hours", 24))
+    except (TypeError, ValueError):
+        return False, "Offline cache unavailable"
+    current = float(now if now is not None else time.time())
+    age = current - saved_at
+    if saved_at <= 0 or age < -60 or max_age_hours <= 0 or age > max_age_hours * 3600:
+        return False, "Offline cache missing or stale"
+    normalized = str(code or "").strip().upper()
+    member = next((m for m in cache.get("members", [])
+                   if str(m.get("code") or "").strip().upper() == normalized), None)
+    if not member:
+        return False, "Member not in offline cache"
+    action = str(member.get("rule") or "").lower()
+    reason = str(member.get("reason") or "").strip()
+    if action == "stop":
+        return False, reason or "Access restricted"
+    until = member.get("until")
+    if not until or str(until)[:10] < _lagos_today():
+        return False, reason or "Membership expired or inactive"
+    plan_reason = plan_hours_block(member, now=current)
+    if plan_reason:
+        return False, plan_reason
+    if action not in ("allow", "warn", ""):
+        return False, reason or "Access restricted"
+    return True, reason or "Offline: cached membership approved"
+
+
 def handle(term, ev):
     """Return the synchronous ISAPI RemoteCheck response for one terminal request."""
     if str(ev.get("remoteCheck", "")).strip().lower() not in ("true", "1"):
@@ -743,18 +798,30 @@ def handle(term, ev):
     try:
         code = member_code(ev)
         door = term.get("door", "Main door")
+        offline = False
         if not code:
             allow, info = False, "Not registered"
         else:
             res = ask_gympulse(code, door)
-            if res is None or res.get("ok") is False:
-                allow = CFG["when_offline"] == "allow" or "exit" in door.lower()
-                info = "Offline" if res is None else "Check bridge setup"
+            if res is None:
+                offline = True
+                if CFG.get("when_offline", "deny") == "allow":
+                    allow, info = cached_roster_decision(code, door)
+                else:
+                    allow, info = False, "Offline access disabled"
+            elif res.get("ok") is not True:
+                # A bad/revoked link or an explicit service rejection is not a connectivity outage.
+                allow, info = False, "Check bridge setup"
             else:
                 allow = bool(res.get("allow"))
                 info = (res.get("reason") or "Membership active") if not allow else "Membership active"
         response = {"RemoteCheck": {"serialNo": serial, "checkResult": "success" if allow else "failed"}}
-        log.info("%s %s code=%s -> %s (%s)", door, term["ip"], code or "-", "OPEN" if allow else "DENY", info)
+        if offline:
+            # Cloud door_check could not log this attempt. Queue it locally and upload once online.
+            queue_local({"code": code, "door": door, "allowed": bool(allow),
+                         "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+        log.info("%s %s code=%s -> %s (%s)", door, term["ip"], code or "-",
+                 "OPEN" if allow else "DENY", "OFFLINE CACHE: " if offline else "" + info)
         return response
     finally:
         with SEEN_LOCK:
