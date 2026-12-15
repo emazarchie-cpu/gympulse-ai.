@@ -73,7 +73,7 @@ def load_config():
     cfg.setdefault("when_offline", "deny")
     cfg.setdefault("mode", "remote")
     cfg.setdefault("sync_minutes", 3)
-    cfg.setdefault("offline_cache_max_age_hours", 24)
+    cfg.setdefault("offline_cache_max_age_hours", 96)
     cfg.setdefault("terminals", [])
     return cfg
 
@@ -375,51 +375,81 @@ def sync_loop():
         time.sleep(max(1, float(CFG["sync_minutes"])) * 60)
 
 
+def _enqueue_pending(event):
+    """Persist one offline event with a stable local ID for acknowledgement tracking."""
+    item = dict(event)
+    item.setdefault("_bridge_id", secrets.token_hex(16))
+    item.setdefault("_queued_at", time.time())
+    with PENDING_LOCK:
+        pending = _read_json(PENDING_FILE, [])
+        pending.append(item)
+        _write_json(PENDING_FILE, pending)
+
+
 def queue_event(term, ev):
-    """An entry the terminal decided by itself: keep it until GymPulse AI has it."""
+    """An entry the terminal decided by itself: retain it until uploaded and acknowledged."""
     code = member_code(ev)
     if not code or int(ev.get("majorEventType") or ev.get("major") or 5) != 5:
         return
     minor = int(ev.get("subEventType") or ev.get("minor") or 0)
     allowed = minor in set(CFG.get("pass_minors") or PASS_MINORS)
     at = ev.get("dateTime") or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    with PENDING_LOCK:
-        pending = _read_json(PENDING_FILE, [])
-        pending.append({"code": code, "door": term.get("door", "Main door"), "allowed": allowed, "at": at})
-        _write_json(PENDING_FILE, pending[-20000:])
+    _enqueue_pending({"code": code, "door": term.get("door", "Main door"), "allowed": allowed, "at": at})
     log.info("%s %s code=%s -> %s", term.get("door"), term["ip"], code, "LET IN" if allowed else "REFUSED")
 
 
 def queue_local(event):
-    """Something staff did on the phone page: kept on this computer until GymPulse AI has it."""
-    with PENDING_LOCK:
-        pending = _read_json(PENDING_FILE, [])
-        pending.append(event)
-        _write_json(PENDING_FILE, pending[-20000:])
+    """Keep offline access decisions on this computer until acknowledged by GymPulse AI."""
+    _enqueue_pending(event)
 
 
 def send_loop():
+    """Upload pending events, retain acknowledged records for 24 hours, then prune them."""
+    retention_seconds = 24 * 60 * 60
     while True:
         time.sleep(15)
+        now = time.time()
         with PENDING_LOCK:
             pending = _read_json(PENDING_FILE, [])
-        if not pending:
+            # Upgrade older queue entries and preserve every unacknowledged event.
+            changed = False
+            for item in pending:
+                if not item.get("_bridge_id"):
+                    item["_bridge_id"] = secrets.token_hex(16)
+                    item.setdefault("_queued_at", now)
+                    changed = True
+            kept = [item for item in pending
+                    if not item.get("_synced_at") or now - float(item["_synced_at"]) < retention_seconds]
+            if len(kept) != len(pending):
+                changed = True
+            if changed:
+                _write_json(PENDING_FILE, kept)
+            pending = kept
+            batch = [item for item in pending if not item.get("_synced_at")][:200]
+        if not batch:
             continue
-        batch = pending[:200]
+        # Internal tracking fields are ignored by the door-access endpoint.
         req = urllib.request.Request(CFG["gympulse_link"] + "&action=record", method="POST",
                                      data=json.dumps({"events": batch}).encode(),
                                      headers={"Content-Type": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=20) as r:
-                ok = json.loads(r.read().decode("utf-8")).get("ok")
+                result = json.loads(r.read().decode("utf-8"))
+            acknowledged = result.get("ok") is True and int(result.get("received", -1)) == len(batch)
         except Exception as e:
-            log.info("Holding %d entr%s until the internet is back (%s)", len(pending),
-                     "y" if len(pending) == 1 else "ies", e)
+            log.info("Holding %d entr%s until GymPulse AI acknowledges them (%s)", len(batch),
+                     "y" if len(batch) == 1 else "ies", e)
             continue
-        if ok:
+        if acknowledged:
+            synced_at = time.time()
+            ids = {item["_bridge_id"] for item in batch}
             with PENDING_LOCK:
-                rest = _read_json(PENDING_FILE, [])[len(batch):]
-                _write_json(PENDING_FILE, rest)
+                current = _read_json(PENDING_FILE, [])
+                for item in current:
+                    if item.get("_bridge_id") in ids and not item.get("_synced_at"):
+                        item["_synced_at"] = synced_at
+                _write_json(PENDING_FILE, current)
+            log.info("GymPulse AI acknowledged %d offline event(s); retaining local copies for 24 hours", len(ids))
 
 
 # ------------------------------------------------------------------ staff open the door from their phone (gym Wi-Fi)
