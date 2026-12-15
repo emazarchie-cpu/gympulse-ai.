@@ -11,8 +11,12 @@ Every entry also counts as a check-in in GymPulse AI.
 local bridge refreshes a verified membership-and-access snapshot every few minutes. If a live GymPulse AI
 decision times out or the service is unavailable, the bridge automatically checks that local snapshot and
 returns allow/deny to the terminal. No staff member has to switch modes. Offline access follows the saved
-"Use locally cached permissions" policy and only uses a cache refreshed within the configured age limit
-(default: 24 hours). Offline attempts are queued locally and uploaded when service returns.
+"Use locally cached permissions" policy and uses a cache refreshed within the configured age limit
+(default: 96 hours / four days, configurable in bridge_config.json). This allows a two- or three-day
+internet outage without automatically expiring the last verified roster. Offline attempts are queued locally,
+uploaded when service returns, and kept on the bridge for 24 hours after GymPulse AI acknowledges receipt.
+The pre-reconnect roster snapshot is also retained during that recovery window; unacknowledged events are
+never pruned.
 
 > The full step-by-step install manual (Windows, starting by itself, firewall, Scan Station tablet) is
 > `docs/HIKVISION_INSTALL_GUIDE.md` in the GymPulse AI repository.
