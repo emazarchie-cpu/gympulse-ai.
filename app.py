@@ -2321,6 +2321,16 @@ st.markdown("""
 }
 .st-key-top_menu button:hover { border-color: var(--lime) !important; }
 .st-key-top_menu button:hover p { color: var(--lime) !important; }
+/* Keep the Follow-ups shortcut and hamburger above the navigation baseline,
+   so they don't visually drop below the Smart Communications item when the
+   dashboard toolbar is tight. */
+.st-key-top_actions { align-items: flex-start !important; }
+.st-key-top_actions .st-key-top_msg,
+.st-key-top_actions .st-key-top_menu {
+    align-self: flex-start !important;
+    margin-top: -6px !important;
+}
+
 .st-key-top_menu [data-testid="stIconMaterial"] { display: none !important; }
 
 /* ---------- Remove the red focus ring after a tap ---------- */
