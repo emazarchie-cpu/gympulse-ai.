@@ -2234,22 +2234,21 @@ st.markdown("""
 
 /* ---------- Laptop: logo | 7 pages | Log Out | hamburger ---------- */
 @media (min-width: 769px) {
-    .st-key-top_nav [data-testid="stHorizontalBlock"] {
+    /* The top bar has THREE columns: brand, navigation, and actions.
+       Keep the action column wide enough for Follow-ups, Profile and ☰. */
+    .st-key-top_nav > [data-testid="stHorizontalBlock"] {
         flex-wrap: nowrap !important;
         align-items: center !important;
         gap: 10px !important;
     }
-    .st-key-top_nav [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(1) {
+    .st-key-top_nav > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(1) {
         flex: 0 0 190px !important; width: 190px !important; min-width: 190px !important;
     }
-    .st-key-top_nav [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(2) {
+    .st-key-top_nav > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(2) {
         flex: 1 1 0 !important; width: auto !important; min-width: 0 !important;
     }
-    .st-key-top_nav [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(3) {
-        flex: 0 0 90px !important; width: 90px !important; min-width: 90px !important;
-    }
-    .st-key-top_nav [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(4) {
-        flex: 0 0 52px !important; width: 52px !important; min-width: 52px !important;
+    .st-key-top_nav > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(3) {
+        flex: 0 0 220px !important; width: 220px !important; min-width: 220px !important;
     }
 
     /* Page links shrink a little on smaller laptops so all 7 always fit */
@@ -2321,14 +2320,20 @@ st.markdown("""
 }
 .st-key-top_menu button:hover { border-color: var(--lime) !important; }
 .st-key-top_menu button:hover p { color: var(--lime) !important; }
-/* Keep the Follow-ups shortcut and hamburger above the navigation baseline,
-   so they don't visually drop below the Smart Communications item when the
-   dashboard toolbar is tight. */
-.st-key-top_actions { align-items: flex-start !important; }
+/* Keep all three action controls on ONE centered row.
+   The old negative-margin adjustment could not prevent the action row wrapping. */
+.st-key-top_actions [data-testid="stHorizontalBlock"] {
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    gap: 6px !important;
+}
 .st-key-top_actions .st-key-top_msg,
+.st-key-top_actions .st-key-top_profile,
 .st-key-top_actions .st-key-top_menu {
-    align-self: flex-start !important;
-    margin-top: -6px !important;
+    flex: 0 0 auto !important;
+    align-self: center !important;
+    margin-top: 0 !important;
 }
 
 .st-key-top_menu [data-testid="stIconMaterial"] { display: none !important; }
