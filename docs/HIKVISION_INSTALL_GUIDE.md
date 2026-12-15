@@ -150,29 +150,41 @@ This is code-level integration, not proof of compatibility with every terminal f
 
 **Cards / RFID / key fobs:** not part of the intended GymPulse AI member access experience. Do not issue or configure them as the normal member method.
 
-## 6. Online and offline behaviour
+## 6. Online and automatic offline behaviour
 
 ### Online (normal operating mode)
 
-The preferred flow is terminal → secure GymPulse AI verification service/bridge → GymPulse AI membership decision → explicit result to terminal → door relay. The bridge must authenticate the terminal, validate the request, enforce gym/door mapping, log the decision and prevent duplicate processing.
+The preferred flow is terminal → local bridge → GymPulse AI verification service → current membership/access decision → synchronous result to terminal → door relay. The local bridge also refreshes and atomically stores the latest verified GymPulse AI membership/access roster every few minutes.
 
-### Internet or service unavailable
+### Internet or GymPulse AI service unavailable
 
-A live cloud decision cannot be made when the verification service is unreachable. The installation must have an explicitly selected offline policy; do not imply that live GymPulse AI verification continues without connectivity.
+The bridge detects an unavailable live decision when the GymPulse AI request times out, cannot connect, or receives a server-side service error. It automatically switches that access attempt to the locally cached roster; no staff action or manual mode switch is required. When the next live request succeeds, the bridge automatically resumes cloud verification. The local roster refresh loop also continues retrying in the background.
 
-If the deployment uses Hikvision's offline remote-verification feature or the existing local bridge synchronisation mode, document exactly what local data and rules are cached, how often they sync, how revocations/expiry changes behave, and what happens when cached data becomes stale. The gym owner must approve the fail-safe policy (deny entry, or allow only under a defined and time-limited cached policy). Safe exit must always remain possible.
+Automatic cached access is governed by the existing **When GymPulse AI is unreachable** setting in Hikvision device settings:
+- **Use locally cached permissions:** automatic failover is enabled.
+- **Deny entry:** fail closed when the live service is unavailable.
+
+This is a one-time access-policy choice, not a manual online/offline switch. The downloaded bridge configuration carries the selected policy. The local cache has a default maximum age of **96 hours (four days)** (`offline_cache_max_age_hours`). This is deliberately longer than a typical two- or three-day Nigerian internet outage. If the cache is missing, invalid, or older than the configured limit, the bridge denies entry. The age limit can be adjusted in the local `bridge_config.json`; agree the value with the gym owner. The bridge does not use a stale snapshot indefinitely.
+
+For a cached decision, the bridge checks the member's last synchronised non-plan access verdict and membership end date against the current Lagos date, then evaluates plan day/hour restrictions locally at the time of the attempt. Expired, suspended, frozen, stopped, unknown or out-of-hours members are denied. A renewal, suspension, cancellation, balance-rule change or other update made while offline cannot reach the gym until connectivity returns; that is the inherent limitation of any cached snapshot. The gym owner must understand and accept this risk when enabling cached access.
+
+Every access attempt decided locally while offline (allowed or denied) is queued on the bridge computer and uploaded to GymPulse AI after connectivity returns. The bridge marks events as synchronised only after GymPulse AI confirms receipt; an upload attempt or network response alone is not enough. Acknowledged event records remain on the bridge for **at least 24 hours after confirmation**, then are pruned. Events that have not been acknowledged are never deleted by the retention process. The pre-reconnect membership snapshot is also preserved in a separate recovery file during this 24-hour window while the current roster refreshes from GymPulse AI. Duplicate terminal retries are coalesced by terminal IP and event serial number. Online decisions continue to be logged by GymPulse AI directly.
+
+The local bridge computer, terminal, LAN switch/router and lock controller must remain powered and connected to each other. Internet failover cannot help if the bridge or terminal itself is powered off. Use a UPS or other suitable backup supply where needed. Safe exit must remain available independently of GymPulse AI and the bridge.
 
 Test:
-- Active member with internet available.
-- Active member with internet disconnected but LAN/bridge available.
-- Expired, frozen and restricted member while offline.
-- A member revoked while offline.
-- Bridge/computer powered off.
-- Internet restored and queued events synchronised once.
+- Active member with internet available (live GymPulse AI decision).
+- Active member with internet disconnected but local terminal/bridge LAN available (automatic cached allow, if enabled).
+- Expired, frozen, suspended and restricted member while offline (deny).
+- A member renewed or revoked while offline (last cached state applies until reconnection; verify the owner understands this).
+- Cache older than the configured maximum age (deny; default 96 hours).
+- Three-day internet outage with the bridge/terminal LAN still working (cached access continues, if enabled).
+- Internet restored (live verification resumes, queued events are acknowledged and retained for 24 hours, then pruned; recovery snapshot retained).
+- Bridge/computer powered off (no cloud failover; verify the installer's safe egress and power design).
+- Internet restored (live verification resumes and queued events synchronise once).
 - Duplicate/replayed event delivery.
 
-Never claim that every live membership rule is enforced offline unless that exact rule has been tested under the selected offline mode.
-
+Never claim that a fresh cloud membership decision is made while the internet is unavailable. Offline decisions use the last verified local snapshot only.
 ## 7. Acceptance test and go-live sign-off
 
 GymPulse AI and the distributor should jointly test using test accounts before production use.

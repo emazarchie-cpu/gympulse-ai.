@@ -73,6 +73,7 @@ def load_config():
     cfg.setdefault("when_offline", "deny")
     cfg.setdefault("mode", "remote")
     cfg.setdefault("sync_minutes", 3)
+    cfg.setdefault("offline_cache_max_age_hours", 96)
     cfg.setdefault("terminals", [])
     return cfg
 
@@ -117,10 +118,18 @@ def member_code(ev):
 
 # ------------------------------------------------------------------ GymPulse and the terminal
 def ask_gympulse(code, door):
+    """Return a live decision, None only when the service/network is unavailable."""
     url = CFG["gympulse_link"] + "&" + urllib.parse.urlencode({"code": code, "door": door})
     try:
         with urllib.request.urlopen(url, timeout=4) as r:
             return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        # Invalid/revoked device links and other client errors must never trigger cached access.
+        if e.code < 500:
+            log.error("GymPulse AI rejected the door request (HTTP %s); offline fallback is disabled for this response", e.code)
+            return {"ok": False, "error": "http_%s" % e.code}
+        log.warning("GymPulse AI service error (HTTP %s); checking local cache", e.code)
+        return None
     except Exception as e:
         log.warning("GymPulse AI not reachable (%s)", e)
         return None
@@ -226,7 +235,8 @@ def configure_unlock_duration(term):
 
 # ------------------------------------------------------------------ sync mode: paid-until dates on the terminal
 STATE_FILE = os.path.join(HERE, "sync_state.json")
-ROSTER_FILE = os.path.join(HERE, "roster_cache.json")       # the member list, for the staff page offline
+ROSTER_FILE = os.path.join(HERE, "roster_cache.json")       # the current verified member list
+RECOVERY_ROSTER_FILE = os.path.join(HERE, "roster_cache_recovery.json")  # pre-reconnect snapshot, retained for recovery
 PENDING_FILE = os.path.join(HERE, "pending_events.json")
 PENDING_LOCK = threading.Lock()
 BLOCKED_END = "2020-01-01T23:59:59"           # a date in the past: the terminal refuses this person
@@ -329,13 +339,38 @@ def sync_terminal(term, members, state):
     return changed
 
 
+def save_roster_cache(members):
+    """Refresh the live cache and preserve the pre-reconnect snapshot during recovery."""
+    now = time.time()
+    previous = _read_json(ROSTER_FILE, {})
+    recovery = _read_json(RECOVERY_ROSTER_FILE, {})
+    pending = _read_json(PENDING_FILE, [])
+    has_recovery_events = any(not item.get("_synced_at") or now - float(item["_synced_at"]) < 24 * 60 * 60 for item in pending)
+    recovery_active = isinstance(recovery, dict) and now < float(recovery.get("retention_until") or 0)
+    if (has_recovery_events and isinstance(previous, dict) and previous.get("members")
+            and not recovery_active):
+        recovery = dict(previous)
+        recovery["recovery_started_at"] = now
+        recovery["retention_until"] = now + 24 * 60 * 60
+        _write_json(RECOVERY_ROSTER_FILE, recovery)
+    elif recovery and not recovery_active and not has_recovery_events:
+        try:
+            os.remove(RECOVERY_ROSTER_FILE)
+        except OSError:
+            pass
+    _write_json(ROSTER_FILE, {
+        "saved": time.strftime("%d %b, %H:%M"),
+        "saved_at": now,
+        "members": members,
+    })
+
+
 def roster_loop():
-    """Remote mode: the terminals ask on every tap, but the member list is still saved here for the
-    Scan Station and the staff page, so both keep working when the internet is down."""
+    """Refresh the local membership snapshot while online; remote access can fail over to it automatically."""
     while True:
         members = fetch_roster()
         if members is not None:
-            _write_json(ROSTER_FILE, {"saved": time.strftime("%d %b, %H:%M"), "members": members})
+            save_roster_cache(members)
         time.sleep(max(1, float(CFG["sync_minutes"])) * 60)
 
 
@@ -345,7 +380,7 @@ def sync_loop():
     while True:
         members = fetch_roster()
         if members is not None:
-            _write_json(ROSTER_FILE, {"saved": time.strftime("%d %b, %H:%M"), "members": members})
+            save_roster_cache(members)
             all_state = _read_json(STATE_FILE, {})
             if time.time() - last_full > full_every:      # once a day, write everyone again
                 all_state, last_full = {}, time.time()
@@ -358,51 +393,95 @@ def sync_loop():
         time.sleep(max(1, float(CFG["sync_minutes"])) * 60)
 
 
+def _enqueue_pending(event):
+    """Persist one offline event with a stable local ID for acknowledgement tracking."""
+    item = dict(event)
+    item.setdefault("_bridge_id", secrets.token_hex(16))
+    item.setdefault("_queued_at", time.time())
+    with PENDING_LOCK:
+        pending = _read_json(PENDING_FILE, [])
+        pending.append(item)
+        _write_json(PENDING_FILE, pending)
+
+
 def queue_event(term, ev):
-    """An entry the terminal decided by itself: keep it until GymPulse AI has it."""
+    """An entry the terminal decided by itself: retain it until uploaded and acknowledged."""
     code = member_code(ev)
     if not code or int(ev.get("majorEventType") or ev.get("major") or 5) != 5:
         return
     minor = int(ev.get("subEventType") or ev.get("minor") or 0)
     allowed = minor in set(CFG.get("pass_minors") or PASS_MINORS)
     at = ev.get("dateTime") or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    with PENDING_LOCK:
-        pending = _read_json(PENDING_FILE, [])
-        pending.append({"code": code, "door": term.get("door", "Main door"), "allowed": allowed, "at": at})
-        _write_json(PENDING_FILE, pending[-20000:])
+    _enqueue_pending({"code": code, "door": term.get("door", "Main door"), "allowed": allowed, "at": at})
     log.info("%s %s code=%s -> %s", term.get("door"), term["ip"], code, "LET IN" if allowed else "REFUSED")
 
 
 def queue_local(event):
-    """Something staff did on the phone page: kept on this computer until GymPulse AI has it."""
-    with PENDING_LOCK:
-        pending = _read_json(PENDING_FILE, [])
-        pending.append(event)
-        _write_json(PENDING_FILE, pending[-20000:])
+    """Keep offline access decisions on this computer until acknowledged by GymPulse AI."""
+    _enqueue_pending(event)
+
+
+def retain_pending_events(pending, now=None, retention_seconds=24 * 60 * 60):
+    """Keep every unacknowledged event and acknowledged copies for the recovery window."""
+    current = float(now if now is not None else time.time())
+    return [item for item in pending
+            if not item.get("_synced_at") or current - float(item["_synced_at"]) < retention_seconds]
+
+
+def acknowledge_pending_events(pending, event_ids, synced_at=None):
+    """Mark only the acknowledged batch; never discard it at upload time."""
+    timestamp = float(synced_at if synced_at is not None else time.time())
+    ids = set(event_ids)
+    for item in pending:
+        if item.get("_bridge_id") in ids and not item.get("_synced_at"):
+            item["_synced_at"] = timestamp
+    return pending
 
 
 def send_loop():
+    """Upload pending events, retain acknowledged records for 24 hours, then prune them."""
+    retention_seconds = 24 * 60 * 60
     while True:
         time.sleep(15)
+        now = time.time()
         with PENDING_LOCK:
             pending = _read_json(PENDING_FILE, [])
-        if not pending:
+            # Upgrade older queue entries and preserve every unacknowledged event.
+            changed = False
+            for item in pending:
+                if not item.get("_bridge_id"):
+                    item["_bridge_id"] = secrets.token_hex(16)
+                    item.setdefault("_queued_at", now)
+                    changed = True
+            kept = retain_pending_events(pending, now=now, retention_seconds=retention_seconds)
+            if len(kept) != len(pending):
+                changed = True
+            if changed:
+                _write_json(PENDING_FILE, kept)
+            pending = kept
+            batch = [item for item in pending if not item.get("_synced_at")][:200]
+        if not batch:
             continue
-        batch = pending[:200]
+        # Internal tracking fields are ignored by the door-access endpoint.
         req = urllib.request.Request(CFG["gympulse_link"] + "&action=record", method="POST",
                                      data=json.dumps({"events": batch}).encode(),
                                      headers={"Content-Type": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=20) as r:
-                ok = json.loads(r.read().decode("utf-8")).get("ok")
+                result = json.loads(r.read().decode("utf-8"))
+            acknowledged = result.get("ok") is True and int(result.get("received", -1)) == len(batch)
         except Exception as e:
-            log.info("Holding %d entr%s until the internet is back (%s)", len(pending),
-                     "y" if len(pending) == 1 else "ies", e)
+            log.info("Holding %d entr%s until GymPulse AI acknowledges them (%s)", len(batch),
+                     "y" if len(batch) == 1 else "ies", e)
             continue
-        if ok:
+        if acknowledged:
+            synced_at = time.time()
+            ids = {item["_bridge_id"] for item in batch}
             with PENDING_LOCK:
-                rest = _read_json(PENDING_FILE, [])[len(batch):]
-                _write_json(PENDING_FILE, rest)
+                current = _read_json(PENDING_FILE, [])
+                acknowledge_pending_events(current, ids, synced_at=synced_at)
+                _write_json(PENDING_FILE, current)
+            log.info("GymPulse AI acknowledged %d offline event(s); retaining local copies for 24 hours", len(ids))
 
 
 # ------------------------------------------------------------------ staff open the door from their phone (gym Wi-Fi)
@@ -444,10 +523,7 @@ def open_door(term, staff_name, member=None, record=True):
             at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             event = ({"code": member["code"], "door": door, "allowed": True, "at": at, "by": staff_name}
                      if member else {"staff": staff_name, "door": door, "at": at})
-            with PENDING_LOCK:
-                pending = _read_json(PENDING_FILE, [])
-                pending.append(event)
-                _write_json(PENDING_FILE, pending[-20000:])
+            _enqueue_pending(event)
     who = f"{member.get('name')} let in by {staff_name}" if member else f"opened by staff ({staff_name})"
     log.info("%s %s -> %s", door, who, "OPEN" if ok else "terminal did not answer")
     return ok
@@ -714,6 +790,52 @@ def door_page(name, msg="", err=False, q=""):
     return page(head + state_html + note + f"<div class='doors'>{holds}</div>" + search_block(q))
 
 
+def cached_roster_decision(code, door, cache=None, now=None):
+    """Return (allow, reason) from the last verified local membership snapshot.
+
+    The cache is deliberately time-bounded. Membership expiry is evaluated against Lagos
+    local date on every request; plan day/hour restrictions are evaluated at request time.
+    """
+    cache = cache if cache is not None else _read_json(ROSTER_FILE, {})
+    if not isinstance(cache, dict):
+        return False, "Offline cache unavailable"
+    try:
+        saved_at = float(cache.get("saved_at") or 0)
+        max_age_hours = float(CFG.get("offline_cache_max_age_hours", 96))
+    except (TypeError, ValueError):
+        return False, "Offline cache unavailable"
+    current = float(now if now is not None else time.time())
+    age = current - saved_at
+    if saved_at <= 0 or age < -60 or max_age_hours <= 0 or age > max_age_hours * 3600:
+        return False, "Offline cache missing or stale"
+    normalized = str(code or "").strip().upper()
+    member = next((m for m in cache.get("members", [])
+                   if str(m.get("code") or "").strip().upper() == normalized), None)
+    if not member:
+        return False, "Member not in offline cache"
+    action = str(member.get("rule") or "").lower()
+    reason = str(member.get("reason") or "").strip()
+    # Newer roster payloads expose scan_until separately: it contains all membership
+    # and door rules but excludes plan-day/hour limits, which are evaluated locally below.
+    if "scan_until" in member:
+        until = member.get("scan_until")
+        reason = str(member.get("scan_reason") or reason).strip()
+        if not until:
+            return False, reason or "Access restricted"
+    else:
+        if action == "stop":
+            return False, reason or "Access restricted"
+        until = member.get("until")
+    if not until or str(until)[:10] < _lagos_today():
+        return False, reason or "Membership expired or inactive"
+    plan_reason = plan_hours_block(member, now=current)
+    if plan_reason:
+        return False, plan_reason
+    if "scan_until" not in member and action not in ("allow", "warn", ""):
+        return False, reason or "Access restricted"
+    return True, reason or "Offline: cached membership approved"
+
+
 def handle(term, ev):
     """Return the synchronous ISAPI RemoteCheck response for one terminal request."""
     if str(ev.get("remoteCheck", "")).strip().lower() not in ("true", "1"):
@@ -743,18 +865,30 @@ def handle(term, ev):
     try:
         code = member_code(ev)
         door = term.get("door", "Main door")
+        offline = False
         if not code:
             allow, info = False, "Not registered"
         else:
             res = ask_gympulse(code, door)
-            if res is None or res.get("ok") is False:
-                allow = CFG["when_offline"] == "allow" or "exit" in door.lower()
-                info = "Offline" if res is None else "Check bridge setup"
+            if res is None:
+                offline = True
+                if CFG.get("when_offline", "deny") == "allow":
+                    allow, info = cached_roster_decision(code, door)
+                else:
+                    allow, info = False, "Offline access disabled"
+            elif res.get("ok") is not True:
+                # A bad/revoked link or an explicit service rejection is not a connectivity outage.
+                allow, info = False, "Check bridge setup"
             else:
                 allow = bool(res.get("allow"))
                 info = (res.get("reason") or "Membership active") if not allow else "Membership active"
         response = {"RemoteCheck": {"serialNo": serial, "checkResult": "success" if allow else "failed"}}
-        log.info("%s %s code=%s -> %s (%s)", door, term["ip"], code or "-", "OPEN" if allow else "DENY", info)
+        if offline:
+            # Cloud door_check could not log this attempt. Queue it locally and upload once online.
+            queue_local({"code": code, "door": door, "allowed": bool(allow),
+                         "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+        log.info("%s %s code=%s -> %s (%s)", door, term["ip"], code or "-",
+                 "OPEN" if allow else "DENY", ("OFFLINE CACHE: " if offline else "") + info)
         return response
     finally:
         with SEEN_LOCK:

@@ -223,6 +223,7 @@ def bridge_config(key):
     import json
     link = controller_url(key).split("&code=")[0]
     return json.dumps({"gympulse_link": link, "mode": "remote", "sync_minutes": 3, "listen_port": 8099,
+                       "offline_cache_max_age_hours": 96,
                        "terminals": [{"ip": "192.168.1.64", "user": "admin", "password": "TERMINAL PASSWORD",
                                       "door": "Main door"}],
                        "staff": [{"name": "Front desk", "pin": "CHOOSE A PIN"}],

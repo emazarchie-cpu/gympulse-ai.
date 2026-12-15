@@ -7,10 +7,16 @@ A member shows their face, finger or card at the terminal by the door.
 
 Every entry also counts as a check-in in GymPulse AI.
 
-**It keeps working when the internet drops.** Every few minutes GymPulse AI copies each member's
-paid-until date onto the terminal, so the terminal decides by itself. Entries made while the internet is
-down are saved on the gym computer and sent to GymPulse AI when it's back.
-When a member renews, the terminal knows within a few minutes, once the internet is up.
+**Remote access fails over automatically when GymPulse AI cannot be reached.** While online, the
+local bridge refreshes a verified membership-and-access snapshot every few minutes. If a live GymPulse AI
+decision times out or the service is unavailable, the bridge automatically checks that local snapshot and
+returns allow/deny to the terminal. No staff member has to switch modes. Offline access follows the saved
+"Use locally cached permissions" policy and uses a cache refreshed within the configured age limit
+(default: 96 hours / four days, configurable in bridge_config.json). This allows a two- or three-day
+internet outage without automatically expiring the last verified roster. Offline attempts are queued locally,
+uploaded when service returns, and kept on the bridge for 24 hours after GymPulse AI acknowledges receipt.
+The pre-reconnect roster snapshot is also retained during that recovery window; unacknowledged events are
+never pruned.
 
 > The full step-by-step install manual (Windows, starting by itself, firewall, Scan Station tablet) is
 > `docs/HIKVISION_INSTALL_GUIDE.md` in the GymPulse AI repository.
@@ -53,7 +59,7 @@ Double-click `gympulse_hikvision_bridge.py`, or open a terminal in the folder an
 ```
 python3 gympulse_hikvision_bridge.py
 ```
-The bridge starts listening for terminal authentication events and periodically refreshes the local member roster cache. In **remote** mode, the bridge does not make cached membership dates the authority for entry; it asks GymPulse AI for each online access decision.
+The bridge starts listening for terminal authentication events and periodically refreshes the local member roster cache. In **remote** mode, it asks GymPulse AI for every online access decision and automatically falls back to the last verified local snapshot if the service/network is unavailable and cached permissions are enabled.
 Keep it running. To start it by itself when the computer turns on, ask your installer to add it to
 *Task Scheduler* (Windows) or as a service (Linux).
 
