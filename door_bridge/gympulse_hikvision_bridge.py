@@ -801,7 +801,7 @@ def cached_roster_decision(code, door, cache=None, now=None):
         return False, "Offline cache unavailable"
     try:
         saved_at = float(cache.get("saved_at") or 0)
-        max_age_hours = float(CFG.get("offline_cache_max_age_hours", 24))
+        max_age_hours = float(CFG.get("offline_cache_max_age_hours", 96))
     except (TypeError, ValueError):
         return False, "Offline cache unavailable"
     current = float(now if now is not None else time.time())
