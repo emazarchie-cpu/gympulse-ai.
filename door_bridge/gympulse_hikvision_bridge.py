@@ -345,15 +345,15 @@ def save_roster_cache(members):
     previous = _read_json(ROSTER_FILE, {})
     recovery = _read_json(RECOVERY_ROSTER_FILE, {})
     pending = _read_json(PENDING_FILE, [])
-    has_unacknowledged = any(not item.get("_synced_at") for item in pending)
+    has_recovery_events = any(not item.get("_synced_at") or now - float(item["_synced_at"]) < 24 * 60 * 60 for item in pending)
     recovery_active = isinstance(recovery, dict) and now < float(recovery.get("retention_until") or 0)
-    if (has_unacknowledged and isinstance(previous, dict) and previous.get("members")
+    if (has_recovery_events and isinstance(previous, dict) and previous.get("members")
             and not recovery_active):
         recovery = dict(previous)
         recovery["recovery_started_at"] = now
         recovery["retention_until"] = now + 24 * 60 * 60
         _write_json(RECOVERY_ROSTER_FILE, recovery)
-    elif recovery and not recovery_active and not has_unacknowledged:
+    elif recovery and not recovery_active and not has_recovery_events:
         try:
             os.remove(RECOVERY_ROSTER_FILE)
         except OSError:
