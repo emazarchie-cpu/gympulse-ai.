@@ -1813,6 +1813,7 @@ NAV_SHORT = {
     "Member Management": "Members",
     "Owner": "Owner",
     "Check-in": "Door access",
+    "Smart Communications": "Smart Comms",
 }
 
 if "current_page" not in st.session_state:
@@ -2258,14 +2259,24 @@ st.markdown("""
         gap: 2px !important;
         justify-content: flex-start !important;
     }
+    .st-key-top_nav div[role="radiogroup"] {
+        min-width: 0 !important;
+        max-width: 100% !important;
+        overflow: hidden !important;
+        gap: 0 !important;
+    }
     .st-key-top_nav div[role="radiogroup"] label {
+        flex: 0 1 auto !important;
+        min-width: 0 !important;
         margin: 0 !important;
-        padding: 6px clamp(4px, 0.5vw, 10px) !important;
+        padding: 6px clamp(2px, 0.3vw, 5px) !important;
         white-space: nowrap !important;
     }
     .st-key-top_nav div[role="radiogroup"] label p {
-        font-size: clamp(10px, 0.85vw, 13px) !important;
+        font-size: clamp(9px, 0.72vw, 11px) !important;
         white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
     }
 
 }
