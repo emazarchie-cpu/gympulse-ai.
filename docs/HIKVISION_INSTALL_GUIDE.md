@@ -164,11 +164,11 @@ Automatic cached access is governed by the existing **When GymPulse AI is unreac
 - **Use locally cached permissions:** automatic failover is enabled.
 - **Deny entry:** fail closed when the live service is unavailable.
 
-This is a one-time access-policy choice, not a manual online/offline switch. The downloaded bridge configuration carries the selected policy. The local cache has a default maximum age of **24 hours** (`offline_cache_max_age_hours`). If the cache is missing, invalid, or older than that limit, the bridge denies entry. The age limit can be adjusted in the local `bridge_config.json`; keep it bounded and agree the value with the gym owner. The bridge does not use a stale snapshot indefinitely.
+This is a one-time access-policy choice, not a manual online/offline switch. The downloaded bridge configuration carries the selected policy. The local cache has a default maximum age of **96 hours (four days)** (`offline_cache_max_age_hours`). This is deliberately longer than a typical two- or three-day Nigerian internet outage. If the cache is missing, invalid, or older than the configured limit, the bridge denies entry. The age limit can be adjusted in the local `bridge_config.json`; agree the value with the gym owner. The bridge does not use a stale snapshot indefinitely.
 
 For a cached decision, the bridge checks the member's last synchronised non-plan access verdict and membership end date against the current Lagos date, then evaluates plan day/hour restrictions locally at the time of the attempt. Expired, suspended, frozen, stopped, unknown or out-of-hours members are denied. A renewal, suspension, cancellation, balance-rule change or other update made while offline cannot reach the gym until connectivity returns; that is the inherent limitation of any cached snapshot. The gym owner must understand and accept this risk when enabling cached access.
 
-Every access attempt decided locally while offline (allowed or denied) is queued on the bridge computer and uploaded to GymPulse AI after connectivity returns. Duplicate terminal retries are coalesced by terminal IP and event serial number. Online decisions continue to be logged by GymPulse AI directly.
+Every access attempt decided locally while offline (allowed or denied) is queued on the bridge computer and uploaded to GymPulse AI after connectivity returns. The bridge marks events as synchronised only after GymPulse AI confirms receipt; an upload attempt or network response alone is not enough. Acknowledged event records remain on the bridge for **at least 24 hours after confirmation**, then are pruned. Events that have not been acknowledged are never deleted by the retention process. The pre-reconnect membership snapshot is also preserved in a separate recovery file during this 24-hour window while the current roster refreshes from GymPulse AI. Duplicate terminal retries are coalesced by terminal IP and event serial number. Online decisions continue to be logged by GymPulse AI directly.
 
 The local bridge computer, terminal, LAN switch/router and lock controller must remain powered and connected to each other. Internet failover cannot help if the bridge or terminal itself is powered off. Use a UPS or other suitable backup supply where needed. Safe exit must remain available independently of GymPulse AI and the bridge.
 
@@ -177,7 +177,9 @@ Test:
 - Active member with internet disconnected but local terminal/bridge LAN available (automatic cached allow, if enabled).
 - Expired, frozen, suspended and restricted member while offline (deny).
 - A member renewed or revoked while offline (last cached state applies until reconnection; verify the owner understands this).
-- Cache older than the configured maximum age (deny).
+- Cache older than the configured maximum age (deny; default 96 hours).
+- Three-day internet outage with the bridge/terminal LAN still working (cached access continues, if enabled).
+- Internet restored (live verification resumes, queued events are acknowledged and retained for 24 hours, then pruned; recovery snapshot retained).
 - Bridge/computer powered off (no cloud failover; verify the installer's safe egress and power design).
 - Internet restored (live verification resumes and queued events synchronise once).
 - Duplicate/replayed event delivery.
