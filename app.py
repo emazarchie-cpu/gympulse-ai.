@@ -2351,6 +2351,53 @@ st.markdown("""
 }
 </style>
 """, unsafe_allow_html=True) 
+st.markdown("""
+<style>
+/* Final desktop toolbar alignment: centre the three top-level columns and
+   align Follow-ups, Profile and the hamburger with the navigation row. */
+@media (min-width: 769px) {
+    .st-key-top_nav > [data-testid="stHorizontalBlock"] {
+        align-items: center !important;
+    }
+    .st-key-top_nav > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+        display: flex !important;
+        align-items: center !important;
+        align-self: center !important;
+    }
+    .st-key-top_nav > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] > [data-testid="stVerticalBlock"] {
+        width: 100% !important;
+        justify-content: center !important;
+    }
+    .st-key-top_nav .st-key-top_actions {
+        position: relative !important;
+        top: -4px !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    .st-key-top_nav .st-key-top_actions > [data-testid="stHorizontalBlock"] {
+        align-items: center !important;
+        flex-wrap: nowrap !important;
+        min-height: 40px !important;
+    }
+    .st-key-top_nav .st-key-top_msg,
+    .st-key-top_nav .st-key-top_profile,
+    .st-key-top_nav .st-key-top_menu {
+        display: flex !important;
+        align-items: center !important;
+        align-self: center !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    .st-key-top_nav .st-key-top_msg button,
+    .st-key-top_nav .st-key-top_profile [data-testid="stPopover"] > button,
+    .st-key-top_nav .st-key-top_menu [data-testid="stPopover"] > button {
+        align-self: center !important;
+        margin: 0 !important;
+    }
+}
+</style>
+""", unsafe_allow_html=True)
+
 def toggle_theme():
     new = "light" if st.session_state.get("theme", "dark") == "dark" else "dark"
     st.session_state["theme"] = new
