@@ -271,8 +271,7 @@ def render_admin(sc, gyms, audit):
     if not wait:
         return
     st.markdown(f"**Waiting for set-up** ({len(wait)})")
-    st.caption("These owners signed up and booked a demo. They see \"Your demo is booked\" until you set them up. "
-               "After the call, tap Set-up done: the app opens for them and their 30 free days start today.")
+    st.caption("These owners signed up and booked a demo. Import their member records and complete the demo first; then tap Set-up done. This opens the app, starts their 30 free days and sends a personal welcome email from Emmanuel.")
 
     def when(g):
         try:
