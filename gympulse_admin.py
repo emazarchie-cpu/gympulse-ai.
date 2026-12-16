@@ -22,7 +22,7 @@ import streamlit as st
 
 import gympulse_workspaces as gw
 
-REPORTS_FROM_DEFAULT = "GymPulse AI <reports@usegympulseai.com>"
+REPORTS_FROM_DEFAULT = "GYMPULSE AI <hello@usegympulseai.com>"
 _MISSING = object()
 
 
@@ -243,9 +243,9 @@ def send_report_email(entry, d, pdf):
     if "@" not in entry["email"]:
         raise RuntimeError("This gym owner has no email address.")
     subject, html, text = report_email(entry, d)
-    payload = {"from": _env("REPORTS_FROM", REPORTS_FROM_DEFAULT), "to": [entry["email"]],
+    payload = {"from": __import__("gympulse_email").PLATFORM_FROM, "to": [entry["email"]],
                "subject": subject, "html": html, "text": text,
-               "reply_to": _env("REPORTS_REPLY_TO", "emmanuel@usegympulseai.com"),
+               "reply_to": __import__("gympulse_email").PLATFORM_REPLY_TO,
                "attachments": [{"filename": f"{gg.safe_name(entry['name'])}-{d['start']:%Y-%m}-retention-report.pdf",
                                 "content": base64.b64encode(pdf).decode()}]}
     r = requests.post("https://api.resend.com/emails", json=payload, timeout=30,
