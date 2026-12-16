@@ -86,7 +86,7 @@ DEFAULT_PLANS = [   # every plan has every feature; price follows gym size and t
 TRIAL_ALLOWANCE = {"wa_renew": 300, "wa_promo": 30, "archie": 100}    # free trial and pilot mode
 DEFAULT_PRICING = {"plans": [], "monthly": None, "yearly": None, "currency": "NGN", "pay_link": "",
                    "bank_name": "", "bank_account": "", "bank_holder": "",
-                   "contact_whatsapp": "", "contact_email": "emmanuel@usegympulseai.com",
+                   "contact_whatsapp": "", "contact_email": "hello@usegympulseai.com",
                    "note": "Founding gyms keep their price for life."}
 
 
@@ -1379,7 +1379,7 @@ def _render_checkout(supabase, gym_id, plan, period, s, p, ps):
         email0 = (st.session_state.get("auth_user") or {}).get("email", "")
         if not (online or bank):
             st.info("Online payment is being set up. Contact us and we'll activate your plan: "
-                    + (p.get("contact_email") or "emmanuel@usegympulseai.com"))
+                    + (p.get("contact_email") or "hello@usegympulseai.com"))
             return
         import gympulse_legal as glegal
         signed_before = glegal.latest_signature(supabase, gym_id, prof)
