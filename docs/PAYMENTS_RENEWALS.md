@@ -66,7 +66,7 @@ Subscribe to these email events:
 
 Copy the webhook signing secret (starts with `whsec_`) into the Render webhook service as `RESEND_WEBHOOK_SECRET`. This is separate from `RESEND_API_KEY`. The receiver verifies the Svix signature against the raw body and rejects stale or invalid signatures. Events are deduplicated by Resend's `svix-id`; delivery status updates the matching outgoing `messages.provider_id` record. A complaint also opts that member out of future GymPulse email.
 
-Run `sql/phase63_resend_delivery_webhooks.sql` in Supabase before enabling the Resend webhook. The endpoint returns a retryable error if the corresponding outgoing email log has not appeared yet, so Resend can retry a callback that arrives before GymPulse saves its message record.
+Run `sql/phase63_resend_delivery_webhooks.sql` in Supabase before enabling the Resend webhook. Events matching a gym-member outgoing email update its delivery status. Valid Resend events for platform emails that are not stored in the gym-member `messages` table (such as public demo-booking confirmations and founder/admin emails) are acknowledged and recorded as ignored, rather than returning repeated 5xx responses that can cause Resend to disable the webhook.
 
 ## 3. Configure Paystack
 
