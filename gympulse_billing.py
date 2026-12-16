@@ -793,7 +793,7 @@ def _email_founder(subject, text, reply_to=None, to=None):
         return False
     try:
         r = requests.post("https://api.resend.com/emails", timeout=20, headers={"Authorization": f"Bearer {key}"},
-                          json={"from": gadm._env("REPORTS_FROM", gadm.REPORTS_FROM_DEFAULT),
+                          json={"from": __import__("gympulse_email").PLATFORM_FROM,
                                 "to": [to or "emmanuel@usegympulseai.com"], "reply_to": reply_to or None,
                                 "subject": subject, "text": text})
         return r.status_code < 300
@@ -1548,7 +1548,7 @@ def send_signed_copy(row):
         pdf = glegal.agreement_pdf(row)
         safe = re.sub(r"[^A-Za-z0-9]+", "-", gw._text(row.get("business_name")) or "gym").strip("-")
         r = requests.post("https://api.resend.com/emails", timeout=25, headers={"Authorization": f"Bearer {key}"},
-                          json={"from": gadm._env("BILLING_FROM", "GymPulse AI <billing@usegympulseai.com>"),
+                          json={"from": __import__("gympulse_email").PLATFORM_FROM,
                                 "to": [to], "bcc": ["emmanuel@usegympulseai.com"],
                                 "reply_to": "emmanuel@usegympulseai.com",
                                 "subject": f"Your signed GymPulse AI Subscription Agreement ({row.get('business_name')})",
@@ -2182,7 +2182,7 @@ def trial_reminders(sc, gyms, dry_run=False, log=print):
         try:
             r = requests.post("https://api.resend.com/emails", timeout=20, headers={"Authorization": f"Bearer {key}"},
                               json={"from": gadm._env("REPORTS_FROM", gadm.REPORTS_FROM_DEFAULT), "to": [g["email"]],
-                                    "reply_to": p.get("contact_email") or "emmanuel@usegympulseai.com",
+                                    "reply_to": p.get("contact_email") or __import__("gympulse_email").PLATFORM_REPLY_TO,
                                     "subject": subject, "html": ge.layout(title, body, preheader=subject),
                                     "text": f"Hi {first},\n\n{lead}\n\n{price}\n\n{ge.SITE}"})
             if r.status_code < 300:
