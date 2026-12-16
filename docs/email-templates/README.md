@@ -27,8 +27,8 @@ Supabase's built-in sender is limited to a few emails an hour and comes from a S
 
 | Field | Value |
 |---|---|
-| Sender email | `notifications@usegympulseai.com` |
-| Sender name | `GymPulse AI` |
+| Sender email | `hello@usegympulseai.com` |
+| Sender name | `GYMPULSE AI` |
 | Host | `smtp.resend.com` |
 | Port | `465` |
 | Username | `resend` |
