@@ -1005,8 +1005,7 @@ def landing_top(lockup_uri, icon):
       </div>
       <div class="lx-demo-note">Plays muted. Tap the video for sound.</div>
       <div class="lx-demo-cta">
-        <a class="lx-btn lx-btn-primary" href="#get-started">Start your free trial</a>
-        <a class="lx-btn" href="?demo=book" target="_self">Book a 15-minute demo</a>
+        <a class="lx-btn lx-btn-primary" href="?start=1" target="_self">Book a demo</a>
       </div>
     </div>
     <div class="lx-strip">
