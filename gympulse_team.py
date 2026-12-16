@@ -144,6 +144,7 @@ def _send_invite(name, email, password, gym_name, owner_name, role="staff"):
     try:
         r = requests.post("https://api.resend.com/emails", timeout=20, headers={"Authorization": f"Bearer {key}"},
                           json={"from": __import__("gympulse_email").PLATFORM_FROM, "to": [email],
+                                "reply_to": __import__("gympulse_email").PLATFORM_REPLY_TO,
                                 "subject": f"You've been added to {gym_name} on GymPulse AI",
                                 "html": ge.layout("Welcome to the team", body,
                                                   preheader=f"Your login for {gym_name} on GymPulse AI"),
