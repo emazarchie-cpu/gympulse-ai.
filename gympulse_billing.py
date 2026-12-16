@@ -1550,7 +1550,7 @@ def send_signed_copy(row):
         r = requests.post("https://api.resend.com/emails", timeout=25, headers={"Authorization": f"Bearer {key}"},
                           json={"from": __import__("gympulse_email").PLATFORM_FROM,
                                 "to": [to], "bcc": ["emmanuel@usegympulseai.com"],
-                                "reply_to": "emmanuel@usegympulseai.com",
+                                "reply_to": __import__("gympulse_email").PLATFORM_REPLY_TO,
                                 "subject": f"Your signed GymPulse AI Subscription Agreement ({row.get('business_name')})",
                                 "html": ge.layout("Agreement signed", body, preheader="Your signed agreement is attached"),
                                 "text": (f"Hi {first},\n\nYour signed GymPulse AI Subscription Agreement is attached. "
@@ -2181,7 +2181,7 @@ def trial_reminders(sc, gyms, dry_run=False, log=print):
             return sent
         try:
             r = requests.post("https://api.resend.com/emails", timeout=20, headers={"Authorization": f"Bearer {key}"},
-                              json={"from": gadm._env("REPORTS_FROM", gadm.REPORTS_FROM_DEFAULT), "to": [g["email"]],
+                              json={"from": __import__("gympulse_email").PLATFORM_FROM, "to": [g["email"]],
                                     "reply_to": p.get("contact_email") or __import__("gympulse_email").PLATFORM_REPLY_TO,
                                     "subject": subject, "html": ge.layout(title, body, preheader=subject),
                                     "text": f"Hi {first},\n\n{lead}\n\n{price}\n\n{ge.SITE}"})
