@@ -68,7 +68,7 @@ def _tell_owner(gym_id, gym_name, member, score, comment):
                 + "A quick, personal message from you today can turn this around. "
                   "See all answers in GymPulse AI → Grow → Happiness.\n\nGymPulse AI")
         requests.post("https://api.resend.com/emails", timeout=20, headers={"Authorization": f"Bearer {key}"},
-                      json={"from": gadm._env("REPORTS_FROM", gadm.REPORTS_FROM_DEFAULT), "to": [to],
+                      json={"from": __import__("gympulse_email").PLATFORM_FROM, "to": [to],
                             "subject": f"{gym_name}: {member} isn't happy", "text": text})
     except Exception as error:
         try:
