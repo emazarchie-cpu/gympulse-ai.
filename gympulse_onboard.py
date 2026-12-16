@@ -104,8 +104,71 @@ def setup_done_all(sc):
         return {}
 
 
-def mark_done(sc, gym_id, by="admin", trial_days=30):
-    """Open the app for this gym and start its free days from today."""
+def founder_welcome_state(sc):
+    """Read the durable per-gym founder welcome log."""
+    try:
+        rows = sc.table("platform_settings").select("value").eq("key", "founder_welcome").limit(1).execute().data or []
+        return dict((rows[0].get("value") or {}).get("gyms") or {}) if rows else {}
+    except Exception:
+        return {}
+
+
+def send_founder_welcome(sc, gym_id, owner_name, owner_email, gym_name):
+    """Send Emmanuel's personal welcome once, after the founder marks setup complete."""
+    import os
+    import requests
+    import gympulse_email as ge
+
+    gid = str(gym_id)
+    sent = founder_welcome_state(sc)
+    if (sent.get(gid) or {}).get("sent_at"):
+        return True
+    key = os.environ.get("RESEND_API_KEY", "").strip()
+    if not key:
+        return False
+    first = gw._text(owner_name).split()[0] if gw._text(owner_name) else "there"
+    body = (
+        f"<p style=\"margin:0 0 12px\">Hi {ge.esc(first)},</p>"
+        f"<p style=\"margin:0 0 12px\">I wanted to personally welcome you to GYMPULSE AI. "
+        f"We've completed the initial setup for <b>{ge.esc(gym_name)}</b>, and your member records are now in your workspace.</p>"
+        "<p style=\"margin:0 0 12px\">You can now start using GYMPULSE AI to manage your members, "
+        "check-ins, payments, renewals and retention workflows. Your 30-day trial has started.</p>"
+        "<p style=\"margin:0 0 12px\">My team and I are here to help you get the most out of the platform. "
+        "If you need anything or have feedback, just reply to this email. I'll be glad to hear from you.</p>"
+        "<p style=\"margin:0\">Welcome aboard,<br><b>Emmanuel Archibong</b><br>Founder, GYMPULSE AI</p>"
+    )
+    subject = f"Welcome to GYMPULSE AI, {first}"
+    payload = {
+        "from": ge.FOUNDER_FROM, "to": [owner_email], "reply_to": "emmanuel@usegympulseai.com",
+        "subject": subject, "html": ge.layout("A personal welcome from our founder", body, preheader=subject),
+        "text": (f"Hi {first},\n\nI wanted to personally welcome you to GYMPULSE AI. "
+                 f"We've completed the initial setup for {gym_name}, and your member records are now in your workspace.\n\n"
+                 "You can now manage your members, check-ins, payments, renewals and retention workflows. "
+                 "Your 30-day trial has started.\n\n"
+                 "My team and I are here to help. Reply to this email if you need anything.\n\n"
+                 "Welcome aboard,\nEmmanuel Archibong\nFounder, GYMPULSE AI")
+    }
+    try:
+        response = requests.post(
+            "https://api.resend.com/emails", json=payload, timeout=25,
+            headers={"Authorization": f"Bearer {key}", "Idempotency-Key": f"founder-welcome-{gid}"}
+        )
+        if response.status_code >= 300:
+            print(f"[Founder welcome] Resend refused {owner_email}: {response.status_code} {response.text[:250]}", flush=True)
+            return False
+        sent[gid] = {"sent_at": datetime.now(timezone.utc).isoformat(), "email": owner_email}
+        sc.table("platform_settings").upsert(
+            {"key": "founder_welcome", "value": {"gyms": sent},
+             "updated_at": datetime.now(timezone.utc).isoformat()}, on_conflict="key"
+        ).execute()
+        return True
+    except Exception as error:
+        print(f"[Founder welcome] Could not send to {owner_email}: {error}", flush=True)
+        return False
+
+
+def mark_done(sc, gym_id, by="admin", trial_days=30, entry=None):
+    """Open the app, start its free days and personally welcome its owner after setup."""
     import gympulse_billing as gbill
     done = setup_done_all(sc)
     done[str(gym_id)] = {"done_on": gw.today_local().isoformat(), "by": by}
@@ -114,6 +177,9 @@ def mark_done(sc, gym_id, by="admin", trial_days=30):
                                          on_conflict="key").execute()
     gbill.admin_set(sc, gym_id, status="trial",
                     trial_ends_on=(gw.today_local() + timedelta(days=trial_days - 1)).isoformat())
+    if entry and entry.get("email"):
+        return send_founder_welcome(sc, gym_id, entry.get("owner"), entry["email"], entry.get("name") or "your gym")
+    return False
 
 
 def _user_meta():
@@ -231,10 +297,12 @@ def render_admin(sc, gyms, audit):
         gid = c1.selectbox("Gym", list(names), format_func=names.get, key="onb_gym")
         go = c2.form_submit_button("Set-up done: start their 30 days", type="primary", use_container_width=True)
     if go:
-        mark_done(sc, gid)
         g = next(x for x in wait if str(x["gym"]["id"]) == gid)
-        audit(sc, "setup_done", g, {})
-        st.session_state["adm_flash"] = f"{names[gid]} is set up. The app is open and their 30 free days start today."
+        welcome_sent = mark_done(sc, gid, entry=g)
+        audit(sc, "setup_done", g, {"founder_welcome_sent": bool(welcome_sent)})
+        st.session_state["adm_flash"] = (f"{names[gid]} is set up. The app is open and their 30 free days start today."
+                                         + (" Emmanuel’s welcome email was sent." if welcome_sent else
+                                            " Founder welcome email was not sent; check RESEND_API_KEY and Resend logs."))
         st.rerun()
 
 
