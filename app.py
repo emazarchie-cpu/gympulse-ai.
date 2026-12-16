@@ -1201,8 +1201,9 @@ if st.query_params.get("fb"):
     ghappy.render_public(supabase, dict(st.query_params))
     st.stop()
 
-# Public "Book a demo" page and its cancel link (no sign-in needed)
-if st.query_params.get("demo") or st.query_params.get("demo_cancel"):
+# One public entry route: create the gym account and book its setup demo together.
+# Keep legacy cancellation links working for demos booked before this change.
+if st.query_params.get("demo_cancel"):
     import gympulse_booking as gb
     gonb.hold()
     gd.apply()
@@ -1210,6 +1211,13 @@ if st.query_params.get("demo") or st.query_params.get("demo_cancel"):
         gb.render_router(supabase)
     finally:
         gonb.done()
+    st.stop()
+
+if st.query_params.get("demo") and not st.session_state.get("auth_user"):
+    st.query_params.clear()
+    st.query_params[gonb.START_PARAM] = "1"
+    gd.apply()
+    gonb.render_start(supabase)
     st.stop()
 
 # Paystack sends payers back here (?paystack=1&reference=...): check and apply the payment

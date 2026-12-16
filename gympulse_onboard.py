@@ -381,7 +381,7 @@ def _render_start(supabase):
             gw._md('<div class="st-sec st-first">You</div>')
             name = st.text_input("Full name")
             c1, c2 = st.columns(2)
-            email = c1.text_input("Email")
+            email = c1.text_input("Work email")
             phone = c2.text_input("WhatsApp number", placeholder="e.g. 0803 000 0000")
             c3, c4 = st.columns(2)
             pw = c3.text_input("Create a password", type="password", help="At least 8 characters.")

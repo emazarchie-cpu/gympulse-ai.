@@ -1,13 +1,15 @@
 # Book a demo
 
 **How it works:**
-- "Book a 15-minute demo" on the landing page opens `usegympulseai.com/?demo=book`.
-- The visitor enters their name, email, WhatsApp number, gym name and member count, then picks a date and a free time slot (Lagos time).
-- Confirming the booking does three things:
-  - saves it in Supabase (`demo_bookings`); a time can't be booked twice;
-  - shows a confirmation page with a Google Meet button, an Add to Google Calendar button and a calendar invite file;
-  - emails the client a branded confirmation (Meet link, calendar invite, cancel link) and emails you the booking details with the same invite, so it goes straight into your Google Calendar.
-- The cancel link frees the time again and emails you.
+- Every public **Book a demo** button opens `usegympulseai.com/?start=1`.
+- The gym owner completes one form with their name, **work email**, WhatsApp number, gym details, account password and a preferred available demo time.
+- The same work email is used for the gym owner's GYMPULSE AI login, demo booking confirmation and future account communication.
+- Submitting the form creates the owner's account and books the setup demo in one flow. There is no separate demo-only booking route for new prospects.
+- The prospect receives the account confirmation and demo booking emails. The founder receives the booking details and calendar invite.
+- After email verification, the owner signs in with their work email and the password they created. Before onboarding is completed, the account shows the booked-demo waiting screen.
+- During the Google Meet call, the founder guides the gym through setup. In Admin → Gyms, the founder selects **Set-up done** to unlock the workspace, start the 30-day trial and send the founder welcome email.
+- Existing demo cancellation links remain supported.
+
 
 ## Set-up (one time)
 
