@@ -362,7 +362,22 @@ async def resend_webhook(request: Request):
     try:
         matched = (sb.table("messages").select("id,gym_id,member_id,status").eq("provider_id", email_id).eq("channel", "email").eq("direction", "out").limit(1).execute().data or [])
         if not matched:
-            raise RuntimeError("No outgoing GymPulse email matches this Resend email ID")
+            # Resend also reports delivery for platform emails that are not
+            # represented in the gym-member messages table (for example,
+            # public demo-booking confirmations and founder/admin emails).
+            # Those are valid Resend events, not processing failures. Ack and
+            # persist them so they cannot trigger endless retries and disable
+            # the webhook. Tracked gym-member emails continue through the
+            # normal status-update path below.
+            sb.table("resend_webhook_events").update({
+                "status": "processed",
+                "processed_at": datetime.now(timezone.utc).isoformat(),
+                "error": None,
+            }).eq("event_id", event_id).execute()
+            print("Resend event acknowledged for untracked platform email:",
+                  {"event": event, "email_id": email_id}, flush=True)
+            return {"received": True, "event": event, "updated": False,
+                    "ignored": "untracked_platform_email"}
         message = matched[0]
         # Resend events can arrive out of order; never let an older event regress status.
         rank = {"sent": 1, "delayed": 2, "delivered": 3, "opened": 4, "clicked": 5,
