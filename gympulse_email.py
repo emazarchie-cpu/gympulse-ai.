@@ -11,12 +11,16 @@ import html as _html
 import os
 
 SITE = os.environ.get("APP_URL", "https://usegympulseai.com").rstrip("/")
+PLATFORM_FROM = os.environ.get("PLATFORM_EMAIL_FROM", "GYMPULSE AI <hello@usegympulseai.com>").strip()
+PLATFORM_REPLY_TO = os.environ.get("PLATFORM_EMAIL_REPLY_TO", "hello@usegympulseai.com").strip()
+FOUNDER_FROM = "Emmanuel Archibong <emmanuel@usegympulseai.com>"
+
 BRAND = {
     "name": "GymPulse AI",
     "header_img": f"{SITE}/app/static/gympulse-email-header.png",
     "site": SITE,
     "address_line": "GymPulse AI · Smarter insights. Stronger member retention.",
-    "support": "emmanuel@usegympulseai.com",
+    "support": "hello@usegympulseai.com",
     "ink": "#111827", "muted": "#5B6678", "line": "#E5E9F0", "page": "#F3F5F9",
     "lime": "#B7F34A", "cyan": "#35D6ED", "navy": "#0B1020",
 }
