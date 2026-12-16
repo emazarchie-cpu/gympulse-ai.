@@ -34,7 +34,7 @@
   - When the money is in your account, confirm it in **Admin → Billing → Bank transfers to confirm**. That switches the plan on and sends the receipt.
 
   Banks don't tell GymPulse when money arrives, so manual transfers can't be confirmed automatically.
-- **Receipts:** every confirmed payment sends a branded receipt email with a PDF (GP-000001, …) from **billing@usegympulseai.com**:
+- **Receipts:** every confirmed payment sends a branded receipt email with a PDF (GP-000001, …) from **hello@usegympulseai.com**:
   - to the gym's billing email and the owner's login email;
   - plus a hidden copy to you, at the "Email for payment notices" address in Admin → Billing or `BILLING_COPY_TO`.
 
