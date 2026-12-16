@@ -2182,7 +2182,7 @@ def trial_reminders(sc, gyms, dry_run=False, log=print):
         try:
             r = requests.post("https://api.resend.com/emails", timeout=20, headers={"Authorization": f"Bearer {key}"},
                               json={"from": __import__("gympulse_email").PLATFORM_FROM, "to": [g["email"]],
-                                    "reply_to": p.get("contact_email") or __import__("gympulse_email").PLATFORM_REPLY_TO,
+                                    "reply_to": __import__("gympulse_email").PLATFORM_REPLY_TO,
                                     "subject": subject, "html": ge.layout(title, body, preheader=subject),
                                     "text": f"Hi {first},\n\n{lead}\n\n{price}\n\n{ge.SITE}"})
             if r.status_code < 300:
