@@ -143,7 +143,7 @@ def _send_invite(name, email, password, gym_name, owner_name, role="staff"):
             + ge.button("Sign in to GymPulse AI", ge.SITE))
     try:
         r = requests.post("https://api.resend.com/emails", timeout=20, headers={"Authorization": f"Bearer {key}"},
-                          json={"from": gadm._env("REPORTS_FROM", gadm.REPORTS_FROM_DEFAULT), "to": [email],
+                          json={"from": __import__("gympulse_email").PLATFORM_FROM, "to": [email],
                                 "subject": f"You've been added to {gym_name} on GymPulse AI",
                                 "html": ge.layout("Welcome to the team", body,
                                                   preheader=f"Your login for {gym_name} on GymPulse AI"),
