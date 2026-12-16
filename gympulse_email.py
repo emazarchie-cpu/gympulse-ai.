@@ -11,7 +11,7 @@ import html as _html
 import os
 
 SITE = os.environ.get("APP_URL", "https://usegympulseai.com").rstrip("/")
-PLATFORM_FROM = os.environ.get("PLATFORM_EMAIL_FROM", "GYMPULSE AI <hello@usegympulseai.com>").strip()
+PLATFORM_FROM = os.environ.get("PLATFORM_EMAIL_FROM", "GYMPULSE AI <notification@usegympulseai.com>").strip()
 PLATFORM_REPLY_TO = os.environ.get("PLATFORM_EMAIL_REPLY_TO", "hello@usegympulseai.com").strip()
 FOUNDER_FROM = "Emmanuel Archibong <emmanuel@usegympulseai.com>"
 
