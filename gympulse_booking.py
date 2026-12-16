@@ -10,7 +10,7 @@ visitors never read the table. Every demo uses one Google Meet link
 Settings (Render environment variables or Streamlit secrets):
   DEMO_MEET_LINK      your permanent Google Meet link, e.g. https://meet.google.com/abc-defg-hij
   DEMO_OWNER_EMAIL    where new bookings are sent (default emmanuel@usegympulseai.com)
-  DEMO_EMAIL_FROM     sender of demo emails (default "Emmanuel from GymPulse AI <emmanuel@usegympulseai.com>")
+  DEMO_EMAIL_FROM     retired; platform emails use PLATFORM_EMAIL_FROM (default GYMPULSE AI <hello@usegympulseai.com>)
   DEMO_DAYS           working days, default Mon,Tue,Wed,Thu,Fri
   DEMO_HOURS          first and last start time, default 10:00-16:30
   DEMO_SLOT_MINUTES   length of a demo, default 30
@@ -65,7 +65,7 @@ def config():
         first, last = time(10, 0), time(16, 30)
     return {"meet": meet_url(_setting("DEMO_MEET_LINK")),
             "owner": _setting("DEMO_OWNER_EMAIL", "emmanuel@usegympulseai.com"),
-            "sender": _setting("DEMO_EMAIL_FROM", "Emmanuel from GymPulse AI <emmanuel@usegympulseai.com>"),
+            "sender": __import__("gympulse_email").PLATFORM_FROM,
             "days": [DAY_NAMES.index(d) for d in days if d in DAY_NAMES] or [0, 1, 2, 3, 4],
             "first": first, "last": last,
             "slot": max(15, min(90, int(_setting("DEMO_SLOT_MINUTES", "30") or 30)))}
@@ -198,7 +198,7 @@ def _send(to, subject, html, text, ics=None):
         _log("not sent: RESEND_API_KEY is not set on this service")
         return False
     payload = {"from": sender, "to": [to], "subject": subject, "html": html, "text": text}
-    reply = _setting("EMAIL_REPLY_TO") or config()["owner"]
+    reply = __import__("gympulse_email").PLATFORM_REPLY_TO
     if reply:
         payload["reply_to"] = reply
     attempts = []

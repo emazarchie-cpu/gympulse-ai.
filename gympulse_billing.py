@@ -86,7 +86,7 @@ DEFAULT_PLANS = [   # every plan has every feature; price follows gym size and t
 TRIAL_ALLOWANCE = {"wa_renew": 300, "wa_promo": 30, "archie": 100}    # free trial and pilot mode
 DEFAULT_PRICING = {"plans": [], "monthly": None, "yearly": None, "currency": "NGN", "pay_link": "",
                    "bank_name": "", "bank_account": "", "bank_holder": "",
-                   "contact_whatsapp": "", "contact_email": "emmanuel@usegympulseai.com",
+                   "contact_whatsapp": "", "contact_email": "hello@usegympulseai.com",
                    "note": "Founding gyms keep their price for life."}
 
 
@@ -793,7 +793,7 @@ def _email_founder(subject, text, reply_to=None, to=None):
         return False
     try:
         r = requests.post("https://api.resend.com/emails", timeout=20, headers={"Authorization": f"Bearer {key}"},
-                          json={"from": gadm._env("REPORTS_FROM", gadm.REPORTS_FROM_DEFAULT),
+                          json={"from": __import__("gympulse_email").PLATFORM_FROM,
                                 "to": [to or "emmanuel@usegympulseai.com"], "reply_to": reply_to or None,
                                 "subject": subject, "text": text})
         return r.status_code < 300
@@ -1379,7 +1379,7 @@ def _render_checkout(supabase, gym_id, plan, period, s, p, ps):
         email0 = (st.session_state.get("auth_user") or {}).get("email", "")
         if not (online or bank):
             st.info("Online payment is being set up. Contact us and we'll activate your plan: "
-                    + (p.get("contact_email") or "emmanuel@usegympulseai.com"))
+                    + (p.get("contact_email") or "hello@usegympulseai.com"))
             return
         import gympulse_legal as glegal
         signed_before = glegal.latest_signature(supabase, gym_id, prof)
@@ -1548,9 +1548,9 @@ def send_signed_copy(row):
         pdf = glegal.agreement_pdf(row)
         safe = re.sub(r"[^A-Za-z0-9]+", "-", gw._text(row.get("business_name")) or "gym").strip("-")
         r = requests.post("https://api.resend.com/emails", timeout=25, headers={"Authorization": f"Bearer {key}"},
-                          json={"from": gadm._env("BILLING_FROM", "GymPulse AI <billing@usegympulseai.com>"),
+                          json={"from": __import__("gympulse_email").PLATFORM_FROM,
                                 "to": [to], "bcc": ["emmanuel@usegympulseai.com"],
-                                "reply_to": "emmanuel@usegympulseai.com",
+                                "reply_to": __import__("gympulse_email").PLATFORM_REPLY_TO,
                                 "subject": f"Your signed GymPulse AI Subscription Agreement ({row.get('business_name')})",
                                 "html": ge.layout("Agreement signed", body, preheader="Your signed agreement is attached"),
                                 "text": (f"Hi {first},\n\nYour signed GymPulse AI Subscription Agreement is attached. "
@@ -2181,8 +2181,8 @@ def trial_reminders(sc, gyms, dry_run=False, log=print):
             return sent
         try:
             r = requests.post("https://api.resend.com/emails", timeout=20, headers={"Authorization": f"Bearer {key}"},
-                              json={"from": gadm._env("REPORTS_FROM", gadm.REPORTS_FROM_DEFAULT), "to": [g["email"]],
-                                    "reply_to": p.get("contact_email") or "emmanuel@usegympulseai.com",
+                              json={"from": __import__("gympulse_email").PLATFORM_FROM, "to": [g["email"]],
+                                    "reply_to": __import__("gympulse_email").PLATFORM_REPLY_TO,
                                     "subject": subject, "html": ge.layout(title, body, preheader=subject),
                                     "text": f"Hi {first},\n\n{lead}\n\n{price}\n\n{ge.SITE}"})
             if r.status_code < 300:

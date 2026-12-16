@@ -184,7 +184,7 @@ def receipt_pdf(inv, paid=True):
     text(L, y, "GYMPULSE AI LTD", 10, True)
     text(L + 88 * mm, y, "Bill to", 10, True)
     seller = ["RC 9996401 · TIN 2620985193625", "Calabar, Cross River State, Nigeria",
-              "usegympulseai.com", "emmanuel@usegympulseai.com"]
+              "usegympulseai.com", "hello@usegympulseai.com"]
     buyer = [inv.get("business_name"), inv.get("billing_name"), inv.get("address"),
              " ".join(x for x in (inv.get("city"), inv.get("state")) if x) or None, "Nigeria",
              inv.get("billing_email"), inv.get("billing_phone")]
@@ -270,7 +270,7 @@ def receipt_pdf(inv, paid=True):
     c.setStrokeColor(soft)
     c.setLineWidth(0.6)
     c.line(L, 22 * mm, R, 22 * mm)
-    text(L, 16 * mm, "GYMPULSE AI LTD · RC 9996401 · usegympulseai.com · Questions: emmanuel@usegympulseai.com",
+    text(L, 16 * mm, "GYMPULSE AI LTD · RC 9996401 · usegympulseai.com · Questions: hello@usegympulseai.com",
          8.5, color=muted)
     text(R, 16 * mm, "Page 1 of 1", 8.5, color=muted, right=True)
     c.showPage()
@@ -318,8 +318,8 @@ def send_receipt(sc, inv, extra_to=None):
             + ge.button("Open GymPulse AI", ge.SITE))
     try:
         r = requests.post("https://api.resend.com/emails", timeout=25, headers={"Authorization": f"Bearer {key}"},
-                          json={"from": gadm._env("BILLING_FROM", "GymPulse AI <billing@usegympulseai.com>"),
-                                "to": to, **({"bcc": bcc} if bcc else {}), "reply_to": "emmanuel@usegympulseai.com",
+                          json={"from": __import__("gympulse_email").PLATFORM_FROM,
+                                "to": to, **({"bcc": bcc} if bcc else {}), "reply_to": __import__("gympulse_email").PLATFORM_REPLY_TO,
                                 "subject": f"Your GymPulse AI receipt {number(inv)}",
                                 "html": ge.layout("Payment received", body,
                                                   preheader=f"Receipt {number(inv)} · {money(inv.get('amount'))}"),

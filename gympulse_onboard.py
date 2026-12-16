@@ -104,8 +104,71 @@ def setup_done_all(sc):
         return {}
 
 
-def mark_done(sc, gym_id, by="admin", trial_days=30):
-    """Open the app for this gym and start its free days from today."""
+def founder_welcome_state(sc):
+    """Read the durable per-gym founder welcome log."""
+    try:
+        rows = sc.table("platform_settings").select("value").eq("key", "founder_welcome").limit(1).execute().data or []
+        return dict((rows[0].get("value") or {}).get("gyms") or {}) if rows else {}
+    except Exception:
+        return {}
+
+
+def send_founder_welcome(sc, gym_id, owner_name, owner_email, gym_name):
+    """Send Emmanuel's personal welcome once, after the founder marks setup complete."""
+    import os
+    import requests
+    import gympulse_email as ge
+
+    gid = str(gym_id)
+    sent = founder_welcome_state(sc)
+    if (sent.get(gid) or {}).get("sent_at"):
+        return True
+    key = os.environ.get("RESEND_API_KEY", "").strip()
+    if not key:
+        return False
+    first = gw._text(owner_name).split()[0] if gw._text(owner_name) else "there"
+    body = (
+        f"<p style=\"margin:0 0 12px\">Hi {ge.esc(first)},</p>"
+        f"<p style=\"margin:0 0 12px\">I wanted to personally welcome you to GYMPULSE AI. "
+        f"We've completed the initial setup for <b>{ge.esc(gym_name)}</b>, and your member records are now in your workspace.</p>"
+        "<p style=\"margin:0 0 12px\">You can now start using GYMPULSE AI to manage your members, "
+        "check-ins, payments, renewals and retention workflows. Your 30-day trial has started.</p>"
+        "<p style=\"margin:0 0 12px\">My team and I are here to help you get the most out of the platform. "
+        "If you need anything or have feedback, just reply to this email. I'll be glad to hear from you.</p>"
+        "<p style=\"margin:0\">Welcome aboard,<br><b>Emmanuel Archibong</b><br>Founder, GYMPULSE AI</p>"
+    )
+    subject = f"Welcome to GYMPULSE AI, {first}"
+    payload = {
+        "from": ge.FOUNDER_FROM, "to": [owner_email], "reply_to": "emmanuel@usegympulseai.com",
+        "subject": subject, "html": ge.layout("A personal welcome from our founder", body, preheader=subject),
+        "text": (f"Hi {first},\n\nI wanted to personally welcome you to GYMPULSE AI. "
+                 f"We've completed the initial setup for {gym_name}, and your member records are now in your workspace.\n\n"
+                 "You can now manage your members, check-ins, payments, renewals and retention workflows. "
+                 "Your 30-day trial has started.\n\n"
+                 "My team and I are here to help. Reply to this email if you need anything.\n\n"
+                 "Welcome aboard,\nEmmanuel Archibong\nFounder, GYMPULSE AI")
+    }
+    try:
+        response = requests.post(
+            "https://api.resend.com/emails", json=payload, timeout=25,
+            headers={"Authorization": f"Bearer {key}", "Idempotency-Key": f"founder-welcome-{gid}"}
+        )
+        if response.status_code >= 300:
+            print(f"[Founder welcome] Resend refused {owner_email}: {response.status_code} {response.text[:250]}", flush=True)
+            return False
+        sent[gid] = {"sent_at": datetime.now(timezone.utc).isoformat(), "email": owner_email}
+        sc.table("platform_settings").upsert(
+            {"key": "founder_welcome", "value": {"gyms": sent},
+             "updated_at": datetime.now(timezone.utc).isoformat()}, on_conflict="key"
+        ).execute()
+        return True
+    except Exception as error:
+        print(f"[Founder welcome] Could not send to {owner_email}: {error}", flush=True)
+        return False
+
+
+def mark_done(sc, gym_id, by="admin", trial_days=30, entry=None):
+    """Open the app, start its free days and personally welcome its owner after setup."""
     import gympulse_billing as gbill
     done = setup_done_all(sc)
     done[str(gym_id)] = {"done_on": gw.today_local().isoformat(), "by": by}
@@ -114,6 +177,9 @@ def mark_done(sc, gym_id, by="admin", trial_days=30):
                                          on_conflict="key").execute()
     gbill.admin_set(sc, gym_id, status="trial",
                     trial_ends_on=(gw.today_local() + timedelta(days=trial_days - 1)).isoformat())
+    if entry and entry.get("email"):
+        return send_founder_welcome(sc, gym_id, entry.get("owner"), entry["email"], entry.get("name") or "your gym")
+    return False
 
 
 def _user_meta():
@@ -180,8 +246,8 @@ def render_waiting(log_out=None):
             wa = ""
         msg = "Hi%20GymPulse%20AI%2C%20I%27d%20like%20to%20change%20my%20demo%20time."
         c2.link_button("Change the time", f"https://wa.me/{wa}?text={msg}" if len(wa) >= 10 else
-                       "mailto:emmanuel@usegympulseai.com?subject=Change%20my%20demo%20time", use_container_width=True)
-        st.caption("The confirmation email has your calendar invite. Questions: emmanuel@usegympulseai.com")
+                       "mailto:hello@usegympulseai.com?subject=Change%20my%20demo%20time", use_container_width=True)
+        st.caption("The confirmation email has your calendar invite. Questions: hello@usegympulseai.com")
         if log_out is not None:
             st.button("Log out", on_click=log_out, type="tertiary", key="onb_logout")
     gw._md("""<style>
@@ -199,43 +265,65 @@ html body .stApp [data-testid="stBaseLinkButton-primary"], html body .stApp [dat
 
 # ------------------------------------------------------------------ admin
 def render_admin(sc, gyms, audit):
-    """Admin -> Gyms: owners who booked a demo at sign-up and are waiting to be set up."""
+    """Admin -> Gyms: complete set-up and send/retry the founder's personal welcome."""
     done = setup_done_all(sc)
+    welcome = founder_welcome_state(sc)
     wait = [g for g in gyms if g.get("demo_first") and str(g["gym"]["id"]) not in done]
-    if not wait:
+    pending = [g for g in gyms if g.get("demo_first") and str(g["gym"]["id"]) in done
+               and not (welcome.get(str(g["gym"]["id"])) or {}).get("sent_at")]
+    if not wait and not pending:
         return
-    st.markdown(f"**Waiting for set-up** ({len(wait)})")
-    st.caption("These owners signed up and booked a demo. They see \"Your demo is booked\" until you set them up. "
-               "After the call, tap Set-up done: the app opens for them and their 30 free days start today.")
 
     def when(g):
         try:
             return datetime.fromisoformat(str(g.get("demo_at"))).astimezone(gw.APP_TZ)
         except Exception:
             return None
-    wait.sort(key=lambda g: (when(g) is None, when(g) or datetime.max.replace(tzinfo=timezone.utc)))
-    gw.table([{"Demo": f"{when(g):%a %-d %b, %-I:%M %p}" if when(g) else "–", "Gym": g["name"],
-               "Owner": g["owner"] or "–", "WhatsApp": g.get("phone") or g.get("signup_phone") or "–",
-               "Members": (g.get("onboarding") or {}).get("members") or "–",
-               "Uses today": ", ".join((g.get("onboarding") or {}).get("software") or []) or "–",
-               "Check-ins": (g.get("onboarding") or {}).get("checkins") or "–",
-               "Main worry": (g.get("onboarding") or {}).get("worry") or "–"} for g in wait])
-    with st.expander("Their answers in full"):
-        for g in wait:
-            a = g.get("onboarding") or {}
-            st.markdown(f"**{g['name']}** ({g['owner'] or 'owner'}, {g['email']})")
-            st.text(answers_text(a) or "No answers (signed up before the questions existed).")
-    names = {str(g["gym"]["id"]): g["name"] for g in wait}
-    with st.form("onb_done"):
-        c1, c2 = st.columns([2, 1], vertical_alignment="bottom")
-        gid = c1.selectbox("Gym", list(names), format_func=names.get, key="onb_gym")
-        go = c2.form_submit_button("Set-up done: start their 30 days", type="primary", use_container_width=True)
-    if go:
-        mark_done(sc, gid)
-        g = next(x for x in wait if str(x["gym"]["id"]) == gid)
-        audit(sc, "setup_done", g, {})
-        st.session_state["adm_flash"] = f"{names[gid]} is set up. The app is open and their 30 free days start today."
-        st.rerun()
+
+    if wait:
+        st.markdown(f"**Waiting for set-up** ({len(wait)})")
+        st.caption("Complete the demo and import the gym's member records first. Then tap Set-up done: this opens the app, starts their 30 free days and sends a personal welcome email from Emmanuel.")
+        wait.sort(key=lambda g: (when(g) is None, when(g) or datetime.max.replace(tzinfo=timezone.utc)))
+        gw.table([{"Demo": f"{when(g):%a %-d %b, %-I:%M %p}" if when(g) else "–", "Gym": g["name"],
+                   "Owner": g["owner"] or "–", "WhatsApp": g.get("phone") or g.get("signup_phone") or "–",
+                   "Members": (g.get("onboarding") or {}).get("members") or "–",
+                   "Uses today": ", ".join((g.get("onboarding") or {}).get("software") or []) or "–",
+                   "Check-ins": (g.get("onboarding") or {}).get("checkins") or "–",
+                   "Main worry": (g.get("onboarding") or {}).get("worry") or "–"} for g in wait])
+        with st.expander("Their answers in full"):
+            for g in wait:
+                answers = g.get("onboarding") or {}
+                st.markdown(f"**{g['name']}** ({g['owner'] or 'owner'}, {g['email']})")
+                st.text(answers_text(answers) or "No answers (signed up before the questions existed).")
+        names = {str(g["gym"]["id"]): g["name"] for g in wait}
+        with st.form("onb_done"):
+            c1, c2 = st.columns([2, 1], vertical_alignment="bottom")
+            gid = c1.selectbox("Gym", list(names), format_func=names.get, key="onb_gym")
+            go = c2.form_submit_button("Set-up done: start their 30 days", type="primary", use_container_width=True)
+        if go:
+            g = next(x for x in wait if str(x["gym"]["id"]) == gid)
+            welcome_sent = mark_done(sc, gid, entry=g)
+            audit(sc, "setup_done", g, {"founder_welcome_sent": bool(welcome_sent)})
+            st.session_state["adm_flash"] = (f"{names[gid]} is set up. The app is open and their 30 free days start today."
+                                             + (" Emmanuel's personal welcome email was sent." if welcome_sent else
+                                                " The founder welcome email is pending; you can retry below."))
+            st.rerun()
+
+    if pending:
+        st.markdown(f"**Founder welcome email pending** ({len(pending)})")
+        st.caption("The gym is already set up. Retry the personal email if the earlier send failed.")
+        pick = st.selectbox("Gym", [str(g["gym"]["id"]) for g in pending],
+                            format_func=lambda gid: next(g["name"] for g in pending if str(g["gym"]["id"]) == gid),
+                            key="founder_welcome_retry_gym")
+        if st.button("Send founder welcome email", type="primary", key="founder_welcome_retry"):
+            g = next(x for x in pending if str(x["gym"]["id"]) == pick)
+            sent = send_founder_welcome(sc, pick, g.get("owner"), g.get("email"), g.get("name") or "your gym")
+            if sent:
+                audit(sc, "founder_welcome_sent", g, {})
+                st.session_state["adm_flash"] = f"Emmanuel's personal welcome email was sent to {g['email']}."
+            else:
+                st.session_state["adm_flash"] = "The welcome email could not be sent. Check RESEND_API_KEY and the Resend logs."
+            st.rerun()
 
 
 # ------------------------------------------------------------------ the "Get started" page (?start=1)

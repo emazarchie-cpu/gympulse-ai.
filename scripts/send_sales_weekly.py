@@ -79,7 +79,7 @@ def main():
         else:
             response = requests.post("https://api.resend.com/emails", timeout=30,
                 headers={"Authorization": f"Bearer {resend}"},
-                json={"from": os.environ.get("REPORTS_FROM", "GymPulse AI <reports@usegympulseai.com>"),
+                json={"from": os.environ.get("PLATFORM_EMAIL_FROM", "GYMPULSE AI <hello@usegympulseai.com>"),
                       "to": admins, "subject": subject, "html": body})
             if response.status_code >= 300:
                 raise RuntimeError(f"Resend {response.status_code}: {response.text[:250]}")

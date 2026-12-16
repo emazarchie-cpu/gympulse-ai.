@@ -665,10 +665,10 @@ def _email_signed(code, agent, pdf):
                           ("Your sign-up link", ge.esc(f"usegympulseai.com/?{REF_PARAM}={code}"))]))
     try:
         r = requests.post("https://api.resend.com/emails", timeout=25, headers={"Authorization": f"Bearer {key}"},
-                          json={"from": gadm._env("BILLING_FROM", "GymPulse AI <billing@usegympulseai.com>"),
+                          json={"from": __import__("gympulse_email").PLATFORM_FROM,
                                 "to": to or ["emmanuel@usegympulseai.com"],
                                 **({"bcc": ["emmanuel@usegympulseai.com"]} if to else {}),
-                                "reply_to": "emmanuel@usegympulseai.com",
+                                "reply_to": __import__("gympulse_email").PLATFORM_REPLY_TO,
                                 "subject": f"Your signed GymPulse AI agent agreement ({code})",
                                 "html": ge.layout("Agreement signed", body, preheader="Your signed agreement is attached"),
                                 "text": f"Hi {first},\n\nYour signed GymPulse AI sales agent agreement is attached.\n",

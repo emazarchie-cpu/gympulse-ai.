@@ -11,7 +11,7 @@ Gym owners don't send their own monthly report. GymPulse AI sends it:
    - `GYMPULSE_ADMINS`: the emails that can open the Admin page, comma-separated (for example your founder login).
    - `SUPABASE_SERVICE_ROLE_KEY`: from Supabase → Project Settings → API → `service_role`. It can read every gym, so keep it on Render only. Never put it in the app's code or share it.
    - `SUPABASE_URL`: the same URL the app already uses.
-   - Optional: `REPORTS_FROM` (default `GymPulse AI <reports@usegympulseai.com>`) and `REPORTS_REPLY_TO` (default `emmanuel@usegympulseai.com`).
+   - Platform-generated emails now use `GYMPULSE AI <hello@usegympulseai.com>` (reply-to `hello@usegympulseai.com`). Set `PLATFORM_EMAIL_FROM` or `PLATFORM_EMAIL_REPLY_TO` only if you need to override these defaults.
 3. **Automatic sending, free, on GitHub Actions** (`.github/workflows/monthly-reports.yml`):
    - GitHub → the repository → **Settings → Secrets and variables → Actions → New repository secret**. Add `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `RESEND_API_KEY`, with the same values as on Render.
    - Test it: go to **Actions → Monthly reports → Run workflow**, leave *Dry run* ticked, and run it. The log lists each gym as "would send" or "already sent", and nothing is sent.
