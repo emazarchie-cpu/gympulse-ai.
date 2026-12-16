@@ -8,6 +8,7 @@ import argparse
 import concurrent.futures
 import logging
 import os
+import re
 import signal
 import sys
 import threading
@@ -20,8 +21,14 @@ import gympulse_communications as communications
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
 
+def _clean_supabase_url(value):
+    """Normalize copied Supabase project URLs to the project root."""
+    url = (value or "").strip().strip('"').strip("'").rstrip("/")
+    return re.sub(r"/(rest|auth|storage)/v\\d+.*$", "", url)
+
+
 def _client():
-    url = os.environ.get("SUPABASE_URL")
+    url = _clean_supabase_url(os.environ.get("SUPABASE_URL"))
     key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
     if not url or not key:
         raise RuntimeError("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required.")
