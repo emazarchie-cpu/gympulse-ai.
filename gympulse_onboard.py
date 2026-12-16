@@ -246,8 +246,8 @@ def render_waiting(log_out=None):
             wa = ""
         msg = "Hi%20GymPulse%20AI%2C%20I%27d%20like%20to%20change%20my%20demo%20time."
         c2.link_button("Change the time", f"https://wa.me/{wa}?text={msg}" if len(wa) >= 10 else
-                       "mailto:emmanuel@usegympulseai.com?subject=Change%20my%20demo%20time", use_container_width=True)
-        st.caption("The confirmation email has your calendar invite. Questions: emmanuel@usegympulseai.com")
+                       "mailto:hello@usegympulseai.com?subject=Change%20my%20demo%20time", use_container_width=True)
+        st.caption("The confirmation email has your calendar invite. Questions: hello@usegympulseai.com")
         if log_out is not None:
             st.button("Log out", on_click=log_out, type="tertiary", key="onb_logout")
     gw._md("""<style>
