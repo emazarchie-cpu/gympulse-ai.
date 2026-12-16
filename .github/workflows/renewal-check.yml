@@ -32,7 +32,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install webhook test dependencies
-        run: pip install fastapi supabase
+        run: pip install fastapi supabase pandas
       - name: Validate workflow YAML
         run: |
           pip install pyyaml
