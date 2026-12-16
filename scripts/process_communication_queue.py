@@ -24,7 +24,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 def _clean_supabase_url(value):
     """Normalize copied Supabase project URLs to the project root."""
     url = (value or "").strip().strip('"').strip("'").rstrip("/")
-    return re.sub(r"/(rest|auth|storage)/v\\d+.*$", "", url)
+    return re.sub(r"/(rest|auth|storage)/v\d+.*$", "", url)
 
 
 def _client():
