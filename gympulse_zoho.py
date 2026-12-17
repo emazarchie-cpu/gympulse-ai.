@@ -131,14 +131,12 @@ def create_demo_event(
         },
         "attendees": [{"email": email, "permission": "1", "attendance": 1}],
         "conference": "zmeeting",
-        "notifyType": 1,
-        "notify_attendee": 0,
     }
 
     try:
         response = requests.post(
             f"{_api_base()}/api/v1/calendars/{calendar_uid}/events",
-            params={"eventdata": json.dumps(eventdata)},
+            params={"eventdata": json.dumps(eventdata), "notify_attendee": 0},
             headers={"Authorization": f"Zoho-oauthtoken {_access_token()}"},
             timeout=25,
         )
