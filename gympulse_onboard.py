@@ -87,6 +87,7 @@ def book(supabase, cfg, name, email, phone, gym, start, notes="", members=""):
         b["emailed"] = gb.send_confirmations(b, cfg)
     except Exception:
         b["emailed"] = False
+    gb.persist_zoho_event(supabase, b, token)
     return b, None
 
 
@@ -222,7 +223,7 @@ def render_waiting(log_out=None):
     except Exception:
         pass
     import gympulse_booking as gb
-    meet = gb.config().get("meet")
+    meet = meta.get("demo_meet_url") or ""
     col = gw.center("onb_wait", 620)
     with col:
         gw._md('<div class="onb-eyebrow">Welcome to GymPulse AI</div>'
@@ -237,7 +238,7 @@ def render_waiting(log_out=None):
                '</ol>')
         c1, c2 = st.columns(2)
         if meet:
-            c1.link_button("Join the call (Google Meet)", meet, use_container_width=True, type="primary")
+            c1.link_button("Join the call (Zoho Meeting)", meet, use_container_width=True, type="primary")
         wa = ""
         try:
             import gympulse_billing as gbill
@@ -448,6 +449,8 @@ def _render_start(supabase):
                                      "phone": phone.strip(), "referral_code": gag.clean_code(ref) or None,
                                      "sales_ref": str(st.query_params.get("sales_ref") or "").strip()[:80] or None,
                                      "demo_first": True, "demo_at": pick.isoformat() if pick else None,
+                                     "demo_meet_url": (booking or {}).get("meeting_url"),
+                                     "demo_calendar_url": (booking or {}).get("calendar_url"),
                                      "onboarding": a, "legal": gl.acceptance(email.strip())}}})
         except Exception as error:
             reason = str(error).lower()
