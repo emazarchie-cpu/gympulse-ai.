@@ -18,6 +18,26 @@ def _gym_id(row):
     return str(md.get("gym_id") or "")
 
 
+STALE_SECONDS = 600  # a "processing" event younger than this is still being handled
+
+
+def _needs_attention(row, now=None):
+    """A successful charge that failed, or has sat in processing for 10 minutes or more."""
+    if row.get("event") != "charge.success":
+        return False
+    if row.get("status") == "failed":
+        return True
+    if row.get("status") != "processing":
+        return False
+    try:
+        received = datetime.fromisoformat(str(row.get("received_at")).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return False
+    if received.tzinfo is None:
+        received = received.replace(tzinfo=timezone.utc)
+    return ((now or datetime.now(timezone.utc)) - received).total_seconds() >= STALE_SECONDS
+
+
 def _fmt(value):
     try:
         return datetime.fromisoformat(str(value).replace("Z", "+00:00")).astimezone(timezone.utc).strftime("%d %b %Y, %H:%M UTC")
@@ -40,8 +60,7 @@ def render_gym(supabase, gym_id):
         st.warning("Payment activity could not be retrieved just now.")
         return
     own = [r for r in events if _gym_id(r) == str(gym_id)]
-    success = [r for r in own if r.get("event") == "charge.success"]
-    pending = [r for r in success if r.get("status") in ("failed", "processing")]
+    pending = [r for r in own if _needs_attention(r)]
     processed = [r for r in own if r.get("status") == "processed"]
     c = st.columns(3)
     c[0].metric("Paystack settlement", "Connected" if account else "Not connected")
@@ -50,7 +69,7 @@ def render_gym(supabase, gym_id):
     if pending:
         st.warning("A successful-payment event has not completed processing. GymPulse is tracking it; the member should not be asked to pay again.")
         for row in pending[:5]:
-            st.caption(f"{row.get('reference') or 'Reference unavailable'} · {str(row.get('status')).title()} · {_fmt(row.get('received_at'))}")
+            st.caption(f"Reference {row.get('reference') or 'unavailable'}, {str(row.get('status')).lower()}, received {_fmt(row.get('received_at'))}")
     elif account:
         st.success("No unresolved successful-payment webhook events are currently recorded.")
     else:
@@ -111,28 +130,20 @@ def render_admin(sc):
     processed = [r for r in events if r.get("status") == "processed"]
     failed = [r for r in events if r.get("status") == "failed"]
     processing = [r for r in events if r.get("status") == "processing"]
-    now = datetime.now(timezone.utc)
-    def stale_claim(row):
-        try:
-            received = datetime.fromisoformat(str(row.get("received_at")).replace("Z", "+00:00"))
-            return (now - received).total_seconds() >= 600
-        except (TypeError, ValueError):
-            return False
-    pending = [r for r in events if r.get("event") == "charge.success" and
-               (r.get("status") == "failed" or
-                (r.get("status") == "processing" and stale_claim(r)))]
+    pending = [r for r in events if _needs_attention(r)]
     c = st.columns(5)
     for col, label, value in zip(c, ["Events received", "Processed", "Failed", "Processing", "Successful payments pending"],
                                  [len(events), len(processed), len(failed), len(processing), len(pending)]):
         col.metric(label, value)
-    st.caption(f"Latest event: {_fmt(events[0].get('received_at')) if events else 'None'} · Latest processed: {_fmt(processed[0].get('processed_at')) if processed else 'None'}")
+    st.caption(f"Latest event received {_fmt(events[0].get('received_at')) if events else 'never'}. "
+               f"Latest processed {_fmt(processed[0].get('processed_at')) if processed else 'never'}.")
     if pending:
         st.markdown("**Successful payments not yet fully applied**")
         for row in pending[:50]:
             cols = st.columns([2, 2, 2, 1])
             cols[0].write(gyms.get(_gym_id(row), "Gym not identified"))
             cols[1].write(row.get("reference") or "No reference")
-            cols[2].write(f"{str(row.get('status')).title()} · {_fmt(row.get('received_at'))}")
+            cols[2].write(f"{str(row.get('status')).title()}, {_fmt(row.get('received_at'))}")
             if cols[3].button("Retry safely", key=f"ph_retry_{row.get('id')}", type="primary"):
                 with st.spinner("Re-verifying with Paystack and applying renewal…"):
                     ok, message = _retry(sc, row)
@@ -146,4 +157,4 @@ def render_admin(sc):
                      use_container_width=True, hide_index=True)
     st.markdown("**Reconciliation**")
     st.metric("Successful charge events processed", len([r for r in processed if r.get("event") == "charge.success"]))
-    st.caption("Current scheduled Paystack sync covers GymPulse subscription billing, not a complete scheduled member-renewal reconciliation. Founder retry re-verifies each payment with Paystack before applying it.");
+    st.caption("Current scheduled Paystack sync covers GymPulse subscription billing, not a complete scheduled member-renewal reconciliation. Founder retry re-verifies each payment with Paystack before applying it.")
