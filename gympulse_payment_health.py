@@ -55,9 +55,20 @@ def render_gym(supabase, gym_id):
         st.success("No unresolved successful-payment webhook events are currently recorded.")
     else:
         st.info("Connect your settlement account under Renewal automation to accept online payments.")
+    last_payment = "Not recorded"
+    try:
+        import gympulse_revenue as gr
+        payments = gr.load_payments(supabase, gym_id)
+        if payments is not None and not payments.empty:
+            method = payments.get("method")
+            recent = payments[method.fillna("").astype(str).str.contains("paystack", case=False, regex=False)]
+            if not recent.empty:
+                last_payment = _fmt(recent.iloc[0].get("created_at"))
+    except Exception:
+        pass
     a, b = st.columns(2)
     a.metric("Last processed webhook", _fmt(processed[0].get("processed_at")) if processed else "Not recorded")
-    b.metric("Last successful payment", "See Recent payments" )
+    b.metric("Last successful payment", last_payment)
     st.caption("Settlement setup is shown separately from transaction verification and webhook processing. A running webhook server alone is not treated as proof that payments are healthy.")
 
 
@@ -100,7 +111,16 @@ def render_admin(sc):
     processed = [r for r in events if r.get("status") == "processed"]
     failed = [r for r in events if r.get("status") == "failed"]
     processing = [r for r in events if r.get("status") == "processing"]
-    pending = [r for r in events if r.get("event") == "charge.success" and r.get("status") in ("failed", "processing")]
+    now = datetime.now(timezone.utc)
+    def stale_claim(row):
+        try:
+            received = datetime.fromisoformat(str(row.get("received_at")).replace("Z", "+00:00"))
+            return (now - received).total_seconds() >= 600
+        except (TypeError, ValueError):
+            return False
+    pending = [r for r in events if r.get("event") == "charge.success" and
+               (r.get("status") == "failed" or
+                (r.get("status") == "processing" and stale_claim(r)))]
     c = st.columns(5)
     for col, label, value in zip(c, ["Events received", "Processed", "Failed", "Processing", "Successful payments pending"],
                                  [len(events), len(processed), len(failed), len(processing), len(pending)]):
