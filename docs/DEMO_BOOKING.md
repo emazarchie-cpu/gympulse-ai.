@@ -14,9 +14,9 @@
 ## Set-up (one time)
 
 1. **Supabase:** run `sql/demo_bookings.sql` in the SQL Editor.
-2. **Zoho API Console:** create a server-based OAuth client for your Zoho account. Generate a refresh token with offline access and these scopes: `ZohoCalendar.event.CREATE`, `ZohoCalendar.event.DELETE`, `ZohoCalendar.calendar.READ`, and `ZohoMeeting.meeting.ALL`. Keep the client secret and refresh token private; they belong only in Render environment variables.
+2. **Zoho API Console:** create a server-based OAuth client for your Zoho account. Generate a refresh token with offline access and these scopes: `ZohoCalendar.event.CREATE`, `ZohoCalendar.event.READ`, `ZohoCalendar.event.DELETE`, `ZohoCalendar.calendar.READ`, and `ZohoMeeting.meeting.ALL`. Keep the client secret and refresh token private; they belong only in Render environment variables.
 3. **Zoho Calendar:** choose the calendar where demo events should be created and obtain its Calendar UID using the Zoho Calendar API's list-calendars endpoint.
-4. **Supabase:** run `sql/zoho_demo_booking_migration.sql` in SQL Editor once. It stores each Zoho event UID against its booking so cancellation removes the Zoho Calendar event as well.
+4. **Supabase:** run `sql/zoho_demo_booking_migration.sql` in SQL Editor once before enabling demo bookings. It stores each Zoho event UID against its booking so cancellation removes the Zoho Calendar event as well.
 5. **Render:** go to your service → Environment and add:
 
 | Name | Value |
