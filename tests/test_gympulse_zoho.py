@@ -74,6 +74,7 @@ class ZohoBookingTests(unittest.TestCase):
         event_call = post.call_args_list[1]
         eventdata = json.loads(event_call.kwargs["params"]["eventdata"])
         self.assertEqual(eventdata["conference"], "zmeeting")
+        self.assertEqual(eventdata["notify_attendee"], 0)
         self.assertEqual(eventdata["dateandtime"]["start"], "20261218T090000Z")
         self.assertEqual(eventdata["attendees"][0]["email"], "ada@example.com")
 
