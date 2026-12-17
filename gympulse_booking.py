@@ -8,7 +8,12 @@ visitors never read the table. Each booking creates a Zoho Calendar event with
 its own Zoho Meeting link; both the client and the owner receive a calendar invite.
 
 Settings (Render environment variables or Streamlit secrets):
-  ZOHO_CLIENT_ID, ZOHO_CLIENT_SECRET, ZOHO_REFRESH_TOKEN, ZOHO_CALENDAR_UID
+  ZOHO_CLIENT_ID       Zoho OAuth client ID
+  ZOHO_CLIENT_SECRET   Zoho OAuth client secret
+  ZOHO_REFRESH_TOKEN   offline refresh token with Calendar + Meeting scopes
+  ZOHO_CALENDAR_UID    calendar UID where demo events are created
+  ZOHO_ACCOUNTS_URL    optional accounts data-centre URL
+  ZOHO_CALENDAR_API_BASE optional Calendar API data-centre URL
   ZOHO_ACCOUNTS_URL     optional Zoho accounts data-centre URL
   ZOHO_CALENDAR_API_BASE optional Zoho Calendar API base URL
   DEMO_OWNER_EMAIL    where new bookings are sent (default emmanuel@usegympulseai.com)
@@ -40,20 +45,6 @@ def _setting(name, default=""):
         return str(st.secrets.get(name, default) or default).strip()
     except Exception:
         return default
-
-
-def meet_url(raw):
-    """Just the meet.google.com link, even if the whole calendar invite text was pasted."""
-    import re
-    raw = raw or ""
-    m = re.search(r"https?://meet\.google\.com/[a-z0-9-]+", raw, re.I)
-    if m:
-        return m.group(0)
-    m = re.search(r"\bmeet\.google\.com/[a-z0-9-]+", raw, re.I)
-    if m:
-        return "https://" + m.group(0)
-    m = re.search(r"https?://\S+", raw)
-    return m.group(0).rstrip(".,)") if m else ""
 
 
 def config():
@@ -433,7 +424,7 @@ def _render_done(b, cfg):
         <div class="bk-when">{b['start']:%A %d %B, %I:%M %p} · Lagos time</div>
         <div class="bk-small">15-minute demo on Zoho Meeting for <b>{gw._esc(b['gym'])}</b>.<br>
         {"A confirmation with your Zoho Meeting link and a calendar invite is on its way to <b>" + gw._esc(b['email']) + "</b>."
-         if b.get("emailed") else "Your booking is confirmed. The meeting link will follow by email."}</div></div>""")
+         if b.get("emailed") and b.get("meeting_url") else "Your booking is confirmed. We will send the Zoho Meeting link once the calendar event is ready."}</div></div>""")
     c1, c2 = st.columns(2)
     if meet:
         c1.link_button("Join link: Zoho Meeting", meet, use_container_width=True)
