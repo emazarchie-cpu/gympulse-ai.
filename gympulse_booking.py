@@ -274,13 +274,16 @@ def persist_zoho_event(supabase, booking, cancel_token):
     if not booking.get("event_uid"):
         return False
     try:
-        supabase.rpc("save_demo_zoho_event", {
+        response = supabase.rpc("save_demo_zoho_event", {
             "p_booking_id": booking["id"],
             "p_cancel_token": str(cancel_token),
             "p_event_uid": booking["event_uid"],
             "p_meeting_url": booking.get("meeting_url", ""),
             "p_calendar_url": booking.get("calendar_url", ""),
         }).execute()
+        if response.data is False:
+            _log(f"Zoho event UID was not persisted for booking {booking.get('id')}.")
+            return False
         return True
     except Exception as error:
         _log(f"Could not persist Zoho event UID for booking {booking.get('id')}: {error}")
