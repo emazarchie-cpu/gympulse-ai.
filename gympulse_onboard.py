@@ -375,7 +375,7 @@ def _render_start(supabase):
             return
         gw._md('<div class="st-eyebrow">Get started</div>'
                '<div class="st-title">Book your demo</div>'
-               '<div class="st-sub">A 15-minute call to show you around and set up your gym together. Your 30 free '
+               f'<div class="st-sub">A {gb.config()["length"]}-minute call to show you around and set up your gym together. Your 30 free '
                'days start after the call. A few quick questions first, so we can make the call about your gym.</div>')
         slots, cfg = slot_options(supabase)
         with st.form("start_form", border=False):
