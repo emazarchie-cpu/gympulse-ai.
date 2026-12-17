@@ -269,6 +269,24 @@ def send_confirmations(b, cfg):
     return sent_client
 
 
+def persist_zoho_event(supabase, booking, cancel_token):
+    """Persist the Zoho UID so a later cancellation can remove the calendar event."""
+    if not booking.get("event_uid"):
+        return False
+    try:
+        supabase.rpc("save_demo_zoho_event", {
+            "p_booking_id": booking["id"],
+            "p_cancel_token": str(cancel_token),
+            "p_event_uid": booking["event_uid"],
+            "p_meeting_url": booking.get("meeting_url", ""),
+            "p_calendar_url": booking.get("calendar_url", ""),
+        }).execute()
+        return True
+    except Exception as error:
+        _log(f"Could not persist Zoho event UID for booking {booking.get('id')}: {error}")
+        return False
+
+
 # ------------------------------------------------------------------ pages
 PAGE_CSS = """
 .bk-wrap { max-width: 760px; margin: 0 auto; }
@@ -413,6 +431,7 @@ def _book(supabase, cfg, name, email, phone, gym, members, notes, start):
          "phone": phone.strip(), "gym": gym.strip(), "members": members or "", "notes": notes.strip(),
          "start": start, "cancel_url": f"{gw.APP_URL}/?demo_cancel={token}"}
     b["emailed"] = send_confirmations(b, cfg)
+    persist_zoho_event(supabase, b, token)
     st.session_state["demo_booked"] = b
     st.rerun()
 
@@ -460,6 +479,14 @@ def render_cancel(supabase, token):
                 st.error("This link has expired or the demo was already cancelled.")
                 return
             r = rows[0]
+            zoho_cancel_error = ""
+            if r.get("zoho_event_uid"):
+                try:
+                    from gympulse_zoho import delete_demo_event
+                    delete_demo_event(r["zoho_event_uid"])
+                except Exception as error:
+                    zoho_cancel_error = str(error)
+                    _log(f"Zoho event cancellation failed for booking token: {error}")
             cfg = config()
             try:
                 when = datetime.fromisoformat(str(r["starts_at"]).replace("Z", "+00:00")).astimezone(TZ)
@@ -470,6 +497,7 @@ def render_cancel(supabase, token):
                   _email_html(f"Demo cancelled: {r.get('gym_name')}",
                               [("Was booked for", gw._esc(when_txt)), ("Name", gw._esc(r.get("full_name"))),
                                ("Email", gw._esc(r.get("email")))]),
-                  f"Demo cancelled: {r.get('gym_name')} · {when_txt}")
+                  f"Demo cancelled: {r.get('gym_name')} · {when_txt}"
+                  + (f"\nZoho event cancellation failed: {zoho_cancel_error}" if zoho_cancel_error else ""))
             st.session_state["demo_cancelled"] = True
             st.rerun()
