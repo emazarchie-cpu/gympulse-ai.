@@ -10,6 +10,7 @@ import os
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from urllib.parse import quote
 
 import requests
 
@@ -159,9 +160,41 @@ def create_demo_event(
             + str(payload.get("message") or payload.get("code") or "missing meeting link")
         )
 
+    events = payload.get("events") if isinstance(payload, dict) else None
+    first_event = events[0] if isinstance(events, list) and events else {}
+    event_uid = first_event.get("uid") if isinstance(first_event, dict) else None
+    if not event_uid:
+        raise ZohoBookingError("Zoho created a meeting but did not return the calendar event UID.")
+
     return {
+        "event_uid": str(event_uid),
         "meeting_url": meeting_url,
         "calendar_url": calendar_url or "",
         "provider": "zoho",
         "title": title,
     }
+
+
+
+def delete_demo_event(event_uid: str) -> None:
+    """Delete a previously created Zoho Calendar event when a demo is cancelled."""
+    calendar_uid = _env("ZOHO_CALENDAR_UID")
+    if not calendar_uid or not event_uid:
+        return
+    encoded_uid = quote(str(event_uid), safe="@")
+    try:
+        response = requests.delete(
+            f"{_api_base()}/api/v1/calendars/{calendar_uid}/events/{encoded_uid}",
+            headers={"Authorization": f"Zoho-oauthtoken {_access_token()}"},
+            timeout=20,
+        )
+        response.raise_for_status()
+        payload = response.json()
+    except (requests.RequestException, ValueError) as exc:
+        raise ZohoBookingError(f"Zoho could not delete the cancelled demo event: {exc}") from exc
+
+    events = payload.get("events") if isinstance(payload, dict) else None
+    if isinstance(events, list) and events:
+        status = str(events[0].get("estatus", "")).lower()
+        if status and status not in {"deleted", "cancelled"}:
+            raise ZohoBookingError(f"Zoho did not confirm event deletion: {status}")
