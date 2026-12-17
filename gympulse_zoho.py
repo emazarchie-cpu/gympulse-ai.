@@ -132,7 +132,7 @@ def create_demo_event(
         "attendees": [{"email": email, "permission": "1", "attendance": 1}],
         "conference": "zmeeting",
         "notifyType": 1,
-        "notify_attendee": 1,
+        "notify_attendee": 0,
     }
 
     try:
