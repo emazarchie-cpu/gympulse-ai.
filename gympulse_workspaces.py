@@ -3336,8 +3336,7 @@ def _biz_ctx():
 
 
 def _signoff(ctx):
-    return ctx["s"].get("signoff") or "
-".join(
+    return ctx["s"].get("signoff") or "\n".join(
         x for x in (ctx["owner"], ctx["biz"]) if x)
 
 
@@ -3356,9 +3355,7 @@ def play_message(play, member, trainer, ctx, details=None):
         tphone=(trainer.get("phone") if trainer and trainer.get("phone")
                 else s.get("biz_phone") or "our front desk"),
         goal_part=_goal_phrase(goal),
-        tprofile=(f"
-
-See {tname}'s full profile and photo here: {link}" if link else ""),
+        tprofile=(f"\n\nSee {tname}'s full profile and photo here: {link}" if link else ""),
         title=d.get("title") or "our next session",
         when_part=f" on {when}" if when else "",
         where_part=f" ({where})" if where else "",
@@ -3374,9 +3371,7 @@ See {tname}'s full profile and photo here: {link}" if link else ""),
         play = "Renewal check-in"     # no gym-approved offer: never invent one
     text = PLAY_TEXT.get(
         play, "Hi {first}, it's {owner} from {biz}. Just checking in.").format(**vals)
-    return text + "
-
-" + _signoff(ctx)
+    return text + "\n\n" + _signoff(ctx)
 
 
 def _goal_phrase(goal):
@@ -3421,9 +3416,7 @@ def renewal_message(name, days, ctx):
     return (f"Hi {first}, I hope you're doing well! Just a gentle note that {when} "
             f"We'd truly love to keep seeing you at {ctx['biz']}, and whenever it suits you "
             f"we're happy to help you renew or answer any questions.{phone} "
-            f"No pressure at all, and thank you for being part of our family.
-
-"
+            f"No pressure at all, and thank you for being part of our family.\n\n"
             + _signoff(ctx))
 
 
@@ -4737,12 +4730,10 @@ def archie_context(roster, actions, business_name, supabase=None, gym_id=None):
          "Money is per month, in the gym's own currency, with no symbol."]
     if roster.empty:
         L.append("No scored members yet.")
-        return "
-".join(L)
+        return "\n".join(L)
 
     n = len(roster)
-    L.append(f"
-MEMBERS (recorded): {n} active members tracked, "
+    L.append(f"\nMEMBERS (recorded): {n} active members tracked, "
              f"total monthly fees {roster['monthly_fee'].sum():,.0f}.")
     counts = roster["risk_category"].value_counts()
     L.append("Risk levels (ESTIMATE from an experimental model): "
@@ -4759,8 +4750,7 @@ MEMBERS (recorded): {n} active members tracked, "
 
     watch = gc.renewal_watch(roster)
     if len(watch):
-        L.append(f"
-RENEWAL WATCH (renewing within 30 days and attending less or at risk): "
+        L.append(f"\nRENEWAL WATCH (renewing within 30 days and attending less or at risk): "
                  f"{len(watch)} members, fees {watch['monthly_fee'].sum():,.0f}/month")
         for _, r in watch.head(10).iterrows():
             L.append(f"- {r['full_name']}: renews in {int(r['renewal_due_days'])} days, "
@@ -4772,8 +4762,7 @@ RENEWAL WATCH (renewing within 30 days and attending less or at risk): "
     if len(need):
         ranked = need.assign(_v=need["cancellation_probability"] * need["monthly_fee"]) \
                      .sort_values("_v", ascending=False)
-        L.append(f"
-PRIORITY QUEUE ({len(need)} medium/high-risk members with no open play):")
+        L.append(f"\nPRIORITY QUEUE ({len(need)} medium/high-risk members with no open play):")
         for _, r in ranked.head(12).iterrows():
             story = gc.risk_story(r)
             nxt = re.sub("<[^>]+>", "", story["next"])
@@ -4782,8 +4771,7 @@ PRIORITY QUEUE ({len(need)} medium/high-risk members with no open play):")
                      f"Why: {story['why']}. When: {story['when']}. Suggested next: {nxt}.")
 
     res = gc.outcomes(roster, actions)
-    L.append(f"
-FOLLOW-UPS (recorded): {res['todo']} to do, {res['doing']} in progress, "
+    L.append(f"\nFOLLOW-UPS (recorded): {res['todo']} to do, {res['doing']} in progress, "
              f"{res['overdue']} overdue, {res['due_today']} due today, "
              f"{res.get('followup_due', 0)} contacted members waiting for their follow-up.")
     if not actions.empty:
@@ -4805,8 +4793,7 @@ FOLLOW-UPS (recorded): {res['todo']} to do, {res['doing']} in progress, "
             L.append(f"- Overdue: {a['action_type']} for {names.get(a['member_id'], 'a member')}, "
                      f"due {a['_due']}, status {a['status']}")
 
-    L.append(f"
-OUTCOMES, LAST 30 DAYS (RECORDED, verified): {res['retained_n']} members retained after a play "
+    L.append(f"\nOUTCOMES, LAST 30 DAYS (RECORDED, verified): {res['retained_n']} members retained after a play "
              f"(monthly fees {res['retained_rev']:,.0f}); {res['cancelled_n']} cancelled; "
              f"{res['resolved_n']} plays closed; {res['reengaged_n']} members checked in again after a play. "
              f"Save rate: {'not enough data' if res['save_rate'] is None else format(res['save_rate'], '.0%')}.")
@@ -4834,8 +4821,7 @@ OUTCOMES, LAST 30 DAYS (RECORDED, verified): {res['retained_n']} members retaine
         try:
             trainers = load_trainers(supabase, gym_id)
             if trainers:
-                L.append("
-Trainers: " + ", ".join(
+                L.append("\nTrainers: " + ", ".join(
                     f"{_text(t.get('name'))} ({_text(t.get('specialty'), 'general')})" for t in trainers[:8]))
         except Exception:
             pass
@@ -4863,35 +4849,25 @@ Trainers: " + ", ".join(
     except Exception:
         pass
     L.append("Retention plays the gym uses: " + ", ".join(ACTION_TYPES))
-    return "
-".join(L)
+    return "\n".join(L)
 
 
 ARCHIE_SYSTEM = (
     "You are Archie, the retention analyst inside GymPulse AI. You help a gym owner keep members "
-    "and protect membership revenue. Be warm, direct and practical.
-"
-    "Rules:
-"
+    "and protect membership revenue. Be warm, direct and practical.\n"
+    "Rules:\n"
     "1. Use only the GYM DATA below. If the answer is not in it, say what is missing and how to get it "
-    "(for example: record outcomes in the Action Centre, check members in at the front desk).
-"
-    "2. Always give the figures behind an answer and the data period they cover.
-"
+    "(for example: record outcomes in the Action Centre, check members in at the front desk).\n"
+    "2. Always give the figures behind an answer and the data period they cover.\n"
     "3. Keep RECORDED facts (check-ins, renewals, outcomes) separate from ESTIMATES (risk scores, "
-    "revenue at risk). Call estimates estimates. Never present an estimate as a result.
-"
+    "revenue at risk). Call estimates estimates. Never present an estimate as a result.\n"
     "4. Never invent members, numbers, results, discounts, prices or deadlines. Only mention an offer "
-    "if the owner gives you its terms.
-"
+    "if the owner gives you its terms.\n"
     "5. When recommending, name who, why, and the next step (which play, which channel, when), "
-    "ordered by urgency and monthly fee.
-"
-    "6. A message sent is not a member saved. Only count members as retained when the data records it.
-"
+    "ordered by urgency and monthly fee.\n"
+    "6. A message sent is not a member saved. Only count members as retained when the data records it.\n"
     "7. When asked for a WhatsApp or email message, write it ready to send: short, friendly, personal "
-    "(use their goal or habits), with no invented offer, signed with the owner's name.
-"
+    "(use their goal or habits), with no invented offer, signed with the owner's name.\n"
     "Format: short paragraphs or bullets, member names in bold, no tables unless asked. "
     "End data answers with one short line in italics starting 'Based on'."
 )
@@ -4931,10 +4907,7 @@ def _archie_reply(messages, context):
         response = client.messages.create(
             model=ARCHIE_MODEL,
             max_tokens=900,
-            system=ARCHIE_SYSTEM + "
-
-GYM DATA:
-" + context,
+            system=ARCHIE_SYSTEM + "\n\nGYM DATA:\n" + context,
             messages=history,
         )
         text = "".join(
@@ -4945,9 +4918,7 @@ GYM DATA:
             return "Archie had no answer this time. Please try again.", False
         return text, True
     except Exception as error:
-        return f"Archie could not answer right now.
-
-Technical detail: {error}", False
+        return f"Archie could not answer right now.\n\nTechnical detail: {error}", False
 
 
 def _member_photos(supabase, gym_id, ids):
@@ -5015,12 +4986,10 @@ def render_archie(supabase, gym_id, assess_fn, business_name, owner_name="the gy
         context = archie_context(roster, actions, business_name, supabase, gym_id)
     else:
         context = f"Gym: {business_name}. No scored members yet."
-    context += f"
-The owner's name is {owner_name}. Sign messages with this name."
+    context += f"\nThe owner's name is {owner_name}. Sign messages with this name."
     _p = st.session_state.get("user_profile") or {}
     _lang = (_p.get("settings") or {}).get("language") or _p.get("language") or "English"
-    context += f"
-Reply in {_lang}."
+    context += f"\nReply in {_lang}."
 
     if "archie_msgs" not in st.session_state:
         st.session_state.archie_msgs = []
@@ -5534,9 +5503,7 @@ def render_checkin_import(supabase, gym_id, members, ck):
     st.markdown(CHECKIN_IMPORT_HELP)
     up = st.file_uploader("Visit history (CSV)", type=["csv"], key="ck_import_file")
     import gympulse_reports as rp  # local import: gympulse_reports imports this module
-    rp.download_link("Download a template", "member,date,time
-Ada Obi,2026-10-01,07:30
-",
+    rp.download_link("Download a template", "member,date,time\nAda Obi,2026-10-01,07:30\n",
                      "gympulse_checkins_template.csv", "text/csv", "ck_import_tpl")
     if up is None:
         return
@@ -5951,12 +5918,9 @@ def render_settings(supabase, owner_id, gym_id, log_out):
                                "book classes. Complaints, refunds, cancelling, health questions and anything it "
                                "doesn't know go to you in the Inbox. A staff reply pauses it in that chat for 2 hours.")
         wa_facts = st.text_area("What the assistant can tell people", value=wa.get("facts", ""), height=170,
-                                placeholder="e.g. Open Mon to Fri 5:30am to 10pm, Sat 7am to 6pm, closed Sunday.
-"
-                                            "Monthly ₦25,000, quarterly ₦65,000. Day pass ₦3,000.
-"
-                                            "We're opposite the filling station on the main road, e.g. Lekki branch.
-"
+                                placeholder="e.g. Open Mon to Fri 5:30am to 10pm, Sat 7am to 6pm, closed Sunday.\n"
+                                            "Monthly ₦25,000, quarterly ₦65,000. Day pass ₦3,000.\n"
+                                            "We're opposite the filling station on the main road, e.g. Lekki branch.\n"
                                             "First visit is a free look around. Bring a towel.",
                                 help="Hours, prices, location, parking, rules. It never makes up anything that isn't "
                                      "here, so write prices exactly.")
