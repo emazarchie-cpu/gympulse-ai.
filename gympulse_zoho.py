@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import os
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import requests
@@ -125,8 +125,8 @@ def create_demo_event(
         ),
         "dateandtime": {
             "timezone": timezone_name,
-            "start": starts_at.astimezone(__import__("datetime").timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
-            "end": end_at.astimezone(__import__("datetime").timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
+            "start": starts_at.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
+            "end": end_at.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
         },
         "attendees": [{"email": email, "permission": "0", "attendance": 1}],
         "conference": "zmeeting",
