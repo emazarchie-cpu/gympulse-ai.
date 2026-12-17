@@ -52,8 +52,7 @@ def render_calculator():
     gw._md('''<div class="lx-sec" id="calculator" style="padding-bottom:18px">
       <div class="lx-kicker">What you're losing</div>
       <div class="lx-h2">How much do members who leave cost your gym?</div>
-      <div class="lx-sub" style="margin-bottom:8px">Put in your own numbers. Most members who cancel stop coming
-        weeks before they say anything, and that's when GymPulse AI flags them.</div></div>''')
+      <div class="lx-sub" style="margin-bottom:8px">Put in your own numbers.</div></div>''')
     with st.container(key="lx_calc"):
         left, right = st.columns([1, 1.15], gap="large")
         with left:
@@ -63,7 +62,7 @@ def render_calculator():
                                   step=1000, key="calc_fee")
             leave = st.slider("Members who leave each month (%)", 1, 25, 6, key="calc_leave",
                               help="Most gyms lose between 3% and 8% of their members every month.")
-            save_label = st.segmented_control("If GymPulse AI helps you keep", list(SAVE_OPTIONS),
+            save_label = st.segmented_control("If you keep", list(SAVE_OPTIONS),
                                               default="1 in 5", key="calc_save") or "1 in 5"
         f = numbers(members, fee, leave, SAVE_OPTIONS[save_label])
         try:
@@ -80,10 +79,9 @@ def render_calculator():
         with right:
             gw._md(f'''<div class="lx-calc-out">
               <div class="lx-calc-big lose"><span>Fees walking out every month</span><b>{_n(f["lost_month"])}</b>
-                <em>about {f["leaving"]:,.0f} members a month · {_n(f["lost_year"])} a year</em></div>
+                <em>About {f["leaving"]:,.0f} members a month, {_n(f["lost_year"])} a year</em></div>
               <div class="lx-calc-big keep"><span>Keep {save_label} of them and you keep</span>
                 <b>{_n(f["kept_month"])} a month</b><em>{_n(f["kept_year"])} over a year</em></div>
               {roi}
-              <div class="lx-calc-note">A rough guide, not a promise: it counts just one more month of fees for each
-                member kept. Inside GymPulse AI, only renewals you actually record count as money kept.</div>
+              <div class="lx-calc-note">A rough guide, not a promise. It counts one extra month of fees for each member kept.</div>
             </div>''')
