@@ -4,11 +4,13 @@
 ?demo_cancel=<token>  cancel a booking from the link in the confirmation email
 
 Bookings are stored through Supabase functions (sql/demo_bookings.sql), so
-visitors never read the table. Every demo uses one Google Meet link
-(DEMO_MEET_LINK), and both the client and the owner receive a calendar invite.
+visitors never read the table. Each booking creates a Zoho Calendar event with
+its own Zoho Meeting link; both the client and the owner receive a calendar invite.
 
 Settings (Render environment variables or Streamlit secrets):
   ZOHO_CLIENT_ID, ZOHO_CLIENT_SECRET, ZOHO_REFRESH_TOKEN, ZOHO_CALENDAR_UID
+  ZOHO_ACCOUNTS_URL     optional Zoho accounts data-centre URL
+  ZOHO_CALENDAR_API_BASE optional Zoho Calendar API base URL
   DEMO_OWNER_EMAIL    where new bookings are sent (default emmanuel@usegympulseai.com)
   DEMO_EMAIL_FROM     retired; platform emails use PLATFORM_EMAIL_FROM (default GYMPULSE AI <hello@usegympulseai.com>)
   DEMO_DAYS           working days, default Mon,Tue,Wed,Thu,Fri
@@ -20,7 +22,6 @@ import base64
 import os
 import uuid
 from datetime import datetime, time, timedelta, timezone
-from urllib.parse import quote, urlencode
 
 import streamlit as st
 
@@ -174,13 +175,9 @@ def ics_invite(b, cfg):
     return "\r\n".join(lines) + "\r\n"
 
 
-def google_calendar_url(b, cfg):
-    end = b["start"] + timedelta(minutes=cfg["slot"])
-    meet = cfg["meet"] or "Google Meet link to follow by email"
-    q = {"action": "TEMPLATE", "text": f"GymPulse AI demo · {b['gym']}",
-         "dates": f"{_ics_time(b['start'])}/{_ics_time(end)}",
-         "details": f"Your 15-minute GymPulse AI demo.\nJoin: {meet}", "location": meet}
-    return "https://calendar.google.com/calendar/render?" + urlencode(q, quote_via=quote)
+def calendar_event_url(b, cfg):
+    """Zoho Calendar event URL. The attached ICS is the calendar fallback."""
+    return b.get("calendar_url") or ""
 
 
 # ------------------------------------------------------------------ email
@@ -230,45 +227,54 @@ def _email_html(title, rows, cta=None, footer="", intro="", preheader=""):
 
 def send_confirmations(b, cfg):
     when = f"{b['start']:%A %d %B %Y, %I:%M %p} (Lagos time)"
-    # Create the calendar event and its unique Zoho Meeting conference before sending invites.
+    # The event creates a unique Zoho Meeting conference for this booking.
     try:
         from gympulse_zoho import create_demo_event
-        zoho_event = create_demo_event(name=b["name"], email=b["email"], company=b["gym"],
-                                       starts_at=b["start"], duration_minutes=cfg["slot"])
-        b.update(zoho_event)
+        b.update(create_demo_event(
+            name=b["name"], email=b["email"], company=b["gym"],
+            starts_at=b["start"], duration_minutes=cfg["slot"]))
     except Exception as error:
         b["meeting_url"] = ""
         b["calendar_url"] = ""
+        b["zoho_error"] = str(error)
         _log(f"Zoho event creation failed for booking {b.get('id')}: {error}")
+
     meet = b.get("meeting_url", "")
-    ics = ics_invite(b, cfg)
     cal = calendar_event_url(b, cfg)
+    ics = ics_invite(b, cfg)
     join = (f'<a href="{gw._esc(meet)}" style="color:#0B8F5A">{gw._esc(meet)}</a>' if meet
-            else "We'll email your Google Meet link before the call.")
+            else "We'll send your Zoho Meeting link separately.")
+    calendar_cta = [("View Zoho Calendar event", cal)] if cal else []
     client_html = _email_html(
         f"Your GymPulse AI demo is booked, {b['name'].split(' ')[0]}",
-        [("When", gw._esc(when)), ("Length", "15 minutes"), ("Where", "Google Meet"),
+        [("When", gw._esc(when)), ("Length", f"{cfg['slot']} minutes"), ("Where", "Zoho Meeting"),
          ("Join", join), ("Gym", gw._esc(b["gym"]))],
-        [("Join Google Meet", meet)] * bool(meet) + [("Add to Google Calendar", cal)],
+        ([("Join Zoho Meeting", meet)] if meet else []) + calendar_cta,
         f"Can't make it? <a href=\"{gw._esc(b['cancel_url'])}\" style=\"color:#5B6678\">Cancel this booking</a>. "
         "Reply to this email to pick another time.",
         intro="Thanks for booking. Here are your details. The calendar invite is attached.",
-        preheader=f"{when} on Google Meet")
-    client_text = (f"Your GymPulse AI demo is booked.\n\nWhen: {when}\nLength: 15 minutes\n"
-                   f"Join: {meet or 'Google Meet link to follow by email'}\nAdd to Google Calendar: {cal}\n\n"
+        preheader=f"{when} on Zoho Meeting")
+    client_text = (f"Your GymPulse AI demo is booked.\n\nWhen: {when}\nLength: {cfg['slot']} minutes\n"
+                   f"Join: {meet or 'Zoho Meeting link will follow by email'}\n"
+                   f"Calendar: {cal or 'An .ics calendar invite is attached'}\n\n"
                    f"Cancel: {b['cancel_url']}\n")
     owner_html = _email_html(
         f"New demo booked: {b['gym']}",
         [("When", gw._esc(when)), ("Name", gw._esc(b["name"])), ("Email", gw._esc(b["email"])),
          ("WhatsApp", gw._esc(b["phone"] or "—")), ("Gym", gw._esc(b["gym"])),
          ("Members", gw._esc(b["members"] or "—")), ("Notes", gw._esc(b["notes"] or "—"))],
-        [("Join Google Meet", meet)] * bool(meet) + [("Add to Google Calendar", cal)]
-        + [("WhatsApp them", f"https://wa.me/{gw.whatsapp_digits(b['phone'])}")] * bool(gw.whatsapp_digits(b["phone"])),
-        "The calendar invite is attached. Bookings are in Supabase → Table Editor → demo_bookings.")
+        ([("Join Zoho Meeting", meet)] if meet else []) + calendar_cta
+        + ([("WhatsApp them", f"https://wa.me/{gw.whatsapp_digits(b['phone'])}")]
+           if gw.whatsapp_digits(b["phone"]) else []),
+        ("Zoho event creation needs attention. " if b.get("zoho_error") else "")
+        + "The calendar invite is attached. Bookings are in Supabase → Table Editor → demo_bookings.")
     owner_text = (f"New demo: {b['gym']}\nWhen: {when}\nName: {b['name']}\nEmail: {b['email']}\n"
-                  f"WhatsApp: {b['phone']}\nMembers: {b['members']}\nNotes: {b['notes']}\n")
+                  f"WhatsApp: {b['phone']}\nMembers: {b['members']}\nNotes: {b['notes']}\n"
+                  + (f"ZOHO ERROR: {b['zoho_error']}\n" if b.get("zoho_error") else "")
+                  + f"Zoho Meeting: {meet or 'not created'}\nCalendar event: {cal or 'not created'}\n")
     sent_client = _send(b["email"], "Your GymPulse AI demo is booked", client_html, client_text, ics)
-    _send(cfg["owner"], f"New demo booked · {b['gym']} · {b['start']:%a %d %b %I:%M %p}", owner_html, owner_text, ics)
+    _send(cfg["owner"], f"New demo booked · {b['gym']} · {b['start']:%a %d %b %I:%M %p}",
+          owner_html, owner_text, ics)
     return sent_client
 
 
@@ -427,7 +433,7 @@ def _render_done(b, cfg):
         <div class="bk-when">{b['start']:%A %d %B, %I:%M %p} · Lagos time</div>
         <div class="bk-small">15-minute demo on Zoho Meeting for <b>{gw._esc(b['gym'])}</b>.<br>
         {"A confirmation with your Zoho Meeting link and a calendar invite is on its way to <b>" + gw._esc(b['email']) + "</b>."
-         if b.get("emailed") else "Save this page or add the demo to your calendar below."}</div></div>""")
+         if b.get("emailed") else "Your booking is confirmed. The meeting link will follow by email."}</div></div>""")
     c1, c2 = st.columns(2)
     if meet:
         c1.link_button("Join link: Zoho Meeting", meet, use_container_width=True)
