@@ -87,13 +87,13 @@ async function caption(page, title, sub) {
       el.style.cssText = "position:fixed;left:48px;bottom:44px;z-index:2147483647;max-width:880px;" +
         "padding:22px 28px 22px 26px;border-radius:20px;background:rgba(10,15,30,0.92);" +
         "border:1px solid rgba(255,255,255,0.12);border-left:6px solid #B7F34A;" +
-        "box-shadow:0 18px 50px rgba(0,0,0,0.45);font-family:Inter,Arial,sans-serif;" +
+        "font-family:'Instrument Sans',Inter,Arial,sans-serif;" +
         "transition:opacity .35s ease, transform .35s ease;pointer-events:none";
       document.body.appendChild(el);
     }
     el.style.opacity = "0"; el.style.transform = "translateY(10px)";
     setTimeout(() => {
-      el.innerHTML = `<div style="font-size:34px;font-weight:800;color:#F4F7FB;line-height:1.2">${t}</div>` +
+      el.innerHTML = `<div style="font-size:36px;font-weight:600;letter-spacing:-0.02em;color:#F4F7FB;line-height:1.2">${t}</div>` +
         (s ? `<div style="margin-top:8px;font-size:22px;color:#B9C4D6;line-height:1.45">${s}</div>` : "");
       el.style.opacity = "1"; el.style.transform = "none";
     }, 200);
@@ -106,17 +106,20 @@ async function hideCaption(page) {
 }
 
 async function card(page, title, sub, ms) {
-  // A full-screen title card over the page
+  // A full-screen title card over the page: flat navy, one line, and the visit strip
   await page.evaluate(([t, s]) => {
     const el = document.createElement("div");
     el.id = "gp-card";
-    el.style.cssText = "position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;" +
-      "align-items:center;justify-content:center;text-align:center;background:radial-gradient(circle at 50% 40%," +
-      "#16223D,#0A0F1E 70%);font-family:Inter,Arial,sans-serif;opacity:0;transition:opacity .5s ease";
-    el.innerHTML = `<div style="font-size:30px;letter-spacing:4px;font-weight:800;color:#B7F34A">GYMPULSE AI</div>` +
-      `<div style="margin-top:22px;font-size:66px;font-weight:800;color:#F4F7FB;max-width:1400px;line-height:1.15">${t}</div>` +
-      (s ? `<div style="margin-top:22px;font-size:30px;color:#B9C4D6;max-width:1200px;line-height:1.4">${s}</div>` : "") +
-      `<div style="margin-top:40px;width:220px;height:6px;border-radius:6px;background:linear-gradient(90deg,#B7F34A,#35D6ED)"></div>`;
+    el.style.cssText = "position:fixed;inset:0;z-index:2147483646;display:flex;flex-direction:column;" +
+      "align-items:flex-start;justify-content:center;padding:0 180px;background:#0B1020;" +
+      "font-family:'Instrument Sans',Inter,Arial,sans-serif;opacity:0;transition:opacity .5s ease";
+    const dots = "1101011011011010110000000000000".slice(0, 30).split("").map((c) =>
+      `<i style="display:inline-block;width:26px;height:26px;margin-right:12px;border-radius:50%;` +
+      (c === "1" ? "background:#B7F34A" : "border:2px solid rgba(255,255,255,0.18)") + `"></i>`).join("");
+    el.innerHTML = `<div style="font-size:28px;font-weight:600;color:#B7F34A">GYMPULSE AI</div>` +
+      `<div style="margin-top:28px;font-size:92px;font-weight:500;letter-spacing:-0.035em;color:#F4F7FB;max-width:1500px;line-height:1.05">${t}</div>` +
+      (s ? `<div style="margin-top:28px;font-size:34px;color:#AEB8CB;max-width:1300px;line-height:1.4">${s}</div>` : "") +
+      `<div style="margin-top:56px;white-space:nowrap">${dots}</div>`;
     document.body.appendChild(el);
     requestAnimationFrame(() => (el.style.opacity = "1"));
   }, [title, sub || ""]);
@@ -198,54 +201,56 @@ async function scene(page, label, title, sub, plan) {
 
   // Where the finished video should start (skips the blank loading frames)
   keep.push([Math.max(0, now() - 0.2), null]);
-  await card(page, "Keep more of your gym members", "See who's about to leave, and act before they do.", 4200);
-  await caption(page, "usegympulseai.com", "Works alongside GymMaster or any gym software.");
-  await scroll(page, 900, 3500);
-  await sleep(1200);
-  await hideCaption(page);
+  await card(page, "Members don't cancel. They stop coming.",
+             "GYMPULSE AI runs your gym and shows you who is drifting away.", 4200);
 
-  // Sign in to the demo gym
+  // Sign in to the demo gym. The typing is cut out of the video: it goes from the card to the Dashboard.
   const email = page.locator('input[aria-label="Email address"]').first();
-  await email.scrollIntoViewIfNeeded();
-  await caption(page, "Sign in", "This is the demo gym, Demo Fitness Lagos, with sample members.");
-  await email.click();
-  await email.pressSequentially(EMAIL, { delay: 35 });
-  if (!password) { console.log("No demo password file: stopping after the landing page."); }
+  if (!password) { console.log("No demo password file: stopping after the title card."); }
   else {
+    pause();
+    await mark(page, true);
+    await email.scrollIntoViewIfNeeded();
+    await email.click();
+    await email.pressSequentially(EMAIL, { delay: 20 });
     const pw = page.locator('input[aria-label="Password"]').first();
     await pw.click();
     await pw.fill(password);
     await sleep(500);
-    await page.getByRole("button", { name: "Sign in with email" }).click();
-    pause();
-    await mark(page, true);
-    await sleep(1200);
-    await page.locator(".st-key-top_nav").first().waitFor({ timeout: 90000 });
+    let ok = false;
+    for (let tryN = 1; tryN <= 3 && !ok; tryN++) {      // a busy server sometimes drops the first click
+      await page.getByRole("button", { name: "Sign in with email" }).click().catch(() => {});
+      ok = await page.locator(".st-key-top_nav").first().waitFor({ timeout: 45000 }).then(() => true).catch(() => false);
+    }
+    if (!ok) { await page.screenshot({ path: path.join(OUT, "skip-sign-in.png") }); process.exit(1); }
     await loaded(page, 45000);
-    await hideCaption(page);
-    await sleep(400);
+    await page.getByText(/priorities/i).first().waitFor({ timeout: 45000 }).catch(() => {});
+    await loaded(page, 30000);
+    await toTop(page);
     await mark(page, false);
     resume();
 
-    await scene(page, null, "Dashboard", "Today's priorities: who to call, renewals due and members drifting away.",
-                [[0, 0, 2800], [700, 3000, 1200], [700, 3000, 1500]]);
-    await scene(page, "Risk Radar", "Risk Radar", "Every member gets a High, Medium or Low risk of leaving, with the reasons why.",
-                [[0, 0, 2500], [800, 3500, 1500], [700, 3000, 2000]]);
-    await scene(page, "Action Centre", "Action Centre", "Turn risk into action: assign a play to your team and track it to done.",
-                [[0, 0, 2500], [900, 3500, 1500], [800, 3500, 2500]]);
-    await scene(page, "Renewals", "Payments & Renewals", "Who's due, who paid, and who's lapsing, in one place.",
-                [[0, 0, 2500], [800, 3500, 2000]]);
-    await scene(page, "Grow", "Grow", "Renewal reminders, automatic messages, loyalty rewards and referrals.",
-                [[0, 0, 2500], [800, 3500, 2000]]);
-    await scene(page, "Members", "Members", "Import from GymMaster or Excel, digital waivers, sign-up QR code and a member app.",
+    await scene(page, null, "Dashboard", "Who to call today, renewals due and members drifting away.",
+                [[0, 0, 3000], [700, 3000, 1500]]);
+    await scene(page, "Risk Radar", "Risk Radar", "Each member is compared with their own habit, with the reason in plain words.",
+                [[0, 0, 2800], [800, 3500, 2000]]);
+    await scene(page, "Action Centre", "Action Centre", "Give a member to a staff member, and track the call to done.",
+                [[0, 0, 2800], [800, 3500, 2000]]);
+    await scene(page, "Renewals", "Renewals", "A reminder, a pay link, and the renewal is recorded. Payments go through Paystack.",
+                [[0, 0, 2800], [800, 3500, 2000]]);
+    await scene(page, "Door access", "Door access", "Face or fingerprint on Hikvision terminals. Expired members are stopped at entry.",
                 [[0, 0, 3000], [700, 3000, 2000]]);
-    await scene(page, "Owner", "Owner", "Your business at a glance: retention, revenue, team access and monthly reports.",
-                [[0, 0, 2500], [800, 3500, 2000]]);
-    await scene(page, "Follow-ups", "Follow-ups", "Message members by WhatsApp or email in your gym's name, and see their replies in one place.",
-                [[0, 0, 2500], [600, 3000, 2000]]);
+    await scene(page, "Members", "Members", "Bring your members in from CSV or Excel, or add them one by one.",
+                [[0, 0, 2800], [700, 3000, 1800]]);
+    await scene(page, "Archie", "Archie", "Ask about your gym in plain English and get an answer from your own numbers.",
+                [[0, 0, 3000], [600, 3000, 1800]]);
+    await scene(page, "Smart Comms", "Smart Communications", "Campaigns, templates and reminders by email, and by WhatsApp once Meta approves your templates.",
+                [[0, 0, 2800], [700, 3000, 1800]]);
+    await scene(page, "Owner", "Owner", "Revenue, retention and your team's work, at a glance.",
+                [[0, 0, 2800], [700, 3000, 1800]]);
     await hideCaption(page);
   }
-  await card(page, "Start your 30-day free trial", "usegympulseai.com", 5000);
+  await card(page, "Every feature, free for 30 days.", "usegympulseai.com", 5000);
   pause();
   fs.writeFileSync(path.join(OUT, "keep.json"), JSON.stringify(keep.filter((k) => k[1] !== null && k[1] - k[0] > 0.3)));
   await page.close();

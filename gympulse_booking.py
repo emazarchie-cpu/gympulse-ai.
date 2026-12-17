@@ -18,7 +18,8 @@ Settings (Render environment variables or Streamlit secrets):
   DEMO_EMAIL_FROM     retired; platform emails use PLATFORM_EMAIL_FROM (default GYMPULSE AI <hello@usegympulseai.com>)
   DEMO_DAYS           working days, default Mon,Tue,Wed,Thu,Fri
   DEMO_HOURS          first and last start time, default 10:00-16:30
-  DEMO_SLOT_MINUTES   length of a demo, default 30
+  DEMO_SLOT_MINUTES   gap between bookable start times, default 30 (also blocks overlaps)
+  DEMO_LENGTH_MINUTES length of the call itself, default 15 (must not exceed the slot)
   RESEND_API_KEY, EMAIL_FROM   email sending (already used by Follow-ups)
 """
 import base64
@@ -53,11 +54,19 @@ def config():
         last = time.fromisoformat(hours[1].strip())
     except Exception:
         first, last = time(10, 0), time(16, 30)
+    try:
+        slot = max(15, min(90, int(_setting("DEMO_SLOT_MINUTES", "30") or 30)))
+    except ValueError:
+        slot = 30
+    try:
+        length = max(10, min(slot, int(_setting("DEMO_LENGTH_MINUTES", "15") or 15)))
+    except ValueError:
+        length = min(15, slot)
     return {"owner": _setting("DEMO_OWNER_EMAIL", "emmanuel@usegympulseai.com"),
             "sender": __import__("gympulse_email").PLATFORM_FROM,
             "days": [DAY_NAMES.index(d) for d in days if d in DAY_NAMES] or [0, 1, 2, 3, 4],
             "first": first, "last": last,
-            "slot": max(15, min(90, int(_setting("DEMO_SLOT_MINUTES", "30") or 30)))}
+            "slot": slot, "length": length}
 
 
 # ------------------------------------------------------------------ slots
@@ -145,7 +154,7 @@ def _ics_escape(text):
 
 def ics_invite(b, cfg):
     start = b["start"]
-    end = start + timedelta(minutes=cfg["slot"])
+    end = start + timedelta(minutes=cfg["length"])
     meet = b.get("meeting_url") or "Zoho Meeting link will follow by email"
     desc = (f"GymPulse AI demo for {b['gym']}.\nJoin: {meet}\n\n"
             f"Booked by {b['name']} ({b['email']}{', ' + b['phone'] if b['phone'] else ''}).\n"
@@ -221,7 +230,7 @@ def send_confirmations(b, cfg):
         from gympulse_zoho import create_demo_event
         b.update(create_demo_event(
             name=b["name"], email=b["email"], company=b["gym"],
-            starts_at=b["start"], duration_minutes=cfg["slot"]))
+            starts_at=b["start"], duration_minutes=cfg["length"]))
     except Exception as error:
         b["meeting_url"] = ""
         b["calendar_url"] = ""
@@ -236,14 +245,14 @@ def send_confirmations(b, cfg):
     calendar_cta = [("View Zoho Calendar event", cal)] if cal else []
     client_html = _email_html(
         f"Your GymPulse AI demo is booked, {b['name'].split(' ')[0]}",
-        [("When", gw._esc(when)), ("Length", f"{cfg['slot']} minutes"), ("Where", "Zoho Meeting"),
+        [("When", gw._esc(when)), ("Length", f"{cfg['length']} minutes"), ("Where", "Zoho Meeting"),
          ("Join", join), ("Gym", gw._esc(b["gym"]))],
         ([("Join Zoho Meeting", meet)] if meet else []) + calendar_cta,
         f"Can't make it? <a href=\"{gw._esc(b['cancel_url'])}\" style=\"color:#5B6678\">Cancel this booking</a>. "
         "Reply to this email to pick another time.",
         intro="Thanks for booking. Here are your details. The calendar invite is attached.",
         preheader=f"{when} on Zoho Meeting")
-    client_text = (f"Your GymPulse AI demo is booked.\n\nWhen: {when}\nLength: {cfg['slot']} minutes\n"
+    client_text = (f"Your GymPulse AI demo is booked.\n\nWhen: {when}\nLength: {cfg['length']} minutes\n"
                    f"Join: {meet or 'Zoho Meeting link will follow by email'}\n"
                    f"Calendar: {cal or 'An .ics calendar invite is attached'}\n\n"
                    f"Cancel: {b['cancel_url']}\n")
@@ -333,7 +342,7 @@ def render_booking(supabase):
         done = st.session_state.get("demo_booked")
         if done:
             return _render_done(done, cfg)
-        gw._md('<div class="bk-title">Book a 15-minute demo</div>'
+        gw._md(f'<div class="bk-title">Book a {cfg["length"]}-minute demo</div>'
                '<div class="bk-sub">See GymPulse AI with your own gym in mind: who’s drifting, why, '
                'and the plays that keep them. Live on Zoho Meeting with the founder.</div>'
                '<div class="bk-points"><span>No preparation needed</span><span>Zoho Meeting</span>'
@@ -374,8 +383,8 @@ def render_booking(supabase):
                 fmt = lambda s: f"{s:%I:%M %p}".lstrip("0")
                 pick = st.selectbox("Time (Lagos time, WAT)", slots, index=None, placeholder="Set a time",
                                     format_func=fmt, key=f"dm_time_{day}")
-                st.caption(f"You picked {pick:%A %d %B at} {fmt(pick)}. Each demo is 15 minutes." if pick else
-                           "Each demo is 15 minutes.")
+                st.caption(f"You picked {pick:%A %d %B at} {fmt(pick)}. Each demo is {cfg['length']} minutes." if pick else
+                           f"Each demo is {cfg['length']} minutes.")
             notes = st.text_area("Anything we should know? (optional)", key="dm_notes", height=80,
                                  placeholder="e.g. we use a spreadsheet today, two locations…")
             go = st.button("Confirm my demo", type="primary", use_container_width=True, key="dm_go",
@@ -443,7 +452,7 @@ def _render_done(b, cfg):
     meet = b.get("meeting_url", "")
     gw._md(f"""<div class="bk-done"><h2>You're booked, {gw._esc(b['name'].split(' ')[0])} 🎉</h2>
         <div class="bk-when">{b['start']:%A %d %B, %I:%M %p} · Lagos time</div>
-        <div class="bk-small">15-minute demo on Zoho Meeting for <b>{gw._esc(b['gym'])}</b>.<br>
+        <div class="bk-small">{cfg['length']}-minute demo on Zoho Meeting for <b>{gw._esc(b['gym'])}</b>.<br>
         {"A confirmation with your Zoho Meeting link and a calendar invite is on its way to <b>" + gw._esc(b['email']) + "</b>."
          if b.get("emailed") and b.get("meeting_url") else "Your booking is confirmed. We will send the Zoho Meeting link once the calendar event is ready."}</div></div>""")
     c1, c2 = st.columns(2)

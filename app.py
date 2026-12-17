@@ -830,7 +830,8 @@ st.markdown(
     .st-key-back_to_login button,
     .st-key-reset_other button,
     .st-key-open_terms button,
-    .st-key-open_privacy button {
+    .st-key-open_privacy button,
+    .st-key-open_dpa button {
         background: transparent !important;
         border: none !important;
         box-shadow: none !important;
@@ -844,7 +845,8 @@ st.markdown(
     .st-key-back_to_login button p,
     .st-key-reset_other button p,
     .st-key-open_terms button p,
-    .st-key-open_privacy button p {
+    .st-key-open_privacy button p,
+    .st-key-open_dpa button p {
         color: var(--muted) !important;
         font-size: 12px !important;
         font-weight: 600 !important;
@@ -855,7 +857,8 @@ st.markdown(
     .st-key-back_to_login button:hover p,
     .st-key-reset_other button:hover p,
     .st-key-open_terms button:hover p,
-    .st-key-open_privacy button:hover p {
+    .st-key-open_privacy button:hover p,
+    .st-key-open_dpa button:hover p {
         color: var(--lime) !important;
         text-decoration: underline;
     }
@@ -1621,7 +1624,7 @@ if st.session_state.auth_user is None:
                         show_dpa()
 
     # LANDING PAGE SECTIONS (pricing goes just before the closing call to action)
-    html(gd.landing3_end())
+    html(gd.landing3_end(lockup_data_uri(520)))
     st.session_state["_rendered_page"] = "__landing__"
     st.stop()
 

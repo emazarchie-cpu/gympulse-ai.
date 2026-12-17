@@ -432,12 +432,14 @@ def render_command_centre(supabase, gym_id, assess_fn, greeting, user_name, busi
         render_archie_brief()
         render_renewal_watch()
     else:
-        left, right = st.columns([1.6, 1], gap="medium")
-        with left:
-            render_priorities()
-        with right:
-            render_archie_brief()
-            render_renewal_watch()
+        # Narrow screens that weren't detected as phones stack these two columns (APP_CSS, cc_split)
+        with st.container(key="cc_split"):
+            left, right = st.columns([1.6, 1], gap="medium")
+            with left:
+                render_priorities()
+            with right:
+                render_archie_brief()
+                render_renewal_watch()
 
     # ---- the retention loop
     st.markdown('<div class="section-label">Retention loop: last 30 days</div>', unsafe_allow_html=True)

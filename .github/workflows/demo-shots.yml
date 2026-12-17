@@ -11,6 +11,11 @@ on:
         description: "Also capture every page at phone size"
         type: boolean
         default: true
+      scale:
+        description: "Sharpness: 2 for video (2880 px wide), 3 for 4K decks and print (4320 px wide)"
+        type: choice
+        options: ["2", "3"]
+        default: "2"
 
 concurrency:
   group: seed-demo
@@ -45,6 +50,7 @@ jobs:
         env:
           DEMO_PASSWORD_FILE: ${{ runner.temp }}/demo_pw
           PHONE_TOO: ${{ inputs.phone && '1' || '' }}
+          SHOT_SCALE: ${{ inputs.scale || '2' }}
         run: |
           node scripts/capture_demo.js shots
           rm -f "$RUNNER_TEMP/demo_pw"

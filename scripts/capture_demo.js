@@ -12,6 +12,8 @@ const path = require("path");
 const SITE = process.env.DEMO_SITE || "https://usegympulseai.com";
 const EMAIL = process.env.DEMO_EMAIL || "demo@usegympulseai.com";
 const PW_FILE = process.env.DEMO_PASSWORD_FILE || "";
+// Pixel sharpness: 2 gives 2880 x 1800 screens, 3 gives 4320 x 2700 (4K-ready, for decks and print).
+const SCALE = Math.min(4, Math.max(1, Number(process.env.SHOT_SCALE || 2)));
 const OUT = process.argv[2] || "shots";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -93,7 +95,7 @@ async function go(page, label) {
   fs.mkdirSync(OUT, { recursive: true });
   const password = PW_FILE && fs.existsSync(PW_FILE) ? fs.readFileSync(PW_FILE, "utf8").trim() : "";
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, locale: "en-NG" });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: SCALE, locale: "en-NG" });
   const page = await ctx.newPage();
   await page.goto(SITE, { waitUntil: "domcontentloaded", timeout: 180000 });
   await page.locator('input[aria-label="Email address"]').first().waitFor({ timeout: 180000 });
@@ -124,11 +126,15 @@ async function go(page, label) {
   }
   if (!ok) { await browser.close(); process.exit(1); }
   await loaded(page, 45000);
+  // The Dashboard fills in after the headline: wait for its priorities before the first shot
+  await page.getByText(/priorities/i).first().waitFor({ timeout: 45000 }).catch(() => {});
+  await loaded(page, 45000);
   await shot(page, "01-dashboard");
 
   const pages = [["Risk Radar", "02-risk-radar"], ["Action Centre", "03-action-centre"], ["Renewals", "04-renewals"],
                  ["Grow", "05-grow"], ["Members", "06-members"], ["Owner", "07-owner"], ["Follow-ups", "08-follow-ups"],
-                 ["Archie", "10-archie"], ["Train", "11-train"], ["Check-in", "12-check-in"]];
+                 ["Archie", "10-archie"], ["Train", "11-train"], ["Door access", "12-door-access"],
+                 ["Smart Comms", "17-smart-comms"]];
   for (const [label, name] of pages) {
     try { await go(page, label); await shot(page, name); }
     catch (e) { console.log(`skipped ${name}: ${String(e).split("\n")[0]}`); await page.keyboard.press("Escape").catch(() => {}); }

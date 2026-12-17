@@ -82,4 +82,4 @@ Only message members who gave their number to the gym; STOP is always honoured.
 All gyms currently send from GymPulse AI's number with the gym's name in the message. Connecting each gym's own
 number (Meta Embedded Signup, Tech Provider) is a later step.
 
-The older `Webhook receiver · PY` draft is replaced by the Supabase function.
+The older webhook receiver draft was replaced by the Supabase function and has been removed.
