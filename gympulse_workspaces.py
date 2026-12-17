@@ -4438,6 +4438,10 @@ def render_payments(supabase, gym_id, assess_fn):
         else:
             gr.render_recent_payments(supabase, gym_id, roster, paystack_only=True)
 
+    import gympulse_payment_health as gph
+    with st.expander("Payment Health", expanded=False):
+        gph.render_gym(supabase, gym_id)
+
     st.caption("Payments are recognised only after Paystack confirms the transaction. GymPulse then records the payment, updates the membership and refreshes the recent-payment history. No cash, manual bank-transfer or manual payment-confirmation workflow is provided here.")
 
 # ------------------------------------------------------- insights

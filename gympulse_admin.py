@@ -311,7 +311,7 @@ def render_admin():
     flash = st.session_state.pop("adm_flash", None)
     if flash:
         (st.error if flash.startswith("Could not") else st.success)(flash)
-    section = st.segmented_control("Admin section", ["Gyms", "Billing", "Agents", "WhatsApp", "Monthly reports",
+    section = st.segmented_control("Admin section", ["Gyms", "Billing", "Payment Health", "Agents", "WhatsApp", "Monthly reports",
                                                      "Sales", "Website proof", "Admin log"],
                                    key="adm_section",
                                    default="Gyms", label_visibility="collapsed") or "Gyms"
@@ -320,6 +320,9 @@ def render_admin():
     elif section == "Billing":
         import gympulse_billing as gb
         gb.render_admin_billing(sc, all_gyms(sc), audit)
+    elif section == "Payment Health":
+        import gympulse_payment_health as gph
+        gph.render_admin(sc)
     elif section == "Agents":
         import gympulse_agents as gag
         gag.render_admin(sc, all_gyms(sc), audit)
