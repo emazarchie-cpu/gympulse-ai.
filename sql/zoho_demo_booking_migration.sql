@@ -59,7 +59,9 @@ $$;
 
 revoke all on function public.save_demo_zoho_event(uuid, uuid, text, text, text, text) from public;
 revoke all on function public.cancel_demo(uuid) from public;
-grant execute on function public.save_demo_zoho_event(uuid, uuid, text, text, text) to anon, authenticated;
+grant execute on function public.save_demo_zoho_event(uuid, uuid, text, text, text, text) to anon, authenticated;
 grant execute on function public.cancel_demo(uuid) to anon, authenticated;
+
+notify pgrst, 'reload schema';
 
 commit;
