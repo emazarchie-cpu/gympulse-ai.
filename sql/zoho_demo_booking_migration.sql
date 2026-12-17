@@ -13,7 +13,9 @@ alter table public.demo_bookings
     add column if not exists zoho_calendar_url text;
 
 -- The booking id and private cancellation token together authorize storing
--- the Zoho identifiers for that booking.
+-- the Zoho identifiers for that booking. Drop the earlier draft signature so
+-- re-running this migration cannot leave an obsolete overload behind.
+drop function if exists public.save_demo_zoho_event(uuid, uuid, text, text, text);
 create or replace function public.save_demo_zoho_event(
     p_booking_id uuid,
     p_cancel_token uuid,
