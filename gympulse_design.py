@@ -1609,6 +1609,7 @@ html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-links a.l3-nav-ct
 .l3-shot-hero { margin-top: 64px; }
 .l3-shot figcaption { color: var(--l3-dim); font-size: 13px; padding: 10px 16px; border-top: 1px solid var(--l3-line); }
 .l3-row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 64px; align-items: center; }
+.l3-row.l3-flip { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
 .l3-row.l3-flip .l3-copy { order: 2; }
 .l3-row .l3-sub { margin-bottom: 0; }
 .l3-row .l3-h2 { max-width: 12ch; }
@@ -1644,7 +1645,7 @@ html body .stApp.stApp .lx-calc-big.keep b { background: none !important; color:
   html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-links a.l3-nav-cta { padding: 9px 12px; }
   .l3-nav img { height: 28px; }
   .l3-shot-hero { margin-top: 40px; }
-  .l3-row { grid-template-columns: 1fr; gap: 28px; }
+  .l3-row, .l3-row.l3-flip { grid-template-columns: 1fr; gap: 28px; }
   .l3-row.l3-flip .l3-copy { order: 0; }
   /* the three renewal screens: a row you swipe through */
   .l3-phones { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; margin-right: -16px; padding-right: 16px; }
