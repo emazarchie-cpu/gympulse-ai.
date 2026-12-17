@@ -80,12 +80,14 @@ class ZohoBookingTests(unittest.TestCase):
 
     def test_delete_demo_event_uses_event_uid(self):
         token_response = FakeResponse({"access_token": "access-token", "expires_in": 3600})
+        current_response = FakeResponse({"events": [{"uid": "event-123@zoho.com", "etag": "1700000000999"}]})
         delete_response = FakeResponse({"events": [{"uid": "event-123@zoho.com", "estatus": "deleted"}]})
         with patch.object(zoho.requests, "post", return_value=token_response):
-            with patch.object(zoho.requests, "delete", return_value=delete_response) as delete:
-                zoho.delete_demo_event("event-123@zoho.com", "1700000000000")
+            with patch.object(zoho.requests, "get", return_value=current_response):
+                with patch.object(zoho.requests, "delete", return_value=delete_response) as delete:
+                    zoho.delete_demo_event("event-123@zoho.com", "1700000000000")
         self.assertIn("/events/event-123@zoho.com", delete.call_args.args[0])
-        self.assertEqual(delete.call_args.kwargs["headers"]["etag"], "1700000000000")
+        self.assertEqual(delete.call_args.kwargs["headers"]["etag"], "1700000000999")
 
     def test_naive_start_time_is_rejected(self):
         with self.assertRaises(zoho.ZohoBookingError):
