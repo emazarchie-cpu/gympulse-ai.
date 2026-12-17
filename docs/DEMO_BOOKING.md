@@ -14,9 +14,10 @@
 ## Set-up (one time)
 
 1. **Supabase:** run `sql/demo_bookings.sql` in the SQL Editor.
-2. **Zoho API Console:** create a server-based OAuth client for your Zoho account. Generate a refresh token with offline access and these scopes: `ZohoCalendar.event.CREATE`, `ZohoCalendar.calendar.READ`, and `ZohoMeeting.meeting.ALL`. Keep the client secret and refresh token private; they belong only in Render environment variables.
+2. **Zoho API Console:** create a server-based OAuth client for your Zoho account. Generate a refresh token with offline access and these scopes: `ZohoCalendar.event.CREATE`, `ZohoCalendar.event.DELETE`, `ZohoCalendar.calendar.READ`, and `ZohoMeeting.meeting.ALL`. Keep the client secret and refresh token private; they belong only in Render environment variables.
 3. **Zoho Calendar:** choose the calendar where demo events should be created and obtain its Calendar UID using the Zoho Calendar API's list-calendars endpoint.
-4. **Render:** go to your service → Environment and add:
+4. **Supabase:** run `sql/zoho_demo_booking_migration.sql` in SQL Editor once. It stores each Zoho event UID against its booking so cancellation removes the Zoho Calendar event as well.
+5. **Render:** go to your service → Environment and add:
 
 | Name | Value |
 |---|---|
@@ -33,6 +34,6 @@
 | `DEMO_HOURS` | optional, first and last start time, default `10:00-16:30` |
 | `RESEND_API_KEY`, `EMAIL_FROM` | email sending, from resend.com (also used by Follow-ups) |
 
-With Zoho configured, each booking creates a calendar event and a unique Zoho Meeting link. The client and founder continue to receive the existing confirmation emails and attached .ics invites through Resend. If Zoho event creation fails, the booking is retained, the founder notification records the error, and the meeting link must be followed up manually. Without the email settings, calendar events can still be created, but confirmation emails are not sent.
+With Zoho configured, each booking creates a calendar event and a unique Zoho Meeting link. The client and founder continue to receive the existing confirmation emails and attached .ics invites through Resend. If Zoho event creation fails, the booking is retained, the founder notification records the error, and the meeting link must be followed up manually. When a client cancels, the booking is cancelled in Supabase and the matching Zoho Calendar event is deleted. Without the email settings, calendar events can still be created, but confirmation emails are not sent.
 
 You can see every booking in Supabase → Table Editor → `demo_bookings`.
