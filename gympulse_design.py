@@ -927,6 +927,18 @@ html body .stApp.stApp [data-baseweb="tab-highlight"] { background: #B7F34A !imp
 /* faded tool tiles on Members read clearly */
 html body .stApp.stApp [class*="st-key-mm_tile_"] :is(p, span, small) { opacity: 1 !important; color: var(--gp-muted) !important; }
 
+/* Archie chat: the "AI assistant" tag in sentence case */
+html body .stApp.stApp .chat-tag { text-transform: none !important; letter-spacing: 0 !important; }
+/* Top bar on laptops: tighter page tabs so the last one ("Smart Comms") isn't cut off */
+@media (min-width: 1101px) and (max-width: 1600px) {
+  html body .stApp.stApp .st-key-top_nav div[role="radiogroup"] label { padding: 6px 7px !important; }
+}
+/* Dashboard: priorities and Archie's brief stack on narrow screens the phone check missed */
+@media (max-width: 760px) {
+  html body .stApp.stApp .st-key-cc_split [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; }
+  html body .stApp.stApp .st-key-cc_split [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+    width: 100% !important; flex: 1 1 100% !important; min-width: 100% !important; }
+}
 """
 
 
