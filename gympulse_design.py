@@ -1612,95 +1612,122 @@ html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-links a.l3-nav-ct
   column-gap: 28px; border-top: 1px solid var(--l3-line); }
 .l3-list li { margin: 0; padding: 18px 0; border-bottom: 1px solid var(--l3-line); font-size: 18px; color: var(--l3-text); }
 .l3-video { margin-top: 8px; }
-/* landing layout, Dec 2026: centred heads, feature cards with small drawn pieces of the app, FAQ */
-.l3-center { text-align: center; margin-left: auto; margin-right: auto; }
-.l3-nav { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
-.l3-nav .l3-links { flex: 1; justify-content: center; gap: 28px; }
-.l3-nav-end { display: flex; align-items: center; gap: 18px; }
-.l3-burger { display: none; position: relative; }
-.l3-burger summary { list-style: none; cursor: pointer; width: 44px; height: 44px; display: flex; flex-direction: column;
-  justify-content: center; align-items: center; gap: 5px; border: 1px solid rgba(255,255,255,.14); border-radius: 10px; }
-.l3-burger summary::-webkit-details-marker { display: none; }
-.l3-burger summary i { display: block; width: 18px; height: 2px; background: var(--l3-text); border-radius: 2px; }
-.l3-burger-panel { position: absolute; right: 0; top: 52px; z-index: 40; width: min(86vw, 320px); display: grid;
-  padding: 8px; border: 1px solid rgba(255,255,255,.12); border-radius: 14px; background: #111A2E; }
-html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-burger-panel a { color: var(--l3-text) !important;
-  text-decoration: none !important; font-size: 17px; padding: 13px 12px; border-bottom: 1px solid var(--l3-line); }
-html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-burger-panel a:last-child { border-bottom: 0; }
-.l3-hero.l3-center { max-width: 880px; padding-top: 88px; }
-.l3-hero.l3-center .l3-h1 { font-size: clamp(44px, 7vw, 88px); }
-.l3-hero.l3-center .l3-lead { max-width: 40ch; margin-left: auto; margin-right: auto; }
-.l3-hero.l3-center .l3-cta { justify-content: center; }
-.l3-hero.l3-center .l3-demo { margin: 48px auto 0; }
-.l3-head { text-align: center; max-width: 760px; margin: 0 auto 40px; }
-.l3-head .l3-h2 { max-width: none; margin-left: auto; margin-right: auto; }
-.l3-head .l3-sub { margin: 0 auto; }
-.l3-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
-.l3-card { background: #0F1628; border: 1px solid var(--l3-line); border-radius: 20px; padding: 32px; min-width: 0; }
-.l3-card-wide { grid-column: 1 / -1; }
-.l3-card-t { display: block; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; color: var(--l3-text); margin-bottom: 8px; }
-.l3-card-p { color: var(--l3-muted); font-size: 16px; line-height: 1.5; margin: 0 0 24px; max-width: 46ch; }
-.l3-ui { background: #0A0F1E; border: 1px solid var(--l3-line); border-radius: 14px; padding: 6px 18px; }
-.l3-ui .l3-mem:first-child { border-top: 0; }
-.l3-ui .l3-strip { gap: 3px; }
-.l3-ui-head { color: var(--l3-dim); font-size: 13px; padding: 12px 0 4px; }
-.l3-ui-row { display: flex; align-items: center; gap: 12px; padding: 13px 0; border-top: 1px solid var(--l3-line); }
-.l3-ui-head + .l3-ui-row, .l3-ui > .l3-ui-row:first-child { border-top: 0; }
-.l3-ui-av { flex: 0 0 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 13px;
-  font-weight: 600; color: var(--l3-text); border: 1px solid rgba(255,255,255,.18); }
-.l3-ui-main { flex: 1; min-width: 0; }
-.l3-ui-main b { display: block; font-size: 15px; font-weight: 600; color: var(--l3-text); }
-.l3-ui-main small { display: block; font-size: 13px; color: var(--l3-muted); line-height: 1.4; }
-.l3-ui-pill { flex: 0 0 auto; font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 999px; }
-.l3-ui-ok { color: var(--l3-lime); background: rgba(183,243,74,.12); }
-.l3-ui-bad { color: var(--l3-red); background: rgba(255,138,128,.12); }
-.l3-ui-warn { color: var(--l3-amber); background: rgba(255,201,107,.12); }
-.l3-ui-info { color: #CFD8E6; background: rgba(255,255,255,.08); }
-.l3-card-split { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 40px; align-items: center; }
-.l3-wa { margin: 0; border-radius: 16px; overflow: hidden; border: 1px solid var(--l3-line); max-width: 340px; justify-self: center; }
-.l3-wa img { display: block; width: 100%; height: auto; }
-.l3-chat { padding: 18px; }
-.l3-q { margin: 0 0 12px auto !important; max-width: 80%; width: fit-content; background: rgba(183,243,74,.14);
-  color: var(--l3-text); padding: 10px 14px; border-radius: 14px 14px 4px 14px; font-size: 15px; }
-.l3-a { margin: 0 !important; max-width: 92%; background: #151E33; color: #D5DDEA; padding: 12px 14px;
-  border-radius: 14px 14px 14px 4px; font-size: 15px; line-height: 1.5; }
-.l3-a b { color: var(--l3-text); }
-.l3-steps3 { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
-.l3-steps3 li { margin: 0; background: #0F1628; border: 1px solid var(--l3-line); border-radius: 20px; padding: 28px; }
-.l3-steps3 span { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
-  background: var(--l3-lime); color: #0A0F1E; font-weight: 700; margin-bottom: 18px; }
-.l3-steps3 b { display: block; font-size: 19px; font-weight: 600; color: var(--l3-text); margin-bottom: 6px; }
-.l3-steps3 p { color: var(--l3-muted); font-size: 15px; line-height: 1.55; margin: 0; }
-.l3-list { max-width: 900px; margin-left: auto !important; margin-right: auto !important; }
-.l3-faq { max-width: 760px; margin: 0 auto; border-top: 1px solid var(--l3-line); }
-.l3-faq-i { border-bottom: 1px solid var(--l3-line); }
-.l3-faq-i summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; gap: 16px;
-  padding: 22px 0; font-size: 18px; font-weight: 500; color: var(--l3-text); }
-.l3-faq-i summary::-webkit-details-marker { display: none; }
-.l3-faq-i summary::after { content: "+"; color: var(--l3-muted); font-size: 24px; line-height: 1; }
-.l3-faq-i[open] summary::after { content: "–"; }
-.l3-faq-i p { color: var(--l3-muted); font-size: 16px; line-height: 1.6; margin: 0 0 22px !important; max-width: 62ch; }
-.l3-band { margin-top: 96px; text-align: center; background: #0F1628; border: 1px solid var(--l3-line); border-radius: 24px; padding: 64px 24px; }
-.l3-band .l3-h2 { margin-left: auto; margin-right: auto; }
-.l3-band .l3-sub { margin: 0 auto 28px; }
-.l3-band .l3-cta { justify-content: center; }
-html body .stApp.stApp :is(.lx-sec) :is(.lx-kicker, .lx-h2, .lx-sub) { text-align: center !important; margin-left: auto !important; margin-right: auto !important; }
-@media (max-width: 900px) {
-  .l3-hide-s { display: none !important; }
-  .l3-burger { display: block; }
-  .l3-nav-end { gap: 10px; }
+/* landing, Dec 2026: one member's month, a day at the gym, open questions, the trial as an empty month */
+.g5 { --g5-ink:#0F1629; --g5-line:#1E2740; --g5-text:#F4F7FB; --g5-soft:#9AA5BD; --g5-mute:#66748C; --g5-lime:#B7F34A;
+      --g5-risk:#FF7A59; --g5-wait:#F5C451; color:var(--g5-text); max-width:1120px; margin:0 auto; }
+html body .stApp.stApp [data-testid="stMarkdownContainer"] .g5 a:not(.lx-btn) { color:var(--g5-text) !important; text-decoration:none !important; }
+html body .stApp.stApp [data-testid="stMarkdownContainer"] .g5 a.g5-btn { display:inline-block; background:var(--g5-lime);
+      color:#0A0F1E !important; font-weight:600; font-size:16px; padding:13px 20px; border-radius:6px; white-space:nowrap; }
+html body .stApp.stApp [data-testid="stMarkdownContainer"] .g5 a.g5-btn:hover { background:#C6F76A; }
+html body .stApp.stApp [data-testid="stMarkdownContainer"] .g5 a.g5-link { border-bottom:1px solid var(--g5-mute); padding-bottom:2px; font-size:16px; }
+.g5 p { margin:0; }
+.g5-top { display:flex; justify-content:space-between; align-items:center; padding:12px 0; gap:16px; }
+.g5-top img { height:34px; width:auto; display:block; }
+.g5-top nav { display:flex; align-items:center; gap:24px; }
+html body .stApp.stApp [data-testid="stMarkdownContainer"] .g5-top a.g5-btn { padding:10px 16px; font-size:15px; }
+.g5-hero { padding:72px 0 0; }
+.g5-h1 { font-weight:500; font-size:clamp(46px,7.6vw,104px); line-height:.98; letter-spacing:-.045em; max-width:11ch; color:var(--g5-text); }
+.g5 p.g5-lead { margin-top:28px !important; font-size:20px; line-height:1.55; color:var(--g5-soft); max-width:34ch; }
+.g5-acts { margin-top:34px; display:flex; gap:26px; align-items:center; flex-wrap:wrap; }
+.g5-month { margin-top:84px; }
+.g5-mhead { display:flex; justify-content:space-between; align-items:baseline; font-size:15px; color:var(--g5-soft); margin-bottom:22px; }
+.g5-mhead b { color:var(--g5-text); font-weight:600; font-size:18px; margin-right:10px; }
+.g5-dots { display:grid; grid-template-columns:repeat(30,minmax(0,1fr)); gap:10px; }
+.g5-dots i { display:block; aspect-ratio:1; border-radius:50%; border:2px solid #2A3452; }
+.g5-dots i.v { background:var(--g5-lime); border-color:var(--g5-lime); }
+.g5-dots i.f { border-color:var(--g5-risk); }
+.g5-dots i.c { border-color:var(--g5-wait); }
+.g5-notes { display:grid; grid-template-columns:repeat(30,minmax(0,1fr)); gap:10px; margin-top:16px; font-size:14px; line-height:1.35; }
+.g5-notes span { position:relative; padding-top:18px; }
+.g5-notes span::before { content:""; position:absolute; left:calc(50% - .5px); top:0; height:12px; width:1px; background:var(--g5-mute); }
+.g5-notes em { font-style:normal; display:block; width:190px; color:var(--g5-text); }
+.g5-notes b { display:none; }
+.g5-notes .n1 { grid-column:1 / span 8; } .g5-notes .n1::before { left:12px; }
+.g5-notes .n2 { grid-column:17; } .g5-notes .n3 { grid-column:24; } .g5-notes .n4 { grid-column:25; } .g5-notes .n5 { grid-column:26; }
+.g5-notes .n3 em { color:var(--g5-risk); }
+.g5-notes .n4 { padding-top:44px; } .g5-notes .n4::before { height:38px; }
+.g5-notes .n3 { padding-top:70px; } .g5-notes .n3::before { height:64px; }
+.g5 p.g5-demo, .g5 .g5-body p.g5-demo { margin-top:30px !important; font-size:13px; color:var(--g5-mute); }
+.g5 .g5-log p.g5-demo { margin:0 0 12px !important; }
+.g5-day { padding:150px 0 40px; }
+.g5-h2 { font-weight:500; font-size:clamp(34px,4.6vw,60px); letter-spacing:-.04em; line-height:1.02; max-width:16ch; color:var(--g5-text); }
+.g5 p.g5-sub { color:var(--g5-soft); margin-top:16px !important; max-width:46ch; font-size:18px; line-height:1.55; }
+.g5-tl { margin-top:70px; position:relative; }
+.g5-tl::before { content:""; position:absolute; left:150px; top:10px; bottom:10px; width:2px; background:var(--g5-line); }
+.g5-ev { display:grid; grid-template-columns:150px minmax(0,1fr); padding:0 0 88px; }
+.g5-time { font-size:30px; font-weight:500; letter-spacing:-.03em; font-variant-numeric:tabular-nums; color:var(--g5-text); line-height:1.3; }
+.g5-body { padding-left:52px; position:relative; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); gap:48px; align-items:start; }
+.g5-body::before { content:""; position:absolute; left:-7px; top:12px; width:16px; height:16px; border-radius:50%; background:#0A0F1E; border:2px solid var(--g5-lime); }
+.g5-h3 { font-size:26px; font-weight:500; letter-spacing:-.025em; line-height:1.15; color:var(--g5-text); }
+.g5 .g5-body p { color:var(--g5-soft); margin-top:10px !important; max-width:40ch; font-size:17px; line-height:1.55; }
+.g5-tag { display:inline-block; margin-top:14px; font-size:14px; color:var(--g5-lime); }
+.g5-log { background:var(--g5-ink); border-radius:10px; padding:8px 22px; font-size:15px; }
+.g5-row { display:grid; grid-template-columns:62px minmax(0,1fr) auto; gap:14px; align-items:center; padding:14px 0; border-top:1px solid var(--g5-line); }
+.g5-row:first-child { border-top:0; }
+.g5-row.two { grid-template-columns:52px minmax(0,1fr); }
+.g5-t { color:var(--g5-mute); font-variant-numeric:tabular-nums; }
+.g5-who { font-weight:600; color:var(--g5-text); }
+.g5-who small { display:block; font-weight:400; color:var(--g5-soft); font-size:13.5px; }
+.g5-st { font-size:13.5px; font-weight:600; }
+.g5-ok { color:var(--g5-lime) !important; } .g5-bad { color:var(--g5-risk); } .g5-wait { color:var(--g5-wait); }
+.g5-mini { display:grid; grid-template-columns:repeat(30,minmax(0,1fr)); gap:3px; margin-top:7px; max-width:260px; }
+.g5-mini i { display:block; aspect-ratio:1; border-radius:50%; border:1px solid #2F3A5A; }
+.g5-mini i.v { background:var(--g5-lime); border-color:var(--g5-lime); }
+.g5-pair { display:grid; grid-template-columns:1fr 1fr; gap:18px; align-items:start; }
+.g5-wa { width:100%; max-width:330px; border-radius:10px; display:block; }
+.g5-q { background:#1A2338; border-radius:10px; padding:14px 16px; margin:8px 0 12px auto; max-width:80%; width:fit-content; color:var(--g5-text); }
+.g5-a { padding:4px 0 10px; color:var(--g5-text); }
+.g5-a b { font-weight:600; }
+.g5-total { display:flex; gap:44px; padding:16px 0 6px; }
+.g5-total div { font-size:14px; color:var(--g5-soft); }
+.g5-total b { display:block; font-size:40px; font-weight:500; letter-spacing:-.03em; color:var(--g5-text); }
+.g5-also { padding:40px 0 140px 202px; max-width:962px; }
+.g5-also-h { font-size:18px; font-weight:600; margin-bottom:14px; color:var(--g5-text); }
+.g5 .g5-also p { font-size:24px; line-height:1.5; letter-spacing:-.015em; color:var(--g5-soft); }
+.g5-also p span { color:var(--g5-text); }
+.g5-sec { padding:0 0 40px; }
+.g5-video { margin-top:44px; border-radius:10px; overflow:hidden; background:#000; aspect-ratio:16/9; }
+.g5-video video { width:100%; height:100%; display:block; object-fit:cover; }
+.g5 p.g5-cap { margin-top:12px !important; font-size:13px; color:var(--g5-mute); }
+.g5-qa { margin-top:56px; display:grid; grid-template-columns:1fr 1fr; gap:56px 72px; }
+.g5-qa-h { font-size:20px; font-weight:600; letter-spacing:-.01em; color:var(--g5-text); }
+.g5 .g5-qa p { color:var(--g5-soft); margin-top:10px !important; font-size:16px; line-height:1.6; }
+.g5-end { margin-top:120px; padding:120px 0 100px; border-top:1px solid var(--g5-line); }
+.g5-end .g5-h2 { font-size:clamp(40px,6vw,84px); line-height:1; letter-spacing:-.045em; max-width:none; }
+.g5-end .g5-dots { margin-top:56px; }
+.g5-end .g5-dots i:first-child { background:var(--g5-lime); border-color:var(--g5-lime); }
+.g5-axis { display:flex; justify-content:space-between; color:var(--g5-mute); font-size:14px; margin-top:14px; }
+.g5-foot { border-top:1px solid var(--g5-line); padding:30px 0 48px; display:flex; justify-content:space-between; align-items:center; gap:20px 24px; flex-wrap:wrap; font-size:14px; }
+.g5-foot img { height:28px; width:auto; display:block; }
+.g5-foot nav { display:flex; gap:10px 22px; flex-wrap:wrap; }
+html body .stApp.stApp [data-testid="stMarkdownContainer"] .g5-foot nav a:not(.lx-btn) { color:var(--g5-soft) !important; }
+html body .stApp.stApp [data-testid="stMarkdownContainer"] .g5-foot nav a:not(.lx-btn):hover { color:var(--g5-text) !important; }
+.g5-legal { color:var(--g5-mute); font-size:13px; width:100%; }
+.g5-proof { padding-top:40px; }
+@media (max-width:820px) {
+  .g5-top img { height:28px; } .g5-top nav { gap:16px; } .g5-top .g5-link { display:none; }
+  .g5-hero { padding-top:40px; } .g5 p.g5-lead { font-size:18px; }
+  .g5-month { margin-top:56px; }
+  .g5-dots { gap:4px; } .g5-dots i { border-width:1.5px; }
+  .g5-notes { display:block; margin-top:22px; }
+  .g5-notes span { display:flex; gap:12px; padding:6px 0; font-size:14.5px; }
+  .g5-notes span, .g5-notes .n3, .g5-notes .n4 { padding-top:6px; }
+  .g5-notes span::before { display:none; }
+  .g5-notes em { width:auto; }
+  .g5-notes b { display:block; flex:0 0 70px; color:var(--g5-mute); font-weight:400; }
+  .g5-day { padding-top:96px; }
+  .g5-tl::before { left:7px; }
+  .g5-ev { grid-template-columns:1fr; padding:0 0 64px 34px; position:relative; }
+  .g5-time { font-size:24px; }
+  .g5-body { padding-left:0; grid-template-columns:1fr; gap:22px; margin-top:6px; position:static; }
+  .g5-body::before { left:0; top:6px; }
+  .g5-pair { grid-template-columns:1fr; }
+  .g5-also { padding:24px 0 96px 34px; } .g5 .g5-also p { font-size:20px; }
+  .g5-qa { grid-template-columns:1fr; gap:34px; }
+  .g5-total { gap:26px; } .g5-total b { font-size:32px; }
+  .g5-end { margin-top:80px; padding-top:80px; }
 }
-@media (max-width: 760px) {
-  .l3-hero.l3-center { padding-top: 48px; }
-  .l3-head { margin-bottom: 28px; }
-  .l3-cards, .l3-steps3 { grid-template-columns: 1fr; gap: 14px; }
-  .l3-card { padding: 22px 18px; border-radius: 16px; }
-  .l3-card-split { grid-template-columns: 1fr; gap: 24px; }
-  .l3-ui { padding: 4px 14px; }
-  .l3-steps3 li { padding: 22px; }
-  .l3-faq-i summary { font-size: 17px; padding: 18px 0; }
-  .l3-band { padding: 44px 18px; margin-top: 64px; border-radius: 18px; }
-}
+
 /* the Streamlit-built blocks line up with the rest of the page */
 html body .stApp.stApp :is(.lx-sec, .lx-auth-head, .lx-tiers, .lx-compare, .lx-demo-cta, .lx-plan-foot) {
   max-width: 1120px !important; margin-left: auto !important; margin-right: auto !important; }
@@ -1718,14 +1745,6 @@ html body .stApp.stApp .lx-tier .lx-tier-prices { margin-top: 18px; }
 html body .stApp.stApp .st-key-lx_calc { max-width: 1120px !important; background: #111A2E !important; }
 html body .stApp.stApp .lx-calc-big.keep b { background: none !important; color: #B7F34A !important; -webkit-text-fill-color: #B7F34A !important; }
 @media (max-width: 760px) {
-  .l3-hide-s { display: none !important; }
-  .l3-nav .l3-links { gap: 14px; }
-  html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-links a.l3-nav-cta { padding: 9px 12px; }
-  .l3-nav img { height: 28px; }
-  .l3-shot-hero { margin-top: 40px; }
-  .l3-list { grid-template-columns: 1fr; }
-  .l3-list li { font-size: 17px; padding: 15px 0; }
-  .l3-footer-main { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* calculator: one column on phones, so the numbers and the "1 in 3" choice fit */
   html body .stApp.stApp .st-key-lx_calc [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; gap: 18px !important; }
   html body .stApp.stApp .st-key-lx_calc [data-testid="stColumn"] { width: 100% !important; flex: 1 1 100% !important; min-width: 100% !important; }
@@ -1734,7 +1753,6 @@ html body .stApp.stApp .lx-calc-big.keep b { background: none !important; color:
   html body .stApp.stApp .lx-compare th:first-child, html body .stApp.stApp .lx-compare td:first-child {
     position: sticky; left: 0; z-index: 1; background: #111A2E; min-width: 132px; }
 }
-
 /* the older landing blocks that stay (calculator, sign-in, pricing): same calm voice */
 html body .stApp.stApp :is(.lx-kicker) { text-transform: none !important; letter-spacing: 0 !important; color: #B7F34A !important;
       font-size: 15px !important; font-weight: 500 !important; text-align: left !important; }
@@ -1795,42 +1813,6 @@ html body .stApp.stApp .lx-tier-rec { background: transparent !important; color:
 """
 
 
-def _l3_strip(pattern):
-    return '<div class="l3-strip" aria-hidden="true">' + "".join(
-        f'<i class="{"v" if c == "1" else ""}"></i>' for c in pattern) + "</div>"
-
-
-def landing3_top(lockup_uri):
-    """Navigation, a centred hero with one member's visit strip, and a real screen from the app."""
-    links = ('<a href="#features" target="_self">Features</a><a href="#how" target="_self">How it works</a>'
-             '<a href="#pricing" target="_self">Pricing</a><a href="#faq" target="_self">Questions</a>')
-    return f"""
-    <div class="l3">
-      <div class="l3-nav"><a class="l3-brand" href="/" target="_self"><img src="{lockup_uri}" alt="GYMPULSE AI"></a>
-        <nav class="l3-links l3-hide-s" aria-label="Main navigation">{links}</nav>
-        <div class="l3-nav-end">
-          <a class="l3-nav-signin l3-hide-s" href="#get-started" target="_self">Sign in</a>
-          <a class="l3-nav-cta" href="?start=1" target="_self">Start free trial</a>
-          <details class="l3-burger"><summary aria-label="Menu"><i></i><i></i><i></i></summary>
-            <div class="l3-burger-panel">{links}<a href="#get-started" target="_self">Sign in</a></div></details>
-        </div>
-      </div>
-      <div class="l3-hero l3-center">
-        <p class="l3-k">Gym management and member retention, built for Nigerian gyms</p>
-        <div class="l3-h1 l3-serif" role="heading" aria-level="1">Members don't cancel. <em>They stop coming.</em></div>
-        <p class="l3-lead">Members, the door, payments and renewals in one place, and a list of who to call before they leave.</p>
-        <div class="l3-cta"><a class="l3-btn" href="?start=1" target="_self">Start your free trial</a>
-          <a class="l3-link" href="?demo=book" target="_self">Book a demo</a></div>
-        <div class="l3-demo">{_l3_strip("110101101101101011000000000000")}
-          <div class="l3-axis"><span>1 Oct</span><span>Last visit 18 Oct</span><span>Today</span></div></div>
-      </div>
-      <figure class="l3-shot l3-shot-hero"><picture><source media="(max-width: 760px)" srcset="/app/static/landing/app/dashboard-m.jpg?v=1"><img src="/app/static/landing/app/dashboard.jpg?v=1" width="1600" height="904"
-        alt="The GYMPULSE AI Dashboard: today's priorities, renewals due and members drifting away" loading="eager"></picture>
-        <figcaption>The Dashboard, with demo data</figcaption></figure>
-    </div>
-    """
-
-
 def _landing_proof_gallery(supabase):
     """Render founder-published proof media from the public email-assets bucket."""
     if supabase is None:
@@ -1861,204 +1843,165 @@ def _landing_proof_gallery(supabase):
     return '<div class="l3-proof-grid">' + "".join(cards) + '</div>' if cards else ""
 
 
-def _ui_row(initials, name, sub, pill, tone):
-    return (f'<div class="l3-ui-row"><span class="l3-ui-av">{initials}</span><div class="l3-ui-main"><b>{name}</b>'
-            f'<small>{sub}</small></div><span class="l3-ui-pill l3-ui-{tone}">{pill}</span></div>')
+def _g5_dots(pattern, cls="g5-dots"):
+    """30 dots: 1 = came in, f = flagged, c = called, anything else = stayed away."""
+    marks = {"1": "v", "f": "f", "c": "c"}
+    return f'<div class="{cls}" aria-hidden="true">' + "".join(
+        f'<i class="{marks.get(ch, "")}"></i>' for ch in pattern) + "</div>"
+
+
+def landing3_top(lockup_uri):
+    """Top bar, the headline, and one demo member's month as the opening picture."""
+    return f"""
+    <div class="g5">
+      <div class="g5-top"><a href="/" target="_self"><img src="{lockup_uri}" alt="GYMPULSE AI"></a>
+        <nav aria-label="Account"><a class="g5-link" href="#get-started" target="_self">Sign in</a>
+          <a class="g5-btn" href="?start=1" target="_self">Start free trial</a></nav></div>
+      <div class="g5-hero">
+        <div class="g5-h1" role="heading" aria-level="1">Members don't cancel. They stop coming.</div>
+        <p class="g5-lead">GYMPULSE AI runs the door, payments and renewals, and tells you who to call before they're gone.</p>
+        <div class="g5-acts"><a class="g5-btn" href="?start=1" target="_self">Start your free trial</a>
+          <a class="g5-link" href="?demo=book" target="_self">Book a demo</a></div>
+        <div class="g5-month" role="img" aria-label="Aisha trained every two days, stopped after 17 November, was flagged on 24 November, got a call on the 25th and came back on the 26th.">
+          <div class="g5-mhead"><span><b>Aisha Adebayo</b>November</span><span>30 days</span></div>
+          {_g5_dots("101101010101011010000000fc1011")}
+          <div class="g5-notes">
+            <span class="n1"><b>1 to 17</b><em>Trains every two days</em></span>
+            <span class="n2"><b>17 Nov</b><em>Last visit</em></span>
+            <span class="n3"><b>24 Nov</b><em>GYMPULSE AI flags her</em></span>
+            <span class="n4"><b>25 Nov</b><em>You call</em></span>
+            <span class="n5"><b>26 Nov</b><em>She's back</em></span>
+          </div>
+          <p class="g5-demo">A member from the GYMPULSE AI demo gym.</p>
+        </div>
+      </div>
+    </div>
+    """
+
+
+def _g5_row(time, who, sub, status="", tone=""):
+    sub = f"<small>{sub}</small>" if sub else ""
+    st = f'<span class="g5-st g5-{tone}">{status}</span>' if status else ""
+    return f'<div class="g5-row{"" if status else " two"}"><span class="g5-t">{time}</span><span class="g5-who">{who}{sub}</span>{st}</div>'
+
+
+def _g5_event(time, title, text, tag, panel):
+    return (f'<div class="g5-ev"><div class="g5-time">{time}</div><div class="g5-body"><div>'
+            f'<div class="g5-h3" role="heading" aria-level="3">{title}</div><p>{text}</p>'
+            f'<span class="g5-tag">{tag}</span></div>{panel}</div></div>')
 
 
 def landing3_story(supabase=None):
-    """Feature cards with small, crisp pieces of the app, how it works, and the walkthrough video."""
-    proof_gallery = _landing_proof_gallery(supabase)
-    a = _l3_strip("101101011010110100000000000000")
-    b = _l3_strip("110110110101101101000001000000")
-    c = _l3_strip("011011011011010110110110110110")
-    proof = (f"""<div class="l3-sec" id="proof"><div class="l3-head">
-        <p class="l3-n">From the founder</p>
-        <div class="l3-h2 l3-serif" role="heading" aria-level="2">Screens and stories from real gyms.</div></div>
-        {proof_gallery}</div>""" if proof_gallery else "")
-    door = (_ui_row("AA", "Aisha Adebayo", "Face, 06:42", "Let in", "ok")
-            + _ui_row("UN", "Uche Nwosu", "Fingerprint, 06:58. Membership ended 2 Dec", "Stopped", "bad")
-            + _ui_row("FE", "Funke Ekwueme", "Face, 07:15", "Let in", "ok"))
-    renew = (_ui_row("VO", "Victoria Okafor", "Reminder sent on WhatsApp", "Sent", "info")
-             + _ui_row("VO", "Paid ₦25,000", "Card, through Paystack", "Paid", "ok")
-             + _ui_row("VO", "Renewed to 20 Jan 2027", "Saved for you. No receipt to check", "Renewed", "ok"))
-    action = (_ui_row("AA", "Call Aisha Adebayo", "Renewal offer. Trains every 2 days, now 46 away", "Today", "bad")
-              + _ui_row("ID", "Message Ifeoma Danjuma", "Visits fell from 3 to 0 a month", "This week", "warn")
-              + _ui_row("FA", "Fatima Afolabi came back", "Checked in after your call", "Kept", "ok"))
+    """A day at the gym, from the doors opening to closing, then the rest of the features and the video."""
+    door = ('<div class="g5-log">' + _g5_row("06:42", "Aisha Adebayo", "Face", "Let in", "ok")
+            + _g5_row("06:58", "Uche Nwosu", "Fingerprint. Membership ended 2 Dec", "Stopped", "bad")
+            + _g5_row("07:15", "Funke Ekwueme", "Face", "Let in", "ok") + "</div>")
+    morning = ('<div class="g5-log">'
+               + _g5_row("Today", "Call Aisha Adebayo", "Trains every 2 days, now 7 days away"
+                         + _g5_dots("101101010101011010000000000000", "g5-mini"), "Call", "bad")
+               + _g5_row("Week", "Message Ifeoma Danjuma", "Visits fell from 3 a week to 1", "Message", "wait")
+               + "</div>")
+    renew = ('<div class="g5-pair"><img class="g5-wa" src="/app/static/landing/app/renew-whatsapp.jpg?v=1" '
+             'alt="The WhatsApp renewal reminder, with the member\'s own pay link" loading="lazy">'
+             '<div class="g5-log">' + _g5_row("10:00", "Reminder sent", "WhatsApp")
+             + _g5_row("10:12", "₦25,000 paid", "Card, Paystack")
+             + _g5_row("10:12", '<span class="g5-ok">Renewed to 20 Jan</span>', "") + "</div></div>")
+    archie = ('<div class="g5-log"><div class="g5-q">Which renewals are at risk this month?</div>'
+              '<div class="g5-a"><b>23 members</b> renew in the next 30 days and are coming less than last month. '
+              'Start with <b>Aisha Adebayo</b>: she usually trains every 2 days and renews on the 30th.</div></div>')
+    close = ('<div class="g5-log"><div class="g5-total"><div><b>118</b>visits</div><div><b>3</b>renewed</div>'
+             '<div><b>2</b>called back</div></div><p class="g5-demo" style="margin:0 0 12px">Demo gym figures.</p></div>')
+    events = "".join([
+        _g5_event("05:30", "The doors open.",
+                  "Members walk in with their face or fingerprint on a Hikvision terminal. If a membership has ended, "
+                  "the door stays shut and the front desk sees why.", "Door access", door),
+        _g5_event("08:00", "Your morning list.",
+                  "Each member is compared with their own habit. You get the few who are slipping, why, and what to say.",
+                  "Risk Radar and Action Centre", morning),
+        _g5_event("10:00", "Renewals go out on their own.",
+                  "Victoria's membership ends today. She gets a WhatsApp reminder with her own pay link. She pays through "
+                  "Paystack and her membership moves to 20 January. Nobody checks a receipt.", "Renewals", renew),
+        _g5_event("13:00", "You ask Archie.",
+                  "Ask about your gym in plain English. Answers come from your own records.", "Archie", archie),
+        _g5_event("21:00", "The doors close.",
+                  "The exit opens for everyone inside, online or offline. Your day is already counted.", "Dashboard", close),
+    ])
+    proof = _landing_proof_gallery(supabase)
+    proof = f'<div class="g5-proof">{proof}</div>' if proof else ""
     return f"""
-    <div class="l3" id="features">
-      <div class="l3-sec">
-        <div class="l3-head">
-          <p class="l3-n">What it does</p>
-          <div class="l3-h2 l3-serif" role="heading" aria-level="2">Run the gym. Keep the members.</div>
-          <p class="l3-sub">Every plan includes every feature.</p>
-        </div>
-        <div class="l3-cards">
-          <article class="l3-card" id="retention">
-            <b class="l3-card-t">Risk Radar</b>
-            <p class="l3-card-p">Each member is compared with their own habit, so you see who is drifting.</p>
-            <div class="l3-ui">
-              <div class="l3-mem"><div class="l3-mt"><b>Aisha Adebayo</b><span class="l3-pill l3-red">Call today</span></div>{a}</div>
-              <div class="l3-mem"><div class="l3-mt"><b>Kelechi Ibrahim</b><span class="l3-pill l3-amber">This week</span></div>{b}</div>
-              <div class="l3-mem"><div class="l3-mt"><b>Funke Ekwueme</b><small>Training well</small></div>{c}</div>
-            </div>
-          </article>
-          <article class="l3-card" id="door">
-            <b class="l3-card-t">Door access</b>
-            <p class="l3-card-p">Face or fingerprint on Hikvision terminals. Expired members are stopped. The exit always opens.</p>
-            <div class="l3-ui"><div class="l3-ui-head">Today at the door</div>{door}</div>
-          </article>
-          <article class="l3-card l3-card-wide" id="renewals">
-            <div class="l3-card-split">
-              <div>
-                <b class="l3-card-t">Renewals that happen on their own</b>
-                <p class="l3-card-p">A reminder goes out with the member's own pay link. They pay through Paystack and the
-                  membership is extended for them. With auto-renew, the card is charged on the due date.</p>
-                <div class="l3-ui">{renew}</div>
-              </div>
-              <figure class="l3-wa"><img src="/app/static/landing/app/renew-whatsapp.jpg?v=2" width="704" height="1013"
-                alt="A renewal reminder on WhatsApp with the member's own pay link" loading="lazy"></figure>
-            </div>
-          </article>
-          <article class="l3-card" id="action">
-            <b class="l3-card-t">Action Centre</b>
-            <p class="l3-card-p">One list for your team: who to contact, why, and what to offer.</p>
-            <div class="l3-ui"><div class="l3-ui-head">Suggested today</div>{action}</div>
-          </article>
-          <article class="l3-card" id="archie">
-            <b class="l3-card-t">Archie</b>
-            <p class="l3-card-p">Ask about your gym in plain English. Answers come from your own records.</p>
-            <div class="l3-ui l3-chat">
-              <p class="l3-q">Which renewals are at risk this month?</p>
-              <p class="l3-a"><b>23 members</b> renew in the next 30 days and are coming less than last month.
-                Start with <b>Aisha Adebayo</b>: she usually trains every 2 days and renews today.</p>
-            </div>
-          </article>
-        </div>
-        <p class="l3-note l3-center">Names and figures are from the GYMPULSE AI demo gym.</p>
+    <div class="g5">
+      <div class="g5-day" id="features">
+        <div class="g5-h2" role="heading" aria-level="2">A day at your gym, with GYMPULSE AI.</div>
+        <p class="g5-sub">What happens on an ordinary Tuesday. Every plan includes all of it.</p>
+        <div class="g5-tl">{events}</div>
       </div>
-
-      <div class="l3-sec" id="how">
-        <div class="l3-head">
-          <p class="l3-n">How it works</p>
-          <div class="l3-h2 l3-serif" role="heading" aria-level="2">Three steps to get started.</div>
-        </div>
-        <ol class="l3-steps3">
-          <li><span>1</span><b>Bring your members in</b><p>Import from CSV or Excel, or add them one by one.</p></li>
-          <li><span>2</span><b>Connect your door</b><p>Optional. Link Hikvision face or fingerprint terminals, and check-ins record themselves.</p></li>
-          <li><span>3</span><b>Let renewals run</b><p>Reminders, payments and renewals happen in the background. You get a list of who to call.</p></li>
-        </ol>
+      <div class="g5-also" id="gym-operations">
+        <div class="g5-also-h" role="heading" aria-level="2">Also in every plan</div>
+        <p><span>Member portal</span>, <span>trainers and PT sessions</span>, <span id="smart-communications">WhatsApp and email messages</span>,
+          <span>loyalty and referrals</span>, <span>payment checks</span>, <span>staff roles</span>, <span>branches</span>,
+          <span>monthly owner reports</span> and <span>digital waivers</span>. Bring your members in from CSV or Excel.</p>
       </div>
-
-      <div class="l3-sec" id="gym-operations">
-        <div class="l3-head">
-          <p class="l3-n">Also included</p>
-          <div class="l3-h2 l3-serif" role="heading" aria-level="2">Everything else your gym runs on.</div>
-        </div>
-        <ul class="l3-list">
-          <li>Member portal</li>
-          <li>Trainers and PT sessions</li>
-          <li id="smart-communications">Smart Communications</li>
-          <li>Loyalty and referrals</li>
-          <li>Payment health checks</li>
-          <li>Staff roles and access</li>
-          <li>Branches</li>
-          <li>Monthly owner reports</li>
-          <li>Digital waivers</li>
-        </ul>
+      <div class="g5-sec" id="demo">
+        <div class="g5-h2" role="heading" aria-level="2">Watch it run for 99 seconds.</div>
+        <div class="g5-video"><video src="/app/static/gympulse-demo.mp4?v=8" poster="/app/static/gympulse-demo-poster.jpg?v=8"
+          playsinline controls preload="none" aria-label="GYMPULSE AI product walkthrough"></video></div>
+        <p class="g5-cap">Recorded in the demo gym. Names and figures are demo data.</p>
+        {proof}
       </div>
-
-      <div class="l3-sec" id="demo">
-        <div class="l3-head">
-          <p class="l3-n">Walkthrough</p>
-          <div class="l3-h2 l3-serif" role="heading" aria-level="2">See it running.</div>
-        </div>
-        <div class="l3-video"><video src="/app/static/gympulse-demo.mp4?v=8" poster="/app/static/gympulse-demo-poster.jpg?v=8"
-          muted loop playsinline controls preload="none" aria-label="GYMPULSE AI product walkthrough"></video></div>
-        <p class="l3-note l3-center">Recorded in the demo gym. Names and figures are demo data.</p>
-      </div>
-      {proof}
     </div>
     """
 
 
 _FAQ = [
-    ("Does GYMPULSE AI replace my gym software?",
-     "Yes. It runs members, check-ins, payments, renewals and staff work in one place. You can bring your existing "
-     "member records in from CSV or Excel."),
-    ("Which door terminals work with it?",
-     "Hikvision face and fingerprint terminals. The terminals are bought and installed separately, and the setup is "
-     "tested with you. Exit doors always open, even when the internet is down."),
+    ("Does it replace my gym software?",
+     "Yes. Members, check-ins, payments, renewals and staff work live in one place. Bring your members in from CSV or Excel."),
+    ("Which door terminals work?",
+     "Hikvision face and fingerprint terminals, bought and installed separately. We test the setup with you. "
+     "The exit always opens, even when the internet is down."),
     ("How do members pay?",
-     "By card, bank transfer or USSD through Paystack. The money goes to your gym, and the renewal is recorded "
-     "automatically. Members can choose to renew automatically with a saved card."),
+     "Card, bank transfer or USSD through Paystack. The money goes to your gym and the renewal is recorded on its own. "
+     "With auto-renew, the saved card is charged on the due date."),
     ("Does it send WhatsApp messages?",
-     "Yes, from your gym's WhatsApp with a tap. Fully automatic WhatsApp messages start once Meta approves your "
-     "message templates. Email works from day one."),
-    ("How does Risk Radar know who is drifting?",
-     "It compares each member with their own visit habit and tells you the reason in plain words. The model was "
-     "trained on synthetic data, so treat its scores as a guide and check the visit history it shows."),
+     "From day one, your team sends them with one tap from the gym's WhatsApp. They go out automatically once Meta "
+     "approves your message templates. Email works from day one."),
+    ("How does it know who is slipping?",
+     "It compares each member with their own visits and says why in plain words. The model was trained on synthetic "
+     "data, so treat it as a guide and check the visits it shows."),
     ("Where is my data kept?",
-     "In Supabase's data centre in Frankfurt, Germany. When you ask Archie a question, member names and visit "
-     "details are shared with its AI service to answer; phone numbers and emails are not."),
-    ("Can I try it first?",
-     "Yes. Every feature is free for 30 days, with no card needed."),
+     "In Supabase, in Frankfurt, Germany. When you ask Archie, member names and visit details go to its AI service "
+     "to answer. Phone numbers and emails don't."),
 ]
 
 
 def landing3_end(lockup_uri=""):
-    """Questions, the closing call to action and the footer."""
+    """Questions with every answer open, the trial as an empty month, and a one-line footer."""
     logo = f'<img src="{lockup_uri}" alt="GYMPULSE AI">' if lockup_uri else '<b>GYMPULSE AI</b>'
-    faq = "".join(f'<details class="l3-faq-i"><summary>{html.escape(q)}</summary><p>{html.escape(a)}</p></details>'
-                  for q, a in _FAQ)
+    qa = "".join(f'<div><div class="g5-qa-h" role="heading" aria-level="3">{html.escape(q)}</div>'
+                 f'<p>{html.escape(a)}</p></div>' for q, a in _FAQ)
     return f"""
-    <div class="l3">
-      <div class="l3-sec" id="faq">
-        <div class="l3-head">
-          <p class="l3-n">Questions</p>
-          <div class="l3-h2 l3-serif" role="heading" aria-level="2">What gym owners ask us.</div>
-        </div>
-        <div class="l3-faq">{faq}</div>
+    <div class="g5">
+      <div class="g5-sec" id="faq" style="padding-top:140px">
+        <div class="g5-h2" role="heading" aria-level="2">Questions owners ask.</div>
+        <div class="g5-qa">{qa}</div>
       </div>
-      <div class="l3-band">
-        <div class="l3-h2 l3-serif" role="heading" aria-level="2">Call them while one call is still enough.</div>
-        <p class="l3-sub">Every feature free for 30 days.</p>
-        <div class="l3-cta"><a class="l3-btn" href="?start=1" target="_self">Start your free trial</a>
-          <a class="l3-link" href="?demo=book" target="_self">Book a demo</a></div>
+      <div class="g5-end">
+        <div class="g5-h2" role="heading" aria-level="2">Your first month starts empty.</div>
+        {_g5_dots("0" * 30)}
+        <div class="g5-axis"><span>Today</span><span>Day 30</span></div>
+        <p class="g5-lead">30 days free, every feature, no card.</p>
+        <div class="g5-acts"><a class="g5-btn" href="?start=1" target="_self">Start your free trial</a>
+          <a class="g5-link" href="?demo=book" target="_self">Book a demo</a></div>
       </div>
-      <footer class="l3-footer">
-        <div class="l3-footer-main">
-          <div class="l3-footer-brand">{logo}
-            <p>Gym management and member retention software.</p>
-            <a href="mailto:hello@usegympulseai.com">hello@usegympulseai.com</a>
-          </div>
-          <div class="l3-footer-col"><b>Product</b>
-            <a href="#retention" target="_self">Risk Radar</a>
-            <a href="#door" target="_self">Door access</a>
-            <a href="#renewals" target="_self">Renewals</a>
-            <a href="#action" target="_self">Action Centre</a>
-            <a href="#archie" target="_self">Archie</a>
-          </div>
-          <div class="l3-footer-col"><b>Compare</b>
-            <a href="/switch-from-gymmaster-or-excel.html" target="_self">Switch to GYMPULSE AI</a>
-            <a href="/gym-management-software-nigeria.html" target="_self">Gym management software</a>
-          </div>
-          <div class="l3-footer-col"><b>Resources</b>
-            <a href="/why-gym-members-leave-research.html" target="_self">Retention research</a>
-            <a href="/gym-whatsapp-renewal-reminders.html" target="_self">WhatsApp reminders</a>
-            <a href="/case-study.html" target="_self">Case study</a>
-            <a href="#faq" target="_self">Questions</a>
-          </div>
-          <div class="l3-footer-col"><b>Company</b>
-            <a href="?demo=book" target="_self">Book a demo</a>
-            <a href="#pricing" target="_self">Pricing</a>
-            <a href="mailto:hello@usegympulseai.com">Support</a>
-            <a href="mailto:emmanuel@usegympulseai.com">Company enquiries</a>
-          </div>
-        </div>
-        <div class="l3-footer-bottom">
-          <span>© 2026 GYMPULSE AI LTD, RC 9996401. Registered in Nigeria, Calabar, Cross River State.</span>
-        </div>
+      <footer class="g5-foot">{logo}
+        <nav aria-label="Footer"><a href="#pricing" target="_self">Pricing</a>
+          <a href="/switch-from-gymmaster-or-excel.html" target="_self">Switch to GYMPULSE AI</a>
+          <a href="/gym-management-software-nigeria.html" target="_self">Gym management software</a>
+          <a href="/why-gym-members-leave-research.html" target="_self">Retention research</a>
+          <a href="/gym-whatsapp-renewal-reminders.html" target="_self">WhatsApp reminders</a>
+          <a href="/case-study.html" target="_self">Case study</a>
+          <a href="mailto:hello@usegympulseai.com">Support</a>
+          <a href="mailto:emmanuel@usegympulseai.com">Company enquiries</a></nav>
+        <span class="g5-legal">© 2026 GYMPULSE AI LTD, RC 9996401. Registered in Nigeria, Calabar, Cross River State. hello@usegympulseai.com</span>
       </footer>
     </div>
     """
