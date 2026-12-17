@@ -49,6 +49,7 @@ class ZohoBookingTests(unittest.TestCase):
         event_response = FakeResponse({
             "events": [{
                 "id": "event-123",
+                "uid": "event-123@zoho.com",
                 "viewEventURL": "https://calendar.zoho.com/zc/viewevent/event-123",
                 "app_data": {"meetingdata": {
                     "meetinglink": "https://meeting.zoho.com/meeting/meeting-start?key=123"
@@ -65,6 +66,7 @@ class ZohoBookingTests(unittest.TestCase):
             )
 
         self.assertEqual(result["provider"], "zoho")
+        self.assertEqual(result["event_uid"], "event-123@zoho.com")
         self.assertEqual(result["meeting_url"], "https://meeting.zoho.com/meeting/meeting-start?key=123")
         self.assertEqual(result["calendar_url"], "https://calendar.zoho.com/zc/viewevent/event-123")
         event_call = post.call_args_list[1]
@@ -72,6 +74,15 @@ class ZohoBookingTests(unittest.TestCase):
         self.assertEqual(eventdata["conference"], "zmeeting")
         self.assertEqual(eventdata["dateandtime"]["start"], "20261218T090000Z")
         self.assertEqual(eventdata["attendees"][0]["email"], "ada@example.com")
+
+
+    def test_delete_demo_event_uses_event_uid(self):
+        token_response = FakeResponse({"access_token": "access-token", "expires_in": 3600})
+        delete_response = FakeResponse({"events": [{"uid": "event-123@zoho.com", "estatus": "deleted"}]})
+        with patch.object(zoho.requests, "post", return_value=token_response):
+            with patch.object(zoho.requests, "delete", return_value=delete_response) as delete:
+                zoho.delete_demo_event("event-123@zoho.com")
+        self.assertIn("/events/event-123@zoho.com", delete.call_args.args[0])
 
     def test_naive_start_time_is_rejected(self):
         with self.assertRaises(zoho.ZohoBookingError):
