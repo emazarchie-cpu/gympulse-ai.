@@ -128,7 +128,7 @@ def create_demo_event(
             "start": starts_at.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
             "end": end_at.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
         },
-        "attendees": [{"email": email, "permission": "0", "attendance": 1}],
+        "attendees": [{"email": email, "permission": "1", "attendance": 1}],
         "conference": "zmeeting",
         "notifyType": 1,
     }
