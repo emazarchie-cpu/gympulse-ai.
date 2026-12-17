@@ -87,6 +87,7 @@ def book(supabase, cfg, name, email, phone, gym, start, notes="", members=""):
         b["emailed"] = gb.send_confirmations(b, cfg)
     except Exception:
         b["emailed"] = False
+    gb.persist_zoho_event(supabase, b, token)
     return b, None
 
 
