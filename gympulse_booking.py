@@ -12,9 +12,7 @@ Settings (Render environment variables or Streamlit secrets):
   ZOHO_CLIENT_SECRET   Zoho OAuth client secret
   ZOHO_REFRESH_TOKEN   offline refresh token with Calendar + Meeting scopes
   ZOHO_CALENDAR_UID    calendar UID where demo events are created
-  ZOHO_ACCOUNTS_URL    optional accounts data-centre URL
-  ZOHO_CALENDAR_API_BASE optional Calendar API data-centre URL
-  ZOHO_ACCOUNTS_URL     optional Zoho accounts data-centre URL
+  ZOHO_ACCOUNTS_URL    optional Zoho accounts data-centre URL
   ZOHO_CALENDAR_API_BASE optional Zoho Calendar API base URL
   DEMO_OWNER_EMAIL    where new bookings are sent (default emmanuel@usegympulseai.com)
   DEMO_EMAIL_FROM     retired; platform emails use PLATFORM_EMAIL_FROM (default GYMPULSE AI <hello@usegympulseai.com>)
