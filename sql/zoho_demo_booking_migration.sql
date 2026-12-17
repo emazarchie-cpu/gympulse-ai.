@@ -1,6 +1,6 @@
 -- =====================================================================
 -- GYMPULSE AI · Zoho Calendar event tracking for demo bookings
--- Run once in Supabase SQL Editor after deploying the Zoho booking code.
+-- Run once in Supabase SQL Editor before enabling the Zoho booking flow.
 -- Safe to run again.
 -- =====================================================================
 
