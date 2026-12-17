@@ -276,6 +276,7 @@ def persist_zoho_event(supabase, booking, cancel_token):
             "p_booking_id": booking["id"],
             "p_cancel_token": str(cancel_token),
             "p_event_uid": booking["event_uid"],
+            "p_event_etag": booking.get("event_etag", ""),
             "p_meeting_url": booking.get("meeting_url", ""),
             "p_calendar_url": booking.get("calendar_url", ""),
         }).execute()
@@ -484,7 +485,7 @@ def render_cancel(supabase, token):
             if r.get("zoho_event_uid"):
                 try:
                     from gympulse_zoho import delete_demo_event
-                    delete_demo_event(r["zoho_event_uid"])
+                    delete_demo_event(r["zoho_event_uid"], r.get("zoho_event_etag"))
                 except Exception as error:
                     zoho_cancel_error = str(error)
                     _log(f"Zoho event cancellation failed for booking token: {error}")
