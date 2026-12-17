@@ -12,6 +12,8 @@ const path = require("path");
 const SITE = process.env.DEMO_SITE || "https://usegympulseai.com";
 const EMAIL = process.env.DEMO_EMAIL || "demo@usegympulseai.com";
 const PW_FILE = process.env.DEMO_PASSWORD_FILE || "";
+// Pixel sharpness: 2 gives 2880 x 1800 screens, 3 gives 4320 x 2700 (4K-ready, for decks and print).
+const SCALE = Math.min(4, Math.max(1, Number(process.env.SHOT_SCALE || 2)));
 const OUT = process.argv[2] || "shots";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -93,7 +95,7 @@ async function go(page, label) {
   fs.mkdirSync(OUT, { recursive: true });
   const password = PW_FILE && fs.existsSync(PW_FILE) ? fs.readFileSync(PW_FILE, "utf8").trim() : "";
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, locale: "en-NG" });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: SCALE, locale: "en-NG" });
   const page = await ctx.newPage();
   await page.goto(SITE, { waitUntil: "domcontentloaded", timeout: 180000 });
   await page.locator('input[aria-label="Email address"]').first().waitFor({ timeout: 180000 });
