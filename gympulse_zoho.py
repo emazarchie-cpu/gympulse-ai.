@@ -8,9 +8,8 @@ from __future__ import annotations
 import json
 import os
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Any
-from urllib.parse import urlparse
 
 import requests
 
@@ -111,7 +110,7 @@ def create_demo_event(
     if not calendar_uid:
         raise ZohoBookingError("ZOHO_CALENDAR_UID is not configured.")
 
-    if starts_at.tzinfo is None:
+    if starts_at.tzinfo is None or starts_at.utcoffset() is None:
         raise ZohoBookingError("The demo start time must include a timezone.")
 
     end_at = starts_at + timedelta(minutes=duration_minutes)
@@ -126,11 +125,12 @@ def create_demo_event(
         ),
         "dateandtime": {
             "timezone": timezone_name,
-            "start": starts_at.isoformat(),
-            "end": end_at.isoformat(),
+            "start": starts_at.astimezone(__import__("datetime").timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
+            "end": end_at.astimezone(__import__("datetime").timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
         },
-        "attendees": [{"email": email, "permission": "0"}],
+        "attendees": [{"email": email, "permission": "0", "attendance": 1}],
         "conference": "zmeeting",
+        "notifyType": 1,
     }
 
     try:
