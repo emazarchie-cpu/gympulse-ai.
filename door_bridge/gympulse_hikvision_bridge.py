@@ -309,7 +309,7 @@ def push_card(term, code, card):
 
 def sync_terminal(term, members, state):
     """Write new or changed members onto one terminal. state: {code: what we last wrote}."""
-    exit_door = "exit" in term.get("door", "").lower()
+    exit_door = is_exit_door(term)
     wanted = {}
     for m in members:
         code = str(m.get("code") or "").upper()
@@ -504,8 +504,13 @@ def staff_list():
     return out
 
 
+def is_exit_door(term):
+    """An exit terminal: its door name contains "exit" (e.g. "Exit door")."""
+    return "exit" in str(term.get("door") or "").lower()
+
+
 def entry_doors():
-    return [t for t in CFG["terminals"] if "exit" not in t.get("door", "").lower()] or CFG["terminals"]
+    return [t for t in CFG["terminals"] if not is_exit_door(t)] or CFG["terminals"]
 
 
 def open_door(term, staff_name, member=None, record=True):
@@ -866,7 +871,11 @@ def handle(term, ev):
         code = member_code(ev)
         door = term.get("door", "Main door")
         offline = False
-        if not code:
+        if is_exit_door(term):
+            # Only members can be inside, so the exit always opens: online or offline,
+            # with no membership check and no internet call.
+            allow, info = True, "Exit"
+        elif not code:
             allow, info = False, "Not registered"
         else:
             res = ask_gympulse(code, door)
