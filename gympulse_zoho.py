@@ -197,7 +197,8 @@ def delete_demo_event(event_uid: str, event_etag: str) -> None:
         raise ZohoBookingError(f"Zoho could not delete the cancelled demo event: {exc}") from exc
 
     events = payload.get("events") if isinstance(payload, dict) else None
-    if isinstance(events, list) and events:
-        status = str(events[0].get("estatus", "")).lower()
-        if status and status not in {"deleted", "cancelled"}:
-            raise ZohoBookingError(f"Zoho did not confirm event deletion: {status}")
+    if not isinstance(events, list) or not events:
+        raise ZohoBookingError("Zoho returned no confirmation that the calendar event was deleted.")
+    status = str(events[0].get("estatus", "")).lower()
+    if status not in {"deleted", "cancelled"}:
+        raise ZohoBookingError(f"Zoho did not confirm event deletion: {status or 'unknown status'}")
