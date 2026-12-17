@@ -185,12 +185,19 @@ def delete_demo_event(event_uid: str, event_etag: str) -> None:
     if not calendar_uid or not event_uid or not event_etag:
         raise ZohoBookingError("Calendar UID, event UID, and event etag are required to cancel a Zoho event.")
     encoded_uid = quote(str(event_uid), safe="@")
+    event_url = f"{_api_base()}/api/v1/calendars/{calendar_uid}/events/{encoded_uid}"
+    headers = {"Authorization": f"Zoho-oauthtoken {_access_token()}"}
     try:
-        response = requests.delete(
-            f"{_api_base()}/api/v1/calendars/{calendar_uid}/events/{encoded_uid}",
-            headers={"Authorization": f"Zoho-oauthtoken {_access_token()}", "etag": str(event_etag)},
-            timeout=20,
-        )
+        # Attendee RSVP or an organizer edit can change the etag after booking.
+        # Fetch the latest etag before issuing Zoho's conditional DELETE.
+        current = requests.get(event_url, headers=headers, timeout=20)
+        current.raise_for_status()
+        current_payload = current.json()
+        current_events = current_payload.get("events") if isinstance(current_payload, dict) else None
+        latest_etag = (current_events[0].get("etag") if isinstance(current_events, list) and current_events
+                       and isinstance(current_events[0], dict) else None) or event_etag
+        headers["etag"] = str(latest_etag)
+        response = requests.delete(event_url, headers=headers, timeout=20)
         response.raise_for_status()
         payload = response.json()
     except (requests.RequestException, ValueError) as exc:
