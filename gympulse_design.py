@@ -1509,9 +1509,9 @@ html body .stApp.stApp [data-testid="stIconMaterial"] { font-family: 'Material S
 html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-menu-panel a { display:block; padding:9px 10px;
   border-radius:7px; color:var(--l3-muted)!important; font-size:13px!important; white-space:normal; }
 html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-menu-panel a:hover { background:rgba(255,255,255,.06); color:var(--l3-text)!important; }
-html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-nav-cta,
-html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-nav-signin { color:var(--l3-text)!important; font-size:14px!important; text-decoration:none!important; white-space:nowrap; }
-html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-nav-cta { background:var(--l3-lime); color:#0A0F1E!important; padding:9px 13px; border-radius:7px; font-weight:600; }
+html body .stApp.stApp [data-testid="stMarkdownContainer"] a.l3-nav-cta,
+html body .stApp.stApp [data-testid="stMarkdownContainer"] a.l3-nav-signin { color:var(--l3-text)!important; font-size:14px!important; text-decoration:none!important; white-space:nowrap; }
+html body .stApp.stApp [data-testid="stMarkdownContainer"] a.l3-nav-cta { background:var(--l3-lime); color:#0A0F1E!important; padding:9px 13px; border-radius:7px; font-weight:600; }
 
 .l3-nav img { height: 34px; width: auto; }
 .l3-links { display: flex; gap: 26px; flex-wrap: wrap; }
@@ -1612,33 +1612,94 @@ html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-links a.l3-nav-ct
   column-gap: 28px; border-top: 1px solid var(--l3-line); }
 .l3-list li { margin: 0; padding: 18px 0; border-bottom: 1px solid var(--l3-line); font-size: 18px; color: var(--l3-text); }
 .l3-video { margin-top: 8px; }
-/* feature panels: one idea each, with a close-up picture from the app */
-.l3-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-top: 8px; }
-.l3-panel { background: #0F1628; border: 1px solid var(--l3-line); border-radius: 20px; padding: 32px 32px 0;
-  overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
-.l3-panel.l3-wide { grid-column: 1 / -1; padding-bottom: 32px; }
-.l3-panel .l3-n { margin-bottom: 10px; }
-html body .stApp.stApp .l3-h3, .l3-h3 { font-family: 'Instrument Sans', 'Inter', sans-serif; font-size: clamp(26px, 2.6vw, 34px); font-weight: 500;
-  letter-spacing: -0.03em; line-height: 1.08; margin: 0 0 10px; color: var(--l3-text); }
-.l3-p { color: var(--l3-muted); font-size: 16px; line-height: 1.5; margin: 0; max-width: 42ch; }
-.l3-pic { margin: 28px 0 0; max-height: 360px; overflow: hidden; border: 1px solid var(--l3-line); border-bottom: 0;
-  border-radius: 14px 14px 0 0; background: #0A0F1E; }
-.l3-pic img { display: block; width: 100%; height: auto; }
-.l3-pic-html { padding: 8px 20px 0; }
-.l3-pic-html .l3-strip { gap: 3px; }
-.l3-trio { list-style: none; padding: 0; margin: 28px 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
-.l3-trio li { margin: 0; }
-.l3-trio .l3-pic { margin: 0 0 14px; max-height: none; aspect-ratio: 2 / 3; border-bottom: 1px solid var(--l3-line); border-radius: 14px; }
-.l3-trio .l3-pic img { height: 100%; object-fit: cover; object-position: top; }
-.l3-trio b { display: block; font-size: 17px; font-weight: 600; color: var(--l3-text); margin-bottom: 4px; }
-.l3-trio span { display: block; color: var(--l3-muted); font-size: 15px; line-height: 1.5; }
+/* landing layout, Dec 2026: centred heads, feature cards with small drawn pieces of the app, FAQ */
+.l3-center { text-align: center; margin-left: auto; margin-right: auto; }
+.l3-nav { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
+.l3-nav .l3-links { flex: 1; justify-content: center; gap: 28px; }
+.l3-nav-end { display: flex; align-items: center; gap: 18px; }
+.l3-burger { display: none; position: relative; }
+.l3-burger summary { list-style: none; cursor: pointer; width: 44px; height: 44px; display: flex; flex-direction: column;
+  justify-content: center; align-items: center; gap: 5px; border: 1px solid rgba(255,255,255,.14); border-radius: 10px; }
+.l3-burger summary::-webkit-details-marker { display: none; }
+.l3-burger summary i { display: block; width: 18px; height: 2px; background: var(--l3-text); border-radius: 2px; }
+.l3-burger-panel { position: absolute; right: 0; top: 52px; z-index: 40; width: min(86vw, 320px); display: grid;
+  padding: 8px; border: 1px solid rgba(255,255,255,.12); border-radius: 14px; background: #111A2E; }
+html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-burger-panel a { color: var(--l3-text) !important;
+  text-decoration: none !important; font-size: 17px; padding: 13px 12px; border-bottom: 1px solid var(--l3-line); }
+html body .stApp.stApp [data-testid="stMarkdownContainer"] .l3-burger-panel a:last-child { border-bottom: 0; }
+.l3-hero.l3-center { max-width: 880px; padding-top: 88px; }
+.l3-hero.l3-center .l3-h1 { font-size: clamp(44px, 7vw, 88px); }
+.l3-hero.l3-center .l3-lead { max-width: 40ch; margin-left: auto; margin-right: auto; }
+.l3-hero.l3-center .l3-cta { justify-content: center; }
+.l3-hero.l3-center .l3-demo { margin: 48px auto 0; }
+.l3-head { text-align: center; max-width: 760px; margin: 0 auto 40px; }
+.l3-head .l3-h2 { max-width: none; margin-left: auto; margin-right: auto; }
+.l3-head .l3-sub { margin: 0 auto; }
+.l3-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.l3-card { background: #0F1628; border: 1px solid var(--l3-line); border-radius: 20px; padding: 32px; min-width: 0; }
+.l3-card-wide { grid-column: 1 / -1; }
+.l3-card-t { display: block; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; color: var(--l3-text); margin-bottom: 8px; }
+.l3-card-p { color: var(--l3-muted); font-size: 16px; line-height: 1.5; margin: 0 0 24px; max-width: 46ch; }
+.l3-ui { background: #0A0F1E; border: 1px solid var(--l3-line); border-radius: 14px; padding: 6px 18px; }
+.l3-ui .l3-mem:first-child { border-top: 0; }
+.l3-ui .l3-strip { gap: 3px; }
+.l3-ui-head { color: var(--l3-dim); font-size: 13px; padding: 12px 0 4px; }
+.l3-ui-row { display: flex; align-items: center; gap: 12px; padding: 13px 0; border-top: 1px solid var(--l3-line); }
+.l3-ui-head + .l3-ui-row, .l3-ui > .l3-ui-row:first-child { border-top: 0; }
+.l3-ui-av { flex: 0 0 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 13px;
+  font-weight: 600; color: var(--l3-text); border: 1px solid rgba(255,255,255,.18); }
+.l3-ui-main { flex: 1; min-width: 0; }
+.l3-ui-main b { display: block; font-size: 15px; font-weight: 600; color: var(--l3-text); }
+.l3-ui-main small { display: block; font-size: 13px; color: var(--l3-muted); line-height: 1.4; }
+.l3-ui-pill { flex: 0 0 auto; font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 999px; }
+.l3-ui-ok { color: var(--l3-lime); background: rgba(183,243,74,.12); }
+.l3-ui-bad { color: var(--l3-red); background: rgba(255,138,128,.12); }
+.l3-ui-warn { color: var(--l3-amber); background: rgba(255,201,107,.12); }
+.l3-ui-info { color: #CFD8E6; background: rgba(255,255,255,.08); }
+.l3-card-split { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 40px; align-items: center; }
+.l3-wa { margin: 0; border-radius: 16px; overflow: hidden; border: 1px solid var(--l3-line); max-width: 340px; justify-self: center; }
+.l3-wa img { display: block; width: 100%; height: auto; }
+.l3-chat { padding: 18px; }
+.l3-q { margin: 0 0 12px auto !important; max-width: 80%; width: fit-content; background: rgba(183,243,74,.14);
+  color: var(--l3-text); padding: 10px 14px; border-radius: 14px 14px 4px 14px; font-size: 15px; }
+.l3-a { margin: 0 !important; max-width: 92%; background: #151E33; color: #D5DDEA; padding: 12px 14px;
+  border-radius: 14px 14px 14px 4px; font-size: 15px; line-height: 1.5; }
+.l3-a b { color: var(--l3-text); }
+.l3-steps3 { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.l3-steps3 li { margin: 0; background: #0F1628; border: 1px solid var(--l3-line); border-radius: 20px; padding: 28px; }
+.l3-steps3 span { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
+  background: var(--l3-lime); color: #0A0F1E; font-weight: 700; margin-bottom: 18px; }
+.l3-steps3 b { display: block; font-size: 19px; font-weight: 600; color: var(--l3-text); margin-bottom: 6px; }
+.l3-steps3 p { color: var(--l3-muted); font-size: 15px; line-height: 1.55; margin: 0; }
+.l3-list { max-width: 900px; margin-left: auto !important; margin-right: auto !important; }
+.l3-faq { max-width: 760px; margin: 0 auto; border-top: 1px solid var(--l3-line); }
+.l3-faq-i { border-bottom: 1px solid var(--l3-line); }
+.l3-faq-i summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; gap: 16px;
+  padding: 22px 0; font-size: 18px; font-weight: 500; color: var(--l3-text); }
+.l3-faq-i summary::-webkit-details-marker { display: none; }
+.l3-faq-i summary::after { content: "+"; color: var(--l3-muted); font-size: 24px; line-height: 1; }
+.l3-faq-i[open] summary::after { content: "–"; }
+.l3-faq-i p { color: var(--l3-muted); font-size: 16px; line-height: 1.6; margin: 0 0 22px !important; max-width: 62ch; }
+.l3-band { margin-top: 96px; text-align: center; background: #0F1628; border: 1px solid var(--l3-line); border-radius: 24px; padding: 64px 24px; }
+.l3-band .l3-h2 { margin-left: auto; margin-right: auto; }
+.l3-band .l3-sub { margin: 0 auto 28px; }
+.l3-band .l3-cta { justify-content: center; }
+html body .stApp.stApp :is(.lx-sec) :is(.lx-kicker, .lx-h2, .lx-sub) { text-align: center !important; margin-left: auto !important; margin-right: auto !important; }
+@media (max-width: 900px) {
+  .l3-hide-s { display: none !important; }
+  .l3-burger { display: block; }
+  .l3-nav-end { gap: 10px; }
+}
 @media (max-width: 760px) {
-  .l3-panels { grid-template-columns: 1fr; gap: 16px; }
-  .l3-panel { padding: 24px 20px 0; border-radius: 16px; }
-  .l3-panel.l3-wide { padding-bottom: 24px; }
-  .l3-pic { max-height: 320px; }
-  .l3-trio { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 14px; }
-  .l3-trio li { flex: 0 0 72%; scroll-snap-align: start; }
+  .l3-hero.l3-center { padding-top: 48px; }
+  .l3-head { margin-bottom: 28px; }
+  .l3-cards, .l3-steps3 { grid-template-columns: 1fr; gap: 14px; }
+  .l3-card { padding: 22px 18px; border-radius: 16px; }
+  .l3-card-split { grid-template-columns: 1fr; gap: 24px; }
+  .l3-ui { padding: 4px 14px; }
+  .l3-steps3 li { padding: 22px; }
+  .l3-faq-i summary { font-size: 17px; padding: 18px 0; }
+  .l3-band { padding: 44px 18px; margin-top: 64px; border-radius: 18px; }
 }
 /* the Streamlit-built blocks line up with the rest of the page */
 html body .stApp.stApp :is(.lx-sec, .lx-auth-head, .lx-tiers, .lx-compare, .lx-demo-cta, .lx-plan-foot) {
@@ -1740,25 +1801,28 @@ def _l3_strip(pattern):
 
 
 def landing3_top(lockup_uri):
-    """Navigation, hero with one member's visit strip, and a real screen from the app."""
+    """Navigation, a centred hero with one member's visit strip, and a real screen from the app."""
+    links = ('<a href="#features" target="_self">Features</a><a href="#how" target="_self">How it works</a>'
+             '<a href="#pricing" target="_self">Pricing</a><a href="#faq" target="_self">Questions</a>')
     return f"""
     <div class="l3">
       <div class="l3-nav"><a class="l3-brand" href="/" target="_self"><img src="{lockup_uri}" alt="GYMPULSE AI"></a>
-        <nav class="l3-links" aria-label="Main navigation">
-          <a class="l3-hide-s" href="#features" target="_self">Features</a>
-          <a class="l3-hide-s" href="#pricing" target="_self">Pricing</a>
-          <a class="l3-nav-signin" href="#get-started" target="_self">Sign in</a>
+        <nav class="l3-links l3-hide-s" aria-label="Main navigation">{links}</nav>
+        <div class="l3-nav-end">
+          <a class="l3-nav-signin l3-hide-s" href="#get-started" target="_self">Sign in</a>
           <a class="l3-nav-cta" href="?start=1" target="_self">Start free trial</a>
-        </nav>
+          <details class="l3-burger"><summary aria-label="Menu"><i></i><i></i><i></i></summary>
+            <div class="l3-burger-panel">{links}<a href="#get-started" target="_self">Sign in</a></div></details>
+        </div>
       </div>
-      <div class="l3-hero">
+      <div class="l3-hero l3-center">
         <p class="l3-k">Gym management and member retention, built for Nigerian gyms</p>
         <div class="l3-h1 l3-serif" role="heading" aria-level="1">Members don't cancel. <em>They stop coming.</em></div>
-        <div class="l3-demo">{_l3_strip("110101101101101011000000000000")}
-          <div class="l3-axis"><span>1 Oct</span><span>Last visit 18 Oct</span><span>Today</span></div></div>
-        <p class="l3-lead">GYMPULSE AI runs your members, door, payments and renewals, and tells you who to call before they leave.</p>
+        <p class="l3-lead">Members, the door, payments and renewals in one place, and a list of who to call before they leave.</p>
         <div class="l3-cta"><a class="l3-btn" href="?start=1" target="_self">Start your free trial</a>
           <a class="l3-link" href="?demo=book" target="_self">Book a demo</a></div>
+        <div class="l3-demo">{_l3_strip("110101101101101011000000000000")}
+          <div class="l3-axis"><span>1 Oct</span><span>Last visit 18 Oct</span><span>Today</span></div></div>
       </div>
       <figure class="l3-shot l3-shot-hero"><picture><source media="(max-width: 760px)" srcset="/app/static/landing/app/dashboard-m.jpg?v=1"><img src="/app/static/landing/app/dashboard.jpg?v=1" width="1600" height="904"
         alt="The GYMPULSE AI Dashboard: today's priorities, renewals due and members drifting away" loading="eager"></picture>
@@ -1797,80 +1861,101 @@ def _landing_proof_gallery(supabase):
     return '<div class="l3-proof-grid">' + "".join(cards) + '</div>' if cards else ""
 
 
+def _ui_row(initials, name, sub, pill, tone):
+    return (f'<div class="l3-ui-row"><span class="l3-ui-av">{initials}</span><div class="l3-ui-main"><b>{name}</b>'
+            f'<small>{sub}</small></div><span class="l3-ui-pill l3-ui-{tone}">{pill}</span></div>')
+
+
 def landing3_story(supabase=None):
-    """What the app does, in a few short rows with real screens, then the walkthrough video."""
+    """Feature cards with small, crisp pieces of the app, how it works, and the walkthrough video."""
     proof_gallery = _landing_proof_gallery(supabase)
     a = _l3_strip("101101011010110100000000000000")
     b = _l3_strip("110110110101101101000001000000")
     c = _l3_strip("011011011011010110110110110110")
-    proof = (f"""<div class="l3-sec" id="proof">
+    proof = (f"""<div class="l3-sec" id="proof"><div class="l3-head">
         <p class="l3-n">From the founder</p>
-        <div class="l3-h2 l3-serif" role="heading" aria-level="2">Screens and stories from real gyms.</div>
+        <div class="l3-h2 l3-serif" role="heading" aria-level="2">Screens and stories from real gyms.</div></div>
         {proof_gallery}</div>""" if proof_gallery else "")
+    door = (_ui_row("AA", "Aisha Adebayo", "Face, 06:42", "Let in", "ok")
+            + _ui_row("UN", "Uche Nwosu", "Fingerprint, 06:58. Membership ended 2 Dec", "Stopped", "bad")
+            + _ui_row("FE", "Funke Ekwueme", "Face, 07:15", "Let in", "ok"))
+    renew = (_ui_row("VO", "Victoria Okafor", "Reminder sent on WhatsApp", "Sent", "info")
+             + _ui_row("VO", "Paid ₦25,000", "Card, through Paystack", "Paid", "ok")
+             + _ui_row("VO", "Renewed to 20 Jan 2027", "Saved for you. No receipt to check", "Renewed", "ok"))
+    action = (_ui_row("AA", "Call Aisha Adebayo", "Renewal offer. Trains every 2 days, now 46 away", "Today", "bad")
+              + _ui_row("ID", "Message Ifeoma Danjuma", "Visits fell from 3 to 0 a month", "This week", "warn")
+              + _ui_row("FA", "Fatima Afolabi came back", "Checked in after your call", "Kept", "ok"))
     return f"""
     <div class="l3" id="features">
       <div class="l3-sec">
-        <p class="l3-n">What it does</p>
-        <div class="l3-h2 l3-serif" role="heading" aria-level="2">Run the gym. Keep the members.</div>
-        <div class="l3-panels">
-          <article class="l3-panel" id="retention">
-            <p class="l3-n">Risk Radar</p>
-            <div class="l3-h3" role="heading" aria-level="3">See who's drifting.</div>
-            <p class="l3-p">Each member is compared with their own habit.</p>
-            <div class="l3-pic l3-pic-html">
-              <div class="l3-mem"><div class="l3-mt"><b>Aisha Adebayo</b><span class="l3-pill l3-red">Call today</span></div>{a}
-                <p class="l3-why"><b>From 6 visits a month to 1.</b></p></div>
-              <div class="l3-mem"><div class="l3-mt"><b>Kelechi Ibrahim</b><span class="l3-pill l3-amber">This week</span></div>{b}
-                <p class="l3-why"><b>21 days since last visit.</b></p></div>
+        <div class="l3-head">
+          <p class="l3-n">What it does</p>
+          <div class="l3-h2 l3-serif" role="heading" aria-level="2">Run the gym. Keep the members.</div>
+          <p class="l3-sub">Every plan includes every feature.</p>
+        </div>
+        <div class="l3-cards">
+          <article class="l3-card" id="retention">
+            <b class="l3-card-t">Risk Radar</b>
+            <p class="l3-card-p">Each member is compared with their own habit, so you see who is drifting.</p>
+            <div class="l3-ui">
+              <div class="l3-mem"><div class="l3-mt"><b>Aisha Adebayo</b><span class="l3-pill l3-red">Call today</span></div>{a}</div>
+              <div class="l3-mem"><div class="l3-mt"><b>Kelechi Ibrahim</b><span class="l3-pill l3-amber">This week</span></div>{b}</div>
               <div class="l3-mem"><div class="l3-mt"><b>Funke Ekwueme</b><small>Training well</small></div>{c}</div>
             </div>
           </article>
-          <article class="l3-panel" id="door">
-            <p class="l3-n">Door access</p>
-            <div class="l3-h3" role="heading" aria-level="3">The door checks the membership.</div>
-            <p class="l3-p">Face or fingerprint on Hikvision terminals. Expired members are stopped. The exit always opens.</p>
-            <figure class="l3-pic"><img src="/app/static/landing/app/door-alerts.jpg?v=2" width="780" height="880"
-              alt="Door alerts in GYMPULSE AI: members who have stopped coming, with Add follow-up and Message" loading="lazy"></figure>
+          <article class="l3-card" id="door">
+            <b class="l3-card-t">Door access</b>
+            <p class="l3-card-p">Face or fingerprint on Hikvision terminals. Expired members are stopped. The exit always opens.</p>
+            <div class="l3-ui"><div class="l3-ui-head">Today at the door</div>{door}</div>
           </article>
-          <article class="l3-panel l3-wide" id="renewals">
-            <p class="l3-n">Renewals</p>
-            <div class="l3-h3" role="heading" aria-level="3">Renewals that happen on their own.</div>
-            <p class="l3-p">Members pay through Paystack and the new end date is saved for them. Tick auto-renew once and their card is charged on the due date.</p>
-            <ol class="l3-trio">
-              <li><figure class="l3-pic"><img src="/app/static/landing/app/renew-whatsapp.jpg?v=2" width="704" height="1013"
+          <article class="l3-card l3-card-wide" id="renewals">
+            <div class="l3-card-split">
+              <div>
+                <b class="l3-card-t">Renewals that happen on their own</b>
+                <p class="l3-card-p">A reminder goes out with the member's own pay link. They pay through Paystack and the
+                  membership is extended for them. With auto-renew, the card is charged on the due date.</p>
+                <div class="l3-ui">{renew}</div>
+              </div>
+              <figure class="l3-wa"><img src="/app/static/landing/app/renew-whatsapp.jpg?v=2" width="704" height="1013"
                 alt="A renewal reminder on WhatsApp with the member's own pay link" loading="lazy"></figure>
-                <b>A reminder on WhatsApp</b><span>From your gym, with their own pay link.</span></li>
-              <li><figure class="l3-pic"><img src="/app/static/landing/app/renew-2.jpg?v=2" width="780" height="1133"
-                alt="The member's renewal page: pay by card, transfer or USSD, with auto-renew" loading="lazy"></figure>
-                <b>They pay</b><span>Card, transfer or USSD. The money goes to your gym.</span></li>
-              <li><figure class="l3-pic"><img src="/app/static/landing/app/renew-3.jpg?v=2" width="780" height="1133"
-                alt="Payment received, membership active until the new date" loading="lazy"></figure>
-                <b>Renewed</b><span>Paystack confirms it. No receipt to check.</span></li>
-            </ol>
+            </div>
           </article>
-          <article class="l3-panel" id="action">
-            <p class="l3-n">Action Centre</p>
-            <div class="l3-h3" role="heading" aria-level="3">Know who to call today.</div>
-            <p class="l3-p">One list for your team, with the reason and what to offer.</p>
-            <figure class="l3-pic"><img src="/app/static/landing/app/priorities.jpg?v=2" width="780" height="1080"
-              alt="Suggested calls in the Action Centre, with why, when and what to offer" loading="lazy"></figure>
+          <article class="l3-card" id="action">
+            <b class="l3-card-t">Action Centre</b>
+            <p class="l3-card-p">One list for your team: who to contact, why, and what to offer.</p>
+            <div class="l3-ui"><div class="l3-ui-head">Suggested today</div>{action}</div>
           </article>
-          <article class="l3-panel" id="archie">
-            <p class="l3-n">Archie</p>
-            <div class="l3-h3" role="heading" aria-level="3">Ask about your gym.</div>
-            <p class="l3-p">Plain questions, answered from your own members and payments.</p>
-            <figure class="l3-pic"><img src="/app/static/landing/app/archie-ask.jpg?v=2" width="780" height="620"
-              alt="Questions you can ask Archie, such as which renewals are at risk this month" loading="lazy"></figure>
+          <article class="l3-card" id="archie">
+            <b class="l3-card-t">Archie</b>
+            <p class="l3-card-p">Ask about your gym in plain English. Answers come from your own records.</p>
+            <div class="l3-ui l3-chat">
+              <p class="l3-q">Which renewals are at risk this month?</p>
+              <p class="l3-a"><b>23 members</b> renew in the next 30 days and are coming less than last month.
+                Start with <b>Aisha Adebayo</b>: she usually trains every 2 days and renews today.</p>
+            </div>
           </article>
         </div>
-        <p class="l3-note">Pictures from the GYMPULSE AI demo gym. Names and figures are demo data.</p>
+        <p class="l3-note l3-center">Names and figures are from the GYMPULSE AI demo gym.</p>
+      </div>
+
+      <div class="l3-sec" id="how">
+        <div class="l3-head">
+          <p class="l3-n">How it works</p>
+          <div class="l3-h2 l3-serif" role="heading" aria-level="2">Three steps to get started.</div>
+        </div>
+        <ol class="l3-steps3">
+          <li><span>1</span><b>Bring your members in</b><p>Import from CSV or Excel, or add them one by one.</p></li>
+          <li><span>2</span><b>Connect your door</b><p>Optional. Link Hikvision face or fingerprint terminals, and check-ins record themselves.</p></li>
+          <li><span>3</span><b>Let renewals run</b><p>Reminders, payments and renewals happen in the background. You get a list of who to call.</p></li>
+        </ol>
       </div>
 
       <div class="l3-sec" id="gym-operations">
-        <p class="l3-n">Also included</p>
-        <div class="l3-h2 l3-serif" role="heading" aria-level="2">Everything else your gym runs on.</div>
+        <div class="l3-head">
+          <p class="l3-n">Also included</p>
+          <div class="l3-h2 l3-serif" role="heading" aria-level="2">Everything else your gym runs on.</div>
+        </div>
         <ul class="l3-list">
-          <li>Import members from CSV or Excel</li>
           <li>Member portal</li>
           <li>Trainers and PT sessions</li>
           <li id="smart-communications">Smart Communications</li>
@@ -1879,28 +1964,63 @@ def landing3_story(supabase=None):
           <li>Staff roles and access</li>
           <li>Branches</li>
           <li>Monthly owner reports</li>
+          <li>Digital waivers</li>
         </ul>
-        <p class="l3-note">Every plan includes every feature.</p>
       </div>
 
       <div class="l3-sec" id="demo">
-        <p class="l3-n">Walkthrough</p>
-        <div class="l3-h2 l3-serif" role="heading" aria-level="2">See it running.</div>
+        <div class="l3-head">
+          <p class="l3-n">Walkthrough</p>
+          <div class="l3-h2 l3-serif" role="heading" aria-level="2">See it running.</div>
+        </div>
         <div class="l3-video"><video src="/app/static/gympulse-demo.mp4?v=8" poster="/app/static/gympulse-demo-poster.jpg?v=8"
           muted loop playsinline controls preload="none" aria-label="GYMPULSE AI product walkthrough"></video></div>
-        <p class="l3-note">Recorded in the demo gym. Names and figures are demo data.</p>
+        <p class="l3-note l3-center">Recorded in the demo gym. Names and figures are demo data.</p>
       </div>
       {proof}
     </div>
     """
 
 
+_FAQ = [
+    ("Does GYMPULSE AI replace my gym software?",
+     "Yes. It runs members, check-ins, payments, renewals and staff work in one place. You can bring your existing "
+     "member records in from CSV or Excel."),
+    ("Which door terminals work with it?",
+     "Hikvision face and fingerprint terminals. The terminals are bought and installed separately, and the setup is "
+     "tested with you. Exit doors always open, even when the internet is down."),
+    ("How do members pay?",
+     "By card, bank transfer or USSD through Paystack. The money goes to your gym, and the renewal is recorded "
+     "automatically. Members can choose to renew automatically with a saved card."),
+    ("Does it send WhatsApp messages?",
+     "Yes, from your gym's WhatsApp with a tap. Fully automatic WhatsApp messages start once Meta approves your "
+     "message templates. Email works from day one."),
+    ("How does Risk Radar know who is drifting?",
+     "It compares each member with their own visit habit and tells you the reason in plain words. The model was "
+     "trained on synthetic data, so treat its scores as a guide and check the visit history it shows."),
+    ("Where is my data kept?",
+     "In Supabase's data centre in Frankfurt, Germany. When you ask Archie a question, member names and visit "
+     "details are shared with its AI service to answer; phone numbers and emails are not."),
+    ("Can I try it first?",
+     "Yes. Every feature is free for 30 days, with no card needed."),
+]
+
+
 def landing3_end(lockup_uri=""):
-    """Closing line and footer."""
+    """Questions, the closing call to action and the footer."""
     logo = f'<img src="{lockup_uri}" alt="GYMPULSE AI">' if lockup_uri else '<b>GYMPULSE AI</b>'
+    faq = "".join(f'<details class="l3-faq-i"><summary>{html.escape(q)}</summary><p>{html.escape(a)}</p></details>'
+                  for q, a in _FAQ)
     return f"""
     <div class="l3">
-      <div class="l3-end">
+      <div class="l3-sec" id="faq">
+        <div class="l3-head">
+          <p class="l3-n">Questions</p>
+          <div class="l3-h2 l3-serif" role="heading" aria-level="2">What gym owners ask us.</div>
+        </div>
+        <div class="l3-faq">{faq}</div>
+      </div>
+      <div class="l3-band">
         <div class="l3-h2 l3-serif" role="heading" aria-level="2">Call them while one call is still enough.</div>
         <p class="l3-sub">Every feature free for 30 days.</p>
         <div class="l3-cta"><a class="l3-btn" href="?start=1" target="_self">Start your free trial</a>
@@ -1918,7 +2038,6 @@ def landing3_end(lockup_uri=""):
             <a href="#renewals" target="_self">Renewals</a>
             <a href="#action" target="_self">Action Centre</a>
             <a href="#archie" target="_self">Archie</a>
-            <a href="#gym-operations" target="_self">Everything else</a>
           </div>
           <div class="l3-footer-col"><b>Compare</b>
             <a href="/switch-from-gymmaster-or-excel.html" target="_self">Switch to GYMPULSE AI</a>
@@ -1928,6 +2047,7 @@ def landing3_end(lockup_uri=""):
             <a href="/why-gym-members-leave-research.html" target="_self">Retention research</a>
             <a href="/gym-whatsapp-renewal-reminders.html" target="_self">WhatsApp reminders</a>
             <a href="/case-study.html" target="_self">Case study</a>
+            <a href="#faq" target="_self">Questions</a>
           </div>
           <div class="l3-footer-col"><b>Company</b>
             <a href="?demo=book" target="_self">Book a demo</a>
