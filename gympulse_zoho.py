@@ -132,6 +132,7 @@ def create_demo_event(
         "attendees": [{"email": email, "permission": "1", "attendance": 1}],
         "conference": "zmeeting",
         "notifyType": 1,
+        "notify_attendee": 1,
     }
 
     try:
@@ -163,11 +164,13 @@ def create_demo_event(
     events = payload.get("events") if isinstance(payload, dict) else None
     first_event = events[0] if isinstance(events, list) and events else {}
     event_uid = first_event.get("uid") if isinstance(first_event, dict) else None
-    if not event_uid:
-        raise ZohoBookingError("Zoho created a meeting but did not return the calendar event UID.")
+    event_etag = first_event.get("etag") if isinstance(first_event, dict) else None
+    if not event_uid or not event_etag:
+        raise ZohoBookingError("Zoho created a meeting but did not return the calendar event UID and etag.")
 
     return {
         "event_uid": str(event_uid),
+        "event_etag": str(event_etag),
         "meeting_url": meeting_url,
         "calendar_url": calendar_url or "",
         "provider": "zoho",
@@ -176,16 +179,16 @@ def create_demo_event(
 
 
 
-def delete_demo_event(event_uid: str) -> None:
+def delete_demo_event(event_uid: str, event_etag: str) -> None:
     """Delete a previously created Zoho Calendar event when a demo is cancelled."""
     calendar_uid = _env("ZOHO_CALENDAR_UID")
-    if not calendar_uid or not event_uid:
-        return
+    if not calendar_uid or not event_uid or not event_etag:
+        raise ZohoBookingError("Calendar UID, event UID, and event etag are required to cancel a Zoho event.")
     encoded_uid = quote(str(event_uid), safe="@")
     try:
         response = requests.delete(
             f"{_api_base()}/api/v1/calendars/{calendar_uid}/events/{encoded_uid}",
-            headers={"Authorization": f"Zoho-oauthtoken {_access_token()}"},
+            headers={"Authorization": f"Zoho-oauthtoken {_access_token()}", "etag": str(event_etag)},
             timeout=20,
         )
         response.raise_for_status()
