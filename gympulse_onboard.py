@@ -448,7 +448,9 @@ def _render_start(supabase):
                             "data": {"full_name": full, "business_name": gym.strip(), "account_type": "gym_owner",
                                      "phone": phone.strip(), "referral_code": gag.clean_code(ref) or None,
                                      "sales_ref": str(st.query_params.get("sales_ref") or "").strip()[:80] or None,
-                                     "demo_first": True, "demo_at": pick.isoformat() if pick else None,\n                                     "demo_meet_url": (booking or {}).get("meeting_url"),\n                                     "demo_calendar_url": (booking or {}).get("calendar_url"),
+                                     "demo_first": True, "demo_at": pick.isoformat() if pick else None,
+                                     "demo_meet_url": (booking or {}).get("meeting_url"),
+                                     "demo_calendar_url": (booking or {}).get("calendar_url"),
                                      "onboarding": a, "legal": gl.acceptance(email.strip())}}})
         except Exception as error:
             reason = str(error).lower()
