@@ -721,7 +721,7 @@ def render_landing_pricing(icon):
       <div class="lx-sub" style="margin-bottom:22px">The first 30 days are free, with no card. Pay yearly and spend less.</div></div>""")
     gw._md(landing_cards_html(ps, icon)
            + '<div class="lx-demo-cta" style="margin-top:22px"><a class="lx-btn lx-btn-primary" href="?start=1" target="_self">'
-             'Start your free trial</a></div>'
+             'Book your set-up call</a></div>'
            + f'<div class="lx-plan-foot">All prices in naira. Card, bank transfer or USSD through Paystack. '
              f'{gw._esc(p.get("note") or "")}</div>')
 

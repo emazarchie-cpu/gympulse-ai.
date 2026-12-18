@@ -691,6 +691,56 @@ def newsletter_body(d, P, acc):
     return out
 
 
+def naira(value):
+    try:
+        return f"\u20a6{int(round(float(value))):,}"
+    except Exception:
+        return ""
+
+
+def offer_lines(offer):
+    """The offer as plain lines: name, the new price, the old price, the saving and the end date."""
+    o = dict(offer or {})
+    try:
+        was, now = float(o.get("was") or 0), float(o.get("now") or 0)
+    except Exception:
+        was, now = 0, 0
+    if now <= 0:
+        return []
+    lines = [gw._text(no_emoji(o.get("title") or "")) or "Our offer", f"Now {naira(now)}"]
+    if was > now:
+        lines += [f"Usually {naira(was)}", f"You save {naira(was - now)}"]
+    if gw._text(o.get("until")):
+        lines.append(f"Until {gw._text(o.get('until'))}")
+    return lines
+
+
+def newsletter_offer(d, P, acc):
+    """A clear offer box: the new price large, the usual price struck through, the saving and the end date."""
+    o = dict(d.get("offer") or {})
+    lines = offer_lines(o)
+    if not lines:
+        return ""
+    try:
+        was, now = float(o.get("was") or 0), float(o.get("now") or 0)
+    except Exception:
+        was, now = 0, 0
+    old = (f'<span style="font-size:17px;color:{P["muted"]};text-decoration:line-through">{naira(was)}</span>'
+           if was > now else "")
+    save = (f'<div style="margin-top:6px;font-size:15px;font-weight:700;color:{P["text"]}">'
+            f'You save {naira(was - now)}</div>' if was > now else "")
+    until = (f'<div style="margin-top:10px;font-size:13px;color:{P["muted"]}">Until {ge.esc(o.get("until"))}</div>'
+             if gw._text(o.get("until")) else "")
+    note = (f'<div style="margin-top:4px;font-size:13px;color:{P["muted"]}">{ge.esc(no_emoji(o.get("note")))}</div>'
+            if gw._text(o.get("note")) else "")
+    return (f'<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:6px 0 22px">'
+            f'<tr><td style="border:1px solid {P["line"]};border-left:4px solid {acc};border-radius:10px;'
+            f'padding:18px 20px;background:{P["box"]}">'
+            f'<div style="font-size:14px;font-weight:700;color:{P["muted"]}">{ge.esc(lines[0])}</div>'
+            f'<div style="margin-top:6px;font-size:34px;line-height:1.1;font-weight:700;letter-spacing:-0.5px;'
+            f'color:{P["text"]}">{naira(now)} {old}</div>{save}{until}{note}</td></tr></table>')
+
+
 def newsletter_sections(d, P):
     """Each story: a short title and a paragraph or two, divided by a thin line."""
     out = ""
@@ -735,7 +785,7 @@ def render_message(b, subject, body, unsub_url="", button=None, preheader="", th
                f'font-weight:700;color:#FFFFFF">{ge.esc(b["gym"])}</div>')
         header = top + f'<div style="height:6px;line-height:6px;font-size:0;background:{acc}">&nbsp;</div>'
     if style == "newsletter":
-        paras = newsletter_body(d, P, acc) + paras + newsletter_sections(d, P)
+        paras = newsletter_body(d, P, acc) + paras + newsletter_offer(d, P, acc) + newsletter_sections(d, P)
         pic = gw._text(d.get("image_url"))
         if pic:
             header += (f'<img src="{ge.esc(pic)}" width="600" alt="" style="display:block;width:100%;'
@@ -891,6 +941,8 @@ def build_member_email(b, member, subject, body, button=None, design=None, unsub
         head = no_emoji(d.get("headline") or "")
         parts = [head] if head else []
         parts += [text] if text else []
+        if offer_lines(d.get("offer")):
+            parts.append("\n".join(offer_lines(d.get("offer"))))
         for sec in d.get("sections") or []:
             t, x = no_emoji(sec.get("title") or ""), no_emoji(sec.get("text") or "")
             if t or x:
