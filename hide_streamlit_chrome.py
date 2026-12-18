@@ -29,15 +29,29 @@ CSS = (
     '[data-testid="stAppSkeleton"],[data-testid="stSkeleton"]{display:none !important;}'
     "#gp-splash{position:fixed;inset:0;z-index:999999;background:#0B1020;display:flex;align-items:center;"
     "justify-content:center;transition:opacity .25s}"
-    "#gp-splash img{width:56px;height:56px;border-radius:14px;animation:gp-beat 1.4s ease-in-out infinite}"
-    "#gp-splash.plain img{display:none}"
-    "@keyframes gp-beat{0%,100%{transform:scale(1);opacity:.9}50%{transform:scale(1.06);opacity:1}}"
-    "@media (prefers-reduced-motion:reduce){#gp-splash img{animation:none}}"
+    # loading mark: five visit-strip dots that fill in lime one after another (reads as "loading", never as
+    # a broken picture)
+    "#gp-splash .gp-dots{display:flex;gap:10px}"
+    "#gp-splash .gp-dots i{width:10px;height:10px;border-radius:50%;border:1.5px solid #2A3550;box-sizing:border-box;"
+    "animation:gp-fill 1.5s ease-in-out infinite}"
+    "#gp-splash .gp-dots i:nth-child(2){animation-delay:.15s}#gp-splash .gp-dots i:nth-child(3){animation-delay:.3s}"
+    "#gp-splash .gp-dots i:nth-child(4){animation-delay:.45s}#gp-splash .gp-dots i:nth-child(5){animation-delay:.6s}"
+    "#gp-splash.plain .gp-dots{display:none}"
+    "@keyframes gp-fill{0%,15%{background:transparent;border-color:#2A3550}40%,70%{background:#B7F34A;border-color:#B7F34A}"
+    "100%{background:transparent;border-color:#2A3550}}"
+    "@media (prefers-reduced-motion:reduce){#gp-splash .gp-dots i{animation:none}}"
+    # blocks that only carry page styles take no room from the first moment (the framework hides them a moment
+    # later, which made the landing page appear 176px low on phones and then jump up)
+    '[data-testid="stElementContainer"]:has([data-testid="stMarkdownContainer"] > style:only-child)'
+    "{display:none !important}"
     # the page stays hidden behind the loading screen until its styles have arrived (no unstyled flash)
     'html:not(.gp-ready) [data-testid="stMain"]{visibility:hidden}'
     "html.gp-ready #gp-splash{opacity:0;pointer-events:none;visibility:hidden}"
     "</style>"
     '<meta name="theme-color" content="#0B1020">'
+    # the landing page's typeface starts downloading at once, behind the loading screen
+    '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
+    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap">'
 )
 BRAND = "GymPulse AI"
 # Loading screen shown from the first moment until the app draws: the GymPulse mark on the dark page.
@@ -46,8 +60,8 @@ BRAND = "GymPulse AI"
 # after 30 seconds whatever happens.
 SPLASH_MARK = 'id="gp-splash"'
 SPLASH = (
-    '<div id="gp-splash" aria-hidden="true"><img src="/gympulse-icon-v4-192.png" alt=""></div>'
-    "<script>(function(){var d=document,h=d.documentElement,s=d.getElementById('gp-splash'),t=0;"
+    '<div id="gp-splash" aria-hidden="true"><div class="gp-dots"><i></i><i></i><i></i><i></i><i></i></div></div>'
+    "<script>(function(){var d=document,h=d.documentElement,s=d.getElementById('gp-splash'),t=0,w=0,py=-1;"
     "function ready(){if(h.classList.contains('gp-ready'))return;h.classList.add('gp-ready');"
     "setTimeout(function(){if(s)s.remove()},400)}"
     "if(location.search&&s)s.className='plain';"
@@ -59,7 +73,11 @@ SPLASH = (
     # Homepage: stay behind the loading screen until the real landing page (.g5) is drawn. Revealing the
     # search-engine text (#gp-pre) early made visitors see an old page flash, then seconds of empty
     # navy while the app replaced it. Signed-in visitors on / get their workspace shortly after it draws.
-    "if(d.querySelector('.g5')){ready();return}"
+    # Once it is there, wait until it has stopped moving and its typeface has arrived (1.5 s at most), so it
+    # never shows low or in the wrong font and then jumps.
+    "var g=d.querySelector('.g5');if(g){if(!w){w=Date.now();(function settle(){var y=g.getBoundingClientRect().top,"
+    "f=d.fonts?[].slice.call(d.fonts).some(function(x){return /Instrument/.test(x.family)&&x.status=='loaded'}):1;"
+    "if((y==py&&f)||Date.now()-w>1500)return ready();py=y;setTimeout(settle,120)})()}return}"
     "if(!location.search){if(!t&&d.querySelector('.gp-css-ready')&&d.querySelector('[data-testid=\"stMain\"] "
     ":is(h1,h2,h3,button,input,img)'))t=setTimeout(ready,800);return}"
     "if(d.querySelector('.gp-css-ready')){ready();return}"
@@ -98,7 +116,9 @@ def apply(quiet=False):
         new = html
         import re as _re
         if CSS not in new:                                   # missing or an older version: put in the latest
-            new = _re.sub(r'<style id="gp-early-style">.*?</style><meta name="theme-color" content="#0B1020">', "",
+            new = _re.sub(r'<style id="gp-early-style">.*?</style><meta name="theme-color" content="#0B1020">'
+                          r'(<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>)?'
+                          r'(<link rel="stylesheet" href="https://fonts.googleapis.com/css2\?family=Instrument[^>]*>)?', "",
                           new, flags=_re.S)
             new = new.replace("</head>", CSS + "</head>", 1)
         if SPLASH not in new:                                # missing or an older version: put in the latest
