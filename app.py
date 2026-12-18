@@ -1168,7 +1168,7 @@ if st.query_params.get("pay") or st.query_params.get("pay_done") or st.query_par
         elif st.query_params.get("pay_done"):
             gmp.render_done(dict(st.query_params))
         else:
-            gmp.render_pay(st.query_params.get("pay"))
+            gmp.render_pay(st.query_params.get("pay"), st.query_params.get("o"))
     finally:
         gonb.done()
     st.stop()

@@ -75,6 +75,22 @@ def design(label, headline, picture_url, stories, gym, first="there", offer=None
     return d
 
 
+def member_links_ready(supabase, gym_id):
+    """Each member can get their own offer payment link: the gym takes online payments and links can be signed."""
+    try:
+        import gympulse_memberpay as gmp
+        gmp._secret()
+        return bool(gmp.gym_account(supabase, gym_id))
+    except Exception:
+        return False
+
+
+def member_button(button, offer, member_id, ref):
+    """The button for one member: their own payment page with the offer price signed into it."""
+    import gympulse_memberpay as gmp
+    return (button[0], gmp.offer_url(member_id, offer["plan"], offer["now"], offer["last_day"], ref))
+
+
 def drafts(month, year, owner):
     """Starting points the owner can pick and then edit. Generic wording, no prices filled in."""
     sign = f"See you at the gym,\n{owner}"
@@ -88,7 +104,8 @@ def drafts(month, year, owner):
             "nl_headline": "Renew now and pay less", "nl_intro":
                 "Hi {first},\n\nFor a short time, members who renew get a lower price on their plan. "
                 "The details are below.",
-            "nl_n": 1, "nl_offer": True, "nl_otitle": "3-month membership", "nl_btn": "Renew now",
+            "nl_n": 1, "nl_offer": True, "nl_otitle": "3-month membership", "nl_oplan": "Quarterly",
+            "nl_btn": "Renew now",
             "nl_sign": sign, "stories": [("How to renew", "Tap the button below, or pay at the front desk "
                                           "and tell us you saw this email.")]},
         "Season's greeting": {
@@ -279,6 +296,9 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
         if st.toggle("Add an offer", key="nl_offer",
                      help="A box with the offer price, the usual price, what members save and when it ends."):
             offer_title = st.text_input("What's on offer", key="nl_otitle", placeholder="e.g. 3-month membership")
+            st.session_state.setdefault("nl_oplan", "Quarterly")
+            offer_plan = st.selectbox("Plan it renews", gw.PLANS, key="nl_oplan",
+                                      help="Members who pay at the offer price get this plan.")
             o1, o2 = st.columns(2)
             was = o1.number_input("Usual price (₦)", 0, 10_000_000, step=1000, key="nl_owas")
             now = o2.number_input("Offer price (₦)", 0, 10_000_000, step=1000, key="nl_onow")
@@ -287,7 +307,7 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
             if now and was and now >= was:
                 st.caption("The offer price is the same as or higher than the usual price, so no saving is shown.")
             if now:
-                offer = {"title": offer_title, "was": was, "now": now,
+                offer = {"title": offer_title, "was": was, "now": now, "plan": offer_plan, "last_day": until,
                          "until": f"{until.day} {until.strftime('%B %Y')}"}
             else:
                 st.caption("Add the offer price to show the box.")
@@ -298,13 +318,27 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
             t = st.text_input(f"Story {i + 1} title", key=f"nl_t{i}")
             x = st.text_area(f"Story {i + 1}", key=f"nl_x{i}", height=110)
             stories.append({"title": t, "text": x})
-        c1, c2 = st.columns(2)
-        btn_label = c1.text_input("Button text (optional)", key="nl_btn", placeholder="e.g. Book a class")
-        btn_url = c2.text_input("Button link", key="nl_url", placeholder="https://")
+        own_links = offer is not None and member_links_ready(supabase, gym_id)
+        if own_links:
+            btn_label = st.text_input("Button text", key="nl_btn", placeholder="Renew now")
+            st.caption(f"The button opens each member's own payment page at ₦{offer['now']:,.0f} for the "
+                       f"{gw.plan_phrase(offer['plan'])} plan, until {offer['until']}. When they pay, their "
+                       "membership is renewed automatically. Each member can use the offer once.")
+            btn_url = ""
+        else:
+            c1, c2 = st.columns(2)
+            btn_label = c1.text_input("Button text (optional)", key="nl_btn", placeholder="e.g. Book a class")
+            btn_url = c2.text_input("Button link", key="nl_url", placeholder="https://")
+            if offer is not None:
+                st.caption("To give each member their own payment link at the offer price, switch on online "
+                           "payments in Payments first.")
         signoff = st.text_area("Sign-off", key="nl_sign", height=80)
-    button = (btn_label.strip(), btn_url.strip()) if btn_label.strip() and btn_url.strip().startswith("http") else None
-    if btn_label.strip() and not button:
-        left.caption("Add a link starting with https:// to show the button.")
+    if own_links:
+        button = ((btn_label.strip() or "Renew now"), gw.APP_URL)
+    else:
+        button = (btn_label.strip(), btn_url.strip()) if btn_label.strip() and btn_url.strip().startswith("http") else None
+        if btn_label.strip() and not button:
+            left.caption("Add a link starting with https:// to show the button.")
 
     with right:
         sample = roster.iloc[0]
@@ -386,7 +420,8 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
             nd = design(label, headline, picture_url, stories, gym, f, offer)
             nd["signoff"] = _fill(signoff, f, gym)
             items.append({"member": m, "subject": _fill(subject, f, gym), "body": _fill(intro, f, gym),
-                          "button": button, "design": nd,
+                          "button": member_button(button, offer, m.get("id"), saved["id"]) if own_links else button,
+                          "design": nd,
                           "key": comms.idempotency_key("newsletter", saved["id"], m.get("id"), "email")})
         try:
             queued = comms.queue_emails(supabase, gym_id, items, category="marketing", purpose=PURPOSE,
