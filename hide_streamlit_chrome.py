@@ -42,7 +42,8 @@ CSS = (
 BRAND = "GymPulse AI"
 # Loading screen shown from the first moment until the app draws: the GymPulse mark on the dark page.
 # On gym links (anything with ?…, e.g. member portals) it stays plain, without our logo; search
-# engines never see it; and it removes itself after 30 seconds whatever happens.
+# engines never see it (they read the homepage text in #root underneath); and it removes itself
+# after 30 seconds whatever happens.
 SPLASH_MARK = 'id="gp-splash"'
 SPLASH = (
     '<div id="gp-splash" aria-hidden="true"><img src="/gympulse-icon-v4-192.png" alt=""></div>'
@@ -55,9 +56,12 @@ SPLASH = (
     # first real content on pages without them; 30 s at most whatever happens. A page that marks itself
     # .gp-hold (a form still being built) stays hidden until it adds .gp-done.
     "function check(){if(d.querySelector('.gp-hold')&&!d.querySelector('.gp-done'))return;"
-    # On the public homepage, reveal the pre-rendered first paint immediately instead of
-    # making visitors wait behind the logo while Streamlit boots. Other routes retain the splash.
-    "if(!location.search&&d.querySelector('#gp-pre')){ready();return}"
+    # Homepage: stay behind the loading screen until the real landing page (.g5) is drawn. Revealing the
+    # search-engine text (#gp-pre) early made visitors see an old page flash, then seconds of empty
+    # navy while the app replaced it. Signed-in visitors on / get their workspace shortly after it draws.
+    "if(d.querySelector('.g5')){ready();return}"
+    "if(!location.search){if(!t&&d.querySelector('.gp-css-ready')&&d.querySelector('[data-testid=\"stMain\"] "
+    ":is(h1,h2,h3,button,input,img)'))t=setTimeout(ready,800);return}"
     "if(d.querySelector('.gp-css-ready')){ready();return}"
     "if(!t&&d.querySelector('[data-testid=\"stMain\"] :is(h1,h2,h3,button,input,img)'))t=setTimeout(ready,1500)}"
     "new MutationObserver(check).observe(h,{childList:true,subtree:true});setTimeout(ready,30000)})()</script>"
