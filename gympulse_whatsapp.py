@@ -50,12 +50,13 @@ TEMPLATES = {
         "example": ["Ada", "monthly", "Demo Fitness Lagos", "ends today"],
         "buttons": [],
         "url_button": {"text": "Renew now", "base": "https://usegympulseai.com/?pay=",
-                       "example": "00000000-0000-0000-0000-000000000000.01234567890123456789"},
+                       "example": "https://usegympulseai.com/?pay=00000000-0000-0000-0000-000000000000.01234567890123456789"},
     },
     "gp_renewal_payment_failed": {
         "category": "UTILITY",
         "body": "Hi {{1}}, we couldn't complete your automatic membership renewal ({{2}}). No renewal has been "
-                "applied. Use this secure link to renew manually or update your payment method: {{3}}",
+                "applied. Renew manually or update your payment method with this secure link: {{3}} "
+                "If you need help, reply to this message.",
         "example": ["Ada", "card declined", "https://usegympulseai.com/?pay=..."],
         "buttons": [],
     },
@@ -101,6 +102,25 @@ TEMPLATES = {
                 "to {{5}}. Keep this message as your receipt.",
         "example": ["Ada", "Demo Fitness Lagos", "₦25,000", "your Monthly plan", "28 December 2026"],
         "buttons": [],
+    },
+    "gp_part_due": {                         # a part of a plan paid in parts, due today, with no saved card
+        "category": "UTILITY",
+        "body": "Hi {{1}}, part {{2}} of your {{3}} plan at {{4}} is due today: {{5}}. Tap Pay now below to pay "
+                "it securely. To stop these reminders, tick 'Pay each part automatically' when you pay.",
+        "example": ["Ada", "3 of 12", "yearly", "Demo Fitness Lagos", "₦27,500"],
+        "buttons": [],
+        "url_button": {"text": "Pay now", "base": "https://usegympulseai.com/?pay=",
+                       "example": "https://usegympulseai.com/?pay=00000000-0000-0000-0000-000000000000.01234567890123456789"},
+    },
+    "gp_bring_back_offer": {                 # bring-back offers (gympulse_ladder.py), sent by the gym
+        "category": "MARKETING",
+        "body": "Hi {{1}}, {{2}} would love to see you back. {{3}} Tap below to see your offer and pay securely. "
+                "Reply STOP if you'd rather not get offers.",
+        "example": ["Ada", "Demo Fitness Lagos",
+                    "You can keep your yearly plan and pay ₦27,500 a month instead of ₦330,000 at once."],
+        "buttons": [],
+        "url_button": {"text": "See my offer", "base": "https://usegympulseai.com/?pay=",
+                       "example": "https://usegympulseai.com/?pay=00000000-0000-0000-0000-000000000000.01234567890123456789"},
     },
     "gp_owner_morning": {                    # the 7am brief to owners who switched it on (gympulse_brief.py)
         "category": "UTILITY",

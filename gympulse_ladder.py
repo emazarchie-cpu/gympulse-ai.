@@ -9,8 +9,9 @@ suggests the next offer, one step at a time, cheapest for the gym first:
   2. The same offer again, up to the number of tries the gym chooses, as many days apart as it chooses.
   3. Only then a discount on the same plan, and at most once per member in 12 months.
 
-The ladder stops as soon as the member pays (won) or comes back in (back). The gym approves every message:
-GymPulse suggests, staff tap Send (email) or open WhatsApp with the message written.
+The ladder stops as soon as the member pays (won) or comes back in (back). Staff send each offer from the
+Action Centre, or the gym switches on automatic sending and the morning job (scripts/send_auto_messages.py)
+sends what's due: WhatsApp (template gp_bring_back_offer, once Meta approves it) or email.
 
 Settings: the owner's profile settings["offer_ladder"]. Database: sql/phase79_offer_ladder.sql.
 """
@@ -21,8 +22,10 @@ import streamlit as st
 
 import gympulse_workspaces as gw
 
-DEFAULTS = {"on": False, "tries": 3, "gap_days": 7, "split": "month", "discount_type": "percent",
+DEFAULTS = {"on": False, "auto": False, "tries": 3, "gap_days": 7, "split": "month", "discount_type": "percent",
             "discount": 15, "lapsed_days": 90}
+AUTO_DAILY_CAP = 50                # automatic sending: at most this many offers per gym per morning
+WA_TEMPLATE = "gp_bring_back_offer"
 TABLE = "offer_ladder"
 PURPOSE = "Bring-back offer"
 DISCOUNT_EVERY_DAYS = 365          # one discount per member in 12 months
@@ -254,6 +257,22 @@ def message(r, step, c, gym, today, links=True):
     return subject, body, button, design, wa
 
 
+def wa_line(r, step, c, today):
+    """The offer in one sentence, for the WhatsApp template (no line breaks allowed)."""
+    kind = step[0]
+    plan, full = plan_of(r), full_price(r)
+    phrase = gw.plan_phrase(plan)
+    if kind == "parts":
+        every, parts = split(plan, c["split"])
+        each = "a week" if every == "week" else "a month"
+        return (f"You can keep your {phrase} plan and pay {_naira(round(full / parts))} {each} "
+                f"instead of {_naira(full)} at once.")
+    if kind == "reminder":
+        return f"Your {phrase} plan is {_naira(full)}, and you can start again whenever suits you."
+    until = today + timedelta(days=max(int(c["gap_days"]), 3))
+    return f"Here's {_naira(full - discounted(c, full))} off your {phrase} plan, until {until:%-d %B}."
+
+
 def record(supabase, gym_id, r, row, reason, step, today):
     """Save that this step was sent."""
     kind, n = step
@@ -300,6 +319,107 @@ def in_parts(supabase, gym_id):
         return set()
 
 
+def send_whatsapp(supabase, gym_id, r, step, c, gym, today, subject, body, button, key):
+    """Queue the offer on WhatsApp (the email goes instead if WhatsApp can't deliver)."""
+    import gympulse_communications as comms
+    import gympulse_memberpay as gmp
+    return comms.queue_whatsapp_template(
+        supabase, gym_id, r, WA_TEMPLATE, [_first(r), gym, wa_line(r, step, c, today)], category="marketing",
+        purpose=PURPOSE, key=key, url_suffix=gmp.wa_suffix(button[1] if button else gmp.pay_url(r["id"])),
+        subject=subject, body=body)
+
+
+def wa_ready(supabase, gym_id, profile, statuses=None):
+    """True when offers can go on WhatsApp: connected, template approved, gym allows WhatsApp, allowance left."""
+    try:
+        import gympulse_whatsapp as gwa
+        if not gwa.ready() or gwa.wa_settings(profile)["mode"] == "email":
+            return False
+        statuses = statuses if statuses is not None else gwa.template_statuses()
+        if (statuses or {}).get(WA_TEMPLATE) != "APPROVED":
+            return False
+        import gympulse_billing as gbill
+        allow = gbill.wa_allowance(supabase, gym_id)
+        used = gwa.month_usage(supabase, gym_id)
+        return allow["wa_promo"] - used["marketing"] > 0
+    except Exception:
+        return False
+
+
+def headless_roster(sc, gym_id):
+    """Members for the morning job, without the risk model: plan, price, plan end, last visit."""
+    import gympulse_grow as gg
+    members, start = [], 0
+    while True:
+        rows = (sc.table("members").select("id, full_name, email, phone, membership_end, archived, whatsapp_opt_out")
+                .eq("gym_id", gym_id).eq("archived", False).range(start, start + 999).execute().data or [])
+        members += rows
+        if len(rows) < 1000:
+            break
+        start += 1000
+    if not members:
+        return pd.DataFrame()
+    act, start = {}, 0
+    while True:
+        rows = (sc.table("member_activity").select("member_id, membership_type, monthly_fee, days_since_last_visit")
+                .eq("gym_id", gym_id).range(start, start + 999).execute().data or [])
+        act.update({str(a["member_id"]): a for a in rows})
+        if len(rows) < 1000:
+            break
+        start += 1000
+    try:
+        ck = gg._checkins(sc, gym_id, 120)
+        last = ck.groupby("member_id")["day"].max() if len(ck) else pd.Series(dtype="datetime64[ns]")
+    except Exception:
+        last = pd.Series(dtype="datetime64[ns]")
+    today = gw.today_local()
+    out = []
+    for m in members:
+        a = act.get(str(m["id"]), {})
+        r = {**m, "membership_type": a.get("membership_type"), "monthly_fee": a.get("monthly_fee"),
+             "days_since_last_visit": a.get("days_since_last_visit")}
+        if m["id"] in last.index:
+            r["days_since_last_visit"] = (today - pd.Timestamp(last[m["id"]]).date()).days
+        out.append(r)
+    return pd.DataFrame(out)
+
+
+def run_auto(sc, gym_id, profile, dry_run=False, log=print, statuses=None):
+    """The morning job for one gym: settle ladders, then send every offer due today. Returns how many."""
+    import gympulse_campaigns as gcamp
+    c = cfg(profile)
+    if not (c["on"] and c["auto"]):
+        return 0
+    today = gw.today_local()
+    gym = gw._text((profile or {}).get("business_name"), "our gym")
+    roster = headless_roster(sc, gym_id)
+    rows = settle(sc, roster, load(sc, gym_id), c, today)
+    todo = [d for d in due(roster, rows, c, today, in_parts(sc, gym_id)) if d[2] != "at_risk"]
+    links = _links_ready(sc, gym_id)
+    wa = wa_ready(sc, gym_id, profile, statuses)
+    sent = 0
+    for r, row, why, step in todo:
+        if sent >= AUTO_DAILY_CAP:
+            break
+        on_wa = wa and not r.get("whatsapp_opt_out") and bool(gw.whatsapp_digits(r.get("phone")))
+        if not (on_wa or gcamp.deliverable(r.get("email"))):
+            continue
+        if dry_run:
+            log(f"  would send {r.get('full_name')}: {step[0]} {step[1]} by {'WhatsApp' if on_wa else 'email'}")
+            sent += 1
+            continue
+        subject, body, button, design, _ = message(r, step, c, gym, today, links)
+        saved = record(sc, gym_id, r, row, why, step, today)
+        key = f"ladder-{saved.get('id')}-{step[0]}-{step[1]}"
+        if on_wa:
+            send_whatsapp(sc, gym_id, r, step, c, gym, today, subject, body, button, key)
+        else:
+            send_email(sc, gym_id, [{"member": r, "subject": subject, "body": body, "button": button,
+                                     "design": {**design, "signoff": f"See you soon,\n{gym}"}, "key": key}])
+        sent += 1
+    return sent
+
+
 def send_email(supabase, gym_id, items):
     import gympulse_communications as comms
     return comms.queue_emails(supabase, gym_id, items, category="marketing", purpose=PURPOSE)
@@ -332,6 +452,10 @@ def render_settings(supabase, prof, c):
     import gympulse_grow as gg
     with st.form("ladder_form", border=False):
         on = st.toggle("Suggest bring-back offers", value=bool(c["on"]))
+        auto = st.toggle("Send them automatically every morning", value=bool(c["auto"]),
+                         help="Offers for members whose plan ended, and members who said it's too expensive, go "
+                              "out by themselves at about 8:30am. At-risk members stay here for you to send. "
+                              f"At most {AUTO_DAILY_CAP} a day.")
         a, b = st.columns(2)
         tries = a.number_input("Times to offer parts before a discount", 1, 4, int(c["tries"]))
         gap = b.number_input("Days between offers", 3, 30, int(c["gap_days"]))
@@ -353,7 +477,7 @@ def render_settings(supabase, prof, c):
                 st.error("Keep a percent discount at 50% or less.")
                 return
             gg._save_settings(supabase, (prof or {}).get("id"), {"offer_ladder": {
-                "on": bool(on), "tries": int(tries), "gap_days": int(gap), "split": sp,
+                "on": bool(on), "auto": bool(auto), "tries": int(tries), "gap_days": int(gap), "split": sp,
                 "discount_type": dtype, "discount": int(dval), "lapsed_days": int(lapsed)}},
                 "Bring-back offers saved.")
             st.rerun()
@@ -377,12 +501,21 @@ def render(supabase, gym_id, roster):
     rows = settle(supabase, roster, rows, c, today)
     todo = due(roster, rows, c, today, in_parts(supabase, gym_id))
     links = _links_ready(supabase, gym_id)
+    import time
+    cached = st.session_state.get("ladder_wa")                 # Meta's template list, read at most every 10 min
+    if not cached or time.time() - cached[0] > 600:
+        cached = (time.time(), wa_ready(supabase, gym_id, prof))
+        st.session_state["ladder_wa"] = cached
+    wa_api = cached[1]
     flash = st.session_state.pop("ladder_flash", None)
     if flash:
         st.success(flash)
     if not links:
         st.caption("Online payments aren't switched on, so offers ask members to reply or pay at the front desk. "
                    "Switch on online payments in Payments to send each member their own payment link.")
+    if c["auto"]:
+        st.caption("Sending automatically every morning. Members at risk with a renewal soon stay here for you to "
+                   "send, and you can send any offer early.")
     if not todo:
         st.caption("No offers due today.")
     for r, row, why, step in todo[:8]:
@@ -409,7 +542,14 @@ def render(supabase, gym_id, roster):
                 st.session_state["ladder_flash"] = f"Offer queued for {_first(r)}."
                 st.rerun()
             digits = gw.whatsapp_digits(r.get("phone"))
-            if digits:
+            if digits and wa_api and not r.get("whatsapp_opt_out"):
+                if b[1].button("Send WhatsApp", key=f"ld_wa_{r['id']}", use_container_width=True):
+                    saved = record(supabase, gym_id, r, row, why, step, today)
+                    send_whatsapp(supabase, gym_id, r, step, c, gym, today, subject, body, button,
+                                  f"ladder-{saved.get('id')}-{step[0]}-{step[1]}")
+                    st.session_state["ladder_flash"] = f"Offer sent to {_first(r)} on WhatsApp."
+                    st.rerun()
+            elif digits:
                 from urllib.parse import quote
                 b[1].link_button("WhatsApp", f"https://wa.me/{digits}?text={quote(wa)}", use_container_width=True)
                 if b[2].button("Sent on WhatsApp", key=f"ld_w_{r['id']}", use_container_width=True):

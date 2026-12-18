@@ -30,6 +30,34 @@ def _tag_latest_outgoing(sc, member_id, ref):
         logging.exception("Could not tag renewal message for %s", member_id)
 
 
+def send_part_due(sc, gym_id, member, part, first, biz, ref, today_iso):
+    """Part n of a plan paid in parts is due today and no card pays it: WhatsApp (email if WhatsApp can't),
+    with a tip to tick automatic payment so these reminders stop. Returns True if queued."""
+    import gympulse_communications as comms
+    import gympulse_parts as gpp
+    mid = member["id"]
+    n, amount = int(part["paid_parts"]) + 1, gpp.next_amount(part)
+    phrase = gw.plan_phrase(part["plan"])
+    link = gmp.pay_url(mid)
+    subject = f"Part {n} of your {phrase} plan is due today"
+    body = (f"Hi {first}, part {n} of {part['parts']} of your {phrase} plan at {biz} is due today: "
+            f"₦{amount:,.0f}. Pay it securely here: {link}\n\nTip: tick 'Pay each part automatically' "
+            "when you pay, and each part is paid on its due day with no more reminders.")
+    key = comms.idempotency_key("part-due", mid, today_iso)
+    if not member.get("whatsapp_opt_out") and gwa.ready() and gwa.to_digits(member.get("phone")):
+        comms.queue_whatsapp_template(
+            sc, gym_id, member, "gp_part_due",
+            [first, f"{n} of {part['parts']}", phrase, biz, f"₦{amount:,.0f}"],
+            category="operational", purpose="Part payment due today", key=key,
+            url_suffix=gmp.wa_suffix(link), subject=subject, body=body, meta={"source_ref": ref})
+        return True
+    if member.get("email"):
+        comms.queue_email(sc, gym_id, member, subject, body, category="operational",
+                          purpose="Part payment due today", key=key)
+        return True
+    return False
+
+
 def automate_daily_expiry_payouts(dry_run=False):
     sc = gbill._service()
     if not sc:
@@ -99,6 +127,14 @@ def automate_daily_expiry_payouts(dry_run=False):
                 sent += 1
                 continue
             first = (str(member.get("full_name") or "there").split() or ["there"])[0]
+            import gympulse_parts as gpp
+            part = gpp.active_plan(sc, mid)
+            if part:                                    # paying in parts: one message on the day, about the part
+                if send_part_due(sc, gym_id, member, part, first, biz, ref, today_iso):
+                    sent += 1
+                else:
+                    skipped += 1
+                continue
             link = gmp.pay_url(mid)
             email_body = (f"Hi {first}, your membership at {biz} ends today. "
                           f"Renew securely through Paystack here: {link} "
