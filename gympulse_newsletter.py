@@ -64,11 +64,51 @@ def reach(supabase, gym_id, members):
     return sendable, len(members) - len(with_email), len(with_email) - len(sendable)
 
 
-def design(label, headline, picture_url, stories, gym, first="there"):
-    return {"style": "newsletter", "label": _fill(label, first, gym), "headline": _fill(headline, first, gym),
-            "image_url": picture_url or "",
-            "sections": [{"title": _fill(s["title"], first, gym), "text": _fill(s["text"], first, gym)}
-                         for s in stories if (s.get("title") or "").strip() or (s.get("text") or "").strip()]}
+def design(label, headline, picture_url, stories, gym, first="there", offer=None):
+    d = {"style": "newsletter", "label": _fill(label, first, gym), "headline": _fill(headline, first, gym),
+         "image_url": picture_url or "",
+         "sections": [{"title": _fill(s["title"], first, gym), "text": _fill(s["text"], first, gym)}
+                      for s in stories if (s.get("title") or "").strip() or (s.get("text") or "").strip()]}
+    if offer and float(offer.get("now") or 0) > 0:
+        d["offer"] = {"title": _fill(offer.get("title") or "", first, gym), "was": float(offer.get("was") or 0),
+                      "now": float(offer["now"]), "until": offer.get("until") or ""}
+    return d
+
+
+def drafts(month, year, owner):
+    """Starting points the owner can pick and then edit. Generic wording, no prices filled in."""
+    sign = f"See you at the gym,\n{owner}"
+    return {
+        "Monthly news": {
+            "nl_subject": f"{month} at {{gym}}", "nl_label": f"{month} news", "nl_headline": "",
+            "nl_intro": "Hi {first},\n\n", "nl_n": 2, "nl_offer": False, "nl_btn": "", "nl_sign": sign,
+            "stories": [("", ""), ("", "")]},
+        "Renewal offer": {
+            "nl_subject": "{first}, renew before the offer ends", "nl_label": "Members' offer",
+            "nl_headline": "Renew now and pay less", "nl_intro":
+                "Hi {first},\n\nFor a short time, members who renew get a lower price on their plan. "
+                "The details are below.",
+            "nl_n": 1, "nl_offer": True, "nl_otitle": "3-month membership", "nl_btn": "Renew now",
+            "nl_sign": sign, "stories": [("How to renew", "Tap the button below, or pay at the front desk "
+                                          "and tell us you saw this email.")]},
+        "Season's greeting": {
+            "nl_subject": f"Thank you for {year}, {{first}}", "nl_label": "From all of us",
+            "nl_headline": f"Thank you for training with us in {year}",
+            "nl_intro": "Hi {first},\n\nEvery visit this year mattered to us. Thank you for choosing {gym}.",
+            "nl_n": 1, "nl_offer": False, "nl_btn": "", "nl_sign": sign,
+            "stories": [("Holiday opening hours", "Write your opening hours for the holidays here.")]},
+    }
+
+
+def _apply_draft(options):
+    pick = options.get(st.session_state.get("nl_start"))
+    if not pick:
+        return
+    for k, v in pick.items():
+        if k != "stories":
+            st.session_state[k] = v
+    for i, (t, x) in enumerate(pick["stories"]):
+        st.session_state[f"nl_t{i}"], st.session_state[f"nl_x{i}"] = t, x
 
 
 def _picture(data):
@@ -202,7 +242,7 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
     import gympulse_smart_comms as smart
 
     gw.intro("Newsletter", ":material/newspaper:",
-             "One email to all your members: what's new, timetable changes, a member's story. "
+             "One email to your members: what's new, a renewal offer, a season's greeting. "
              "It sends in the background, so you can close this page once it's queued.")
     flash = st.session_state.pop("nl_flash", None)
     if flash:
@@ -214,11 +254,19 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
     gym = b.get("gym") or gym_name
     month = datetime.now(gw.APP_TZ).strftime("%B")
 
+    owner = b.get('owner') or b.get('sender_name') or gym
+    options = drafts(month, datetime.now(gw.APP_TZ).year, owner)
+    for k, v in options["Monthly news"].items():
+        if k != "stories":
+            st.session_state.setdefault(k, v)
+
     left, right = st.columns([1, 1], gap="large")
     with left:
-        subject = st.text_input("Subject", f"{month} at {{gym}}", key="nl_subject",
+        st.selectbox("Start from", list(options), key="nl_start", on_change=_apply_draft, args=(options,),
+                     help="Fills in the email so you only change the details. Your own words replace the draft.")
+        subject = st.text_input("Subject", key="nl_subject",
                                 help="{first} becomes each member's first name and {gym} your gym's name.")
-        label = st.text_input("Small line above the headline (optional)", f"{month} news", key="nl_label")
+        label = st.text_input("Small line above the headline (optional)", key="nl_label")
         headline = st.text_input("Headline", key="nl_headline",
                                  placeholder="e.g. New 6am class from January")
         up = st.file_uploader("Picture (optional)", type=["jpg", "jpeg", "png", "webp"], key="nl_pic",
@@ -226,8 +274,24 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
         pic_bytes, pic_uri = _picture(up.getvalue()) if up else (None, "")
         if up and not pic_bytes:
             st.warning("That picture couldn't be read. Try a JPG or PNG.")
-        intro = st.text_area("Opening", "Hi {first},\n\n", key="nl_intro", height=120)
-        n = st.number_input("Stories", 0, MAX_STORIES, 2, key="nl_n",
+        intro = st.text_area("Opening", key="nl_intro", height=120)
+        offer = None
+        if st.toggle("Add an offer", key="nl_offer",
+                     help="A box with the offer price, the usual price, what members save and when it ends."):
+            offer_title = st.text_input("What's on offer", key="nl_otitle", placeholder="e.g. 3-month membership")
+            o1, o2 = st.columns(2)
+            was = o1.number_input("Usual price (₦)", 0, 10_000_000, step=1000, key="nl_owas")
+            now = o2.number_input("Offer price (₦)", 0, 10_000_000, step=1000, key="nl_onow")
+            until = st.date_input("Offer ends", gw.today_local() + timedelta(days=14),
+                                  min_value=gw.today_local(), key="nl_ountil")
+            if now and was and now >= was:
+                st.caption("The offer price is the same as or higher than the usual price, so no saving is shown.")
+            if now:
+                offer = {"title": offer_title, "was": was, "now": now,
+                         "until": f"{until.day} {until.strftime('%B %Y')}"}
+            else:
+                st.caption("Add the offer price to show the box.")
+        n = st.number_input("Stories", 0, MAX_STORIES, key="nl_n",
                             help="Short pieces of news, each with a title.")
         stories = []
         for i in range(int(n)):
@@ -237,8 +301,7 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
         c1, c2 = st.columns(2)
         btn_label = c1.text_input("Button text (optional)", key="nl_btn", placeholder="e.g. Book a class")
         btn_url = c2.text_input("Button link", key="nl_url", placeholder="https://")
-        signoff = st.text_area("Sign-off", f"See you at the gym,\n{b.get('owner') or b.get('sender_name') or gym}",
-                               key="nl_sign", height=80)
+        signoff = st.text_area("Sign-off", key="nl_sign", height=80)
     button = (btn_label.strip(), btn_url.strip()) if btn_label.strip() and btn_url.strip().startswith("http") else None
     if btn_label.strip() and not button:
         left.caption("Add a link starting with https:// to show the button.")
@@ -246,7 +309,7 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
     with right:
         sample = roster.iloc[0]
         first = _first(sample)
-        d = design(label, headline, pic_uri, stories, gym, first)
+        d = design(label, headline, pic_uri, stories, gym, first, offer)
         d["signoff"] = signoff
         st.caption(f"Preview, as {first} will see it")
         components.html(gcamp.render_message(b, _fill(subject, first, gym), _fill(intro, first, gym), "#",
@@ -277,7 +340,7 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
     owner_email = gw._text((st.session_state.get("auth_user") or {}).get("email"))
     t1, t2 = st.columns([1, 2])
     if owner_email and gcamp.ready() and t1.button("Email me a test", key="nl_test", use_container_width=True):
-        test = design(label, headline, "", stories, gym, first)
+        test = design(label, headline, "", stories, gym, first, offer)
         test["signoff"] = signoff
         if pic_bytes:
             test["image_url"] = gcamp.upload_asset(supabase, gym_id, f"newsletters/test-{uuid.uuid4().hex[:8]}.jpg",
@@ -320,7 +383,7 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
         for _, r in sendable.iterrows():
             m = r.to_dict()
             f = _first(m)
-            nd = design(label, headline, picture_url, stories, gym, f)
+            nd = design(label, headline, picture_url, stories, gym, f, offer)
             nd["signoff"] = _fill(signoff, f, gym)
             items.append({"member": m, "subject": _fill(subject, f, gym), "body": _fill(intro, f, gym),
                           "button": button, "design": nd,

@@ -1629,6 +1629,7 @@ html body .stApp.stApp [data-testid="stMarkdownContainer"] .g5-top a.g5-btn { pa
 .g5-h1 { font-weight:500; font-size:clamp(46px,7.6vw,104px); line-height:.98; letter-spacing:-.045em; max-width:11ch; color:var(--g5-text); }
 .g5 p.g5-lead { margin-top:28px !important; font-size:20px; line-height:1.55; color:var(--g5-soft); max-width:34ch; }
 .g5-acts { margin-top:34px; display:flex; gap:26px; align-items:center; flex-wrap:wrap; }
+.g5 .g5-note { color:var(--g5-soft); font-size:15px; line-height:1.4; }
 .g5-month { margin-top:84px; }
 .g5-mhead { display:flex; justify-content:space-between; align-items:baseline; font-size:15px; color:var(--g5-soft); margin-bottom:22px; }
 .g5-mhead b { color:var(--g5-text); font-weight:600; font-size:18px; margin-right:10px; }
@@ -1856,12 +1857,12 @@ def landing3_top(lockup_uri):
     <div class="g5">
       <div class="g5-top"><a href="/" target="_self"><img src="{lockup_uri}" alt="GYMPULSE AI"></a>
         <nav aria-label="Account"><a class="g5-link" href="#get-started" target="_self">Sign in</a>
-          <a class="g5-btn" href="?start=1" target="_self">Start free trial</a></nav></div>
+          <a class="g5-btn" href="?start=1" target="_self">Book a set-up call</a></nav></div>
       <div class="g5-hero">
         <div class="g5-h1" role="heading" aria-level="1">Members don't cancel. They stop coming.</div>
         <p class="g5-lead">GYMPULSE AI runs the door, payments and renewals, and tells you who to call before they're gone.</p>
-        <div class="g5-acts"><a class="g5-btn" href="?start=1" target="_self">Start your free trial</a>
-          <a class="g5-link" href="?demo=book" target="_self">Book a demo</a></div>
+        <div class="g5-acts"><a class="g5-btn" href="?start=1" target="_self">Book your set-up call</a>
+          <span class="g5-note">15 minutes with us, then your 30 free days start.</span></div>
         <div class="g5-month" role="img" aria-label="Aisha trained every two days, stopped after 17 November, was flagged on 24 November, got a call on the 25th and came back on the 26th.">
           <div class="g5-mhead"><span><b>Aisha Adebayo</b>November</span><span>30 days</span></div>
           {_g5_dots("101101010101011010000000fc1011")}
@@ -1989,8 +1990,8 @@ def landing3_end(lockup_uri=""):
         {_g5_dots("0" * 30)}
         <div class="g5-axis"><span>Today</span><span>Day 30</span></div>
         <p class="g5-lead">30 days free, every feature, no card.</p>
-        <div class="g5-acts"><a class="g5-btn" href="?start=1" target="_self">Start your free trial</a>
-          <a class="g5-link" href="?demo=book" target="_self">Book a demo</a></div>
+        <div class="g5-acts"><a class="g5-btn" href="?start=1" target="_self">Book your set-up call</a>
+          <span class="g5-note">15 minutes with us, then your 30 free days start.</span></div>
       </div>
       <footer class="g5-foot">{logo}
         <nav aria-label="Footer"><a href="#pricing" target="_self">Pricing</a>

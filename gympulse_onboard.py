@@ -366,7 +366,7 @@ def _render_start(supabase):
         done = st.session_state.get("start_done")
         if done:
             gw._md('<div class="st-eyebrow">You\'re in</div>'
-                   f'<div class="st-title">Your demo is booked, {gw._esc(done["first"])}.</div>'
+                   f'<div class="st-title">Your set-up call is booked, {gw._esc(done["first"])}.</div>'
                    + (f'<div class="st-when">{gw._esc(done["when"])}, Lagos time</div>' if done.get("when") else "")
                    + '<div class="st-sub">We\'ve emailed you the details. Open the confirmation link in that email '
                      '(check spam), then sign in. On the call we set up your gym together, and your 30 free days '
@@ -374,7 +374,7 @@ def _render_start(supabase):
             st.link_button("Go to sign in", "./", type="primary", use_container_width=True)
             return
         gw._md('<div class="st-eyebrow">Get started</div>'
-               '<div class="st-title">Book your demo</div>'
+               '<div class="st-title">Book your set-up call</div>'
                f'<div class="st-sub">A {gb.config()["length"]}-minute call to show you around and set up your gym together. Your 30 free '
                'days start after the call. A few quick questions first, so we can make the call about your gym.</div>')
         slots, cfg = slot_options(supabase)
@@ -413,7 +413,7 @@ def _render_start(supabase):
                                 help="If someone from GymPulse AI introduced you, enter their code.")
             agree = st.checkbox("I agree to the Terms of Service, Privacy Policy and Data Processing Agreement")
             consent = st.checkbox(gl.CONSENT_TEXT)
-            go = st.form_submit_button("Book my demo", type="primary", use_container_width=True)
+            go = st.form_submit_button("Book my set-up call", type="primary", use_container_width=True)
         st.caption("Already have an account? Sign in on the main page.")
         if not go:
             return
@@ -427,7 +427,7 @@ def _render_start(supabase):
             (gym.strip(), "your gym's name"),
             (members, "how many members you have"),
             (checkins, "how you record visits"),
-            (slots is None or pick, "a demo time"),
+            (slots is None or pick, "a call time"),
             (agree and consent, "a tick in both boxes")] if not ok]
         if problems:
             st.error("Please add " + ", ".join(problems) + ".")

@@ -1329,7 +1329,7 @@ if st.session_state.auth_user is None:
     html("""
     <div class="lx-auth-head" id="get-started">
       <div class="lx-kicker">Your workspace</div>
-      <div class="lx-h2" style="margin-bottom:4px;">Sign in, or start your 30-day free trial.</div>
+      <div class="lx-h2" style="margin-bottom:4px;">Sign in, or book your set-up call.</div>
     </div>
     """)
 
