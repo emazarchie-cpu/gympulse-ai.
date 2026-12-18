@@ -48,33 +48,44 @@ class DB:
 class OfferLinkTests(unittest.TestCase):
     def setUp(self):
         self.last = gw.today_local() + timedelta(days=10)
-        self.tok = gmp.offer_token("m1", "Quarterly", 75000, self.last, "abc123")
+        self.prices = {"Monthly": (27000, 30000), "Quarterly": (75000, 90000), "Yearly": (280000, 330000)}
+        self.tok = gmp.offer_token("m1", self.prices, self.last, "abc123")
 
     def test_round_trip(self):
         o = gmp.parse_offer("m1", self.tok)
-        self.assertEqual((o["plan"], o["amount"], o["until"], o["ended"]), ("Quarterly", 75000, self.last, False))
-        self.assertIn("&o=", gmp.offer_url("m1", "Quarterly", 75000, self.last, "abc123"))
+        self.assertEqual(o["plans"]["Quarterly"], (75000, 90000))
+        self.assertEqual((len(o["plans"]), o["until"], o["ended"]), (3, self.last, False))
+        self.assertIn("&o=", gmp.offer_url("m1", self.prices, self.last, "abc123"))
 
     def test_edited_price_or_other_member_is_refused(self):
-        self.assertIsNone(gmp.parse_offer("m1", self.tok.replace(".75000.", ".1000.")))
+        self.assertIsNone(gmp.parse_offer("m1", self.tok.replace("q75000", "q1000")))
         self.assertIsNone(gmp.parse_offer("m2", self.tok))
         self.assertIsNone(gmp.parse_offer("m1", "rubbish"))
 
-    def test_two_word_plan(self):
-        tok = gmp.offer_token("m1", "6 months", 150000, self.last, "x")
-        self.assertEqual(gmp.parse_offer("m1", tok)["plan"], "6 months")
+    def test_annual_counts_as_yearly(self):
+        tok = gmp.offer_token("m1", {"Annual": (280000, 330000)}, self.last, "x")
+        self.assertEqual(list(gmp.parse_offer("m1", tok)["plans"]), ["Yearly"])
 
-    def test_member_price_uses_offer(self):
+    def test_member_gets_offer_on_own_plan(self):
         m, (plan, amount) = gmp._member(DB(), "m1", self.tok)
-        self.assertEqual((plan, amount), ("Quarterly", 75000))
+        self.assertEqual((plan, amount), ("Monthly", 27000))
         self.assertIn("_deal", m)
+
+    def test_member_can_choose_another_plan(self):
+        m, (plan, amount) = gmp._member(DB(), "m1", self.tok, "Quarterly")
+        self.assertEqual((plan, amount), ("Quarterly", 75000))
+
+    def test_own_plan_not_on_offer_uses_first_offer(self):
+        tok = gmp.offer_token("m1", {"Quarterly": (75000, 90000)}, self.last, "abc123")
+        m, (plan, amount) = gmp._member(DB(), "m1", tok)
+        self.assertEqual((plan, amount), ("Quarterly", 75000))
 
     def test_without_offer_normal_price(self):
         m, (plan, amount) = gmp._member(DB(), "m1")
         self.assertEqual((plan, amount), ("Monthly", 30000))
 
     def test_ended_offer_is_normal_price(self):
-        tok = gmp.offer_token("m1", "Quarterly", 75000, gw.today_local() - timedelta(days=1), "abc123")
+        tok = gmp.offer_token("m1", self.prices, gw.today_local() - timedelta(days=1), "abc123")
         m, (plan, amount) = gmp._member(DB(), "m1", tok)
         self.assertEqual((plan, amount), ("Monthly", 30000))
         self.assertTrue(m["_deal_off"]["ended"])
@@ -99,7 +110,7 @@ class OfferLinkTests(unittest.TestCase):
     def test_edited_link_paying_less_is_flagged(self):
         verified = {"status": True, "data": {"status": "success", "amount": 100000, "metadata": {
             "source": "gympulse_member", "member_id": "m1", "plan": "Quarterly",
-            "offer": self.tok.replace(".75000.", ".1000.")}}}
+            "offer": self.tok.replace("q75000", "q1000")}}}
         flagged = []
         with patch.object(gmp, "_paystack", lambda *a, **k: verified), \
                 patch("gympulse_billing._email_founder", lambda subj, body: flagged.append(subj)), \
@@ -110,16 +121,32 @@ class OfferLinkTests(unittest.TestCase):
 
 
 class NewsletterButtonTests(unittest.TestCase):
-    def test_each_member_gets_own_link(self):
+    def setUp(self):
         import gympulse_newsletter as nl
-        last = gw.today_local() + timedelta(days=5)
-        offer = {"now": 75000, "plan": "Quarterly", "last_day": last}
-        a = nl.member_button(("Renew now", "x"), offer, "m1", "camp-1")
-        b = nl.member_button(("Renew now", "x"), offer, "m2", "camp-1")
-        self.assertEqual(a[0], "Renew now")
+        self.nl = nl
+        self.offer = {"rows": [{"plan": "Monthly", "now": 27000, "was": 30000},
+                               {"plan": "Quarterly", "now": 75000, "was": 90000}],
+                      "last_day": gw.today_local() + timedelta(days=5), "until": "5 January 2027"}
+
+    def test_label_shows_members_own_saving(self):
+        monthly = {"id": "m1", "full_name": "Ada Obi", "membership_type": "Monthly"}
+        quarterly = {"id": "m2", "full_name": "Chidi Eze", "membership_type": "Quarterly"}
+        yearly = {"id": "m3", "full_name": "Funke Ade", "membership_type": "Annual"}
+        b = ("Renew now and save {saving}", "x")
+        self.assertEqual(self.nl.member_button(b, self.offer, monthly, "Gym")[0], "Renew now and save ₦3,000")
+        self.assertEqual(self.nl.member_button(b, self.offer, quarterly, "Gym")[0], "Renew now and save ₦15,000")
+        self.assertEqual(self.nl.member_button(b, self.offer, yearly, "Gym")[0], "Renew now and save ₦15,000")
+
+    def test_no_saving_reads_cleanly(self):
+        self.assertEqual(self.nl._fill("Renew now and save {saving}", "Ada", "Gym"), "Renew now")
+        self.assertEqual(self.nl._fill("{first}, come back and save {saving}", "Ada", "Gym"), "Ada, come back")
+
+    def test_each_member_gets_own_link(self):
+        a = self.nl.member_button(("Renew now", "x"), self.offer, {"id": "m1", "full_name": "Ada"}, "Gym", "camp-1")
+        b = self.nl.member_button(("Renew now", "x"), self.offer, {"id": "m2", "full_name": "Chidi"}, "Gym", "camp-1")
         self.assertNotEqual(a[1], b[1])
         tok = a[1].split("&o=")[1]
-        self.assertEqual(gmp.parse_offer("m1", tok)["amount"], 75000)
+        self.assertEqual(gmp.parse_offer("m1", tok)["plans"]["Quarterly"], (75000, 90000))
 
 
 if __name__ == "__main__":

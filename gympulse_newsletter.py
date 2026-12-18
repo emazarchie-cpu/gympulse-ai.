@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import io
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -31,8 +32,28 @@ def _iso():
     return datetime.now(timezone.utc).isoformat()
 
 
-def _fill(text, first, gym):
-    return str(text or "").replace("{first}", first or "there").replace("{gym}", gym or "your gym")
+def _fill(text, first, gym, saving=""):
+    text = str(text or "")
+    if not saving:                                         # "Renew now and save {saving}" -> "Renew now"
+        text = re.sub(r"[ ,]*(?:and )?(?:save |saving )?\{saving\}( off)?", "", text)
+    return (text.replace("{saving}", saving).replace("{first}", first or "there")
+            .replace("{gym}", gym or "your gym"))
+
+
+OFFER_PLANS = ("Monthly", "Quarterly", "Yearly")
+
+
+def plan_of(member):
+    return gw.plan_name((member or {}).get("membership_type"))
+
+
+def saving_for(offer, plan):
+    """What this member saves: on their own plan if it's on offer, otherwise the biggest saving. '' if none."""
+    rows = {r["plan"]: r["was"] - r["now"] for r in (offer or {}).get("rows") or [] if r["was"] > r["now"]}
+    if not rows:
+        return ""
+    best = rows.get(gw.plan_name(plan)) or max(rows.values())
+    return f"₦{best:,.0f}"
 
 
 def _first(member):
@@ -69,9 +90,11 @@ def design(label, headline, picture_url, stories, gym, first="there", offer=None
          "image_url": picture_url or "",
          "sections": [{"title": _fill(s["title"], first, gym), "text": _fill(s["text"], first, gym)}
                       for s in stories if (s.get("title") or "").strip() or (s.get("text") or "").strip()]}
-    if offer and float(offer.get("now") or 0) > 0:
-        d["offer"] = {"title": _fill(offer.get("title") or "", first, gym), "was": float(offer.get("was") or 0),
-                      "now": float(offer["now"]), "until": offer.get("until") or ""}
+    if offer and offer.get("rows"):
+        d["offer"] = {"title": _fill(offer.get("title") or "", first, gym),
+                      "rows": [{"plan": r["plan"], "now": float(r["now"]), "was": float(r["was"])}
+                               for r in offer["rows"]],
+                      "until": offer.get("until") or ""}
     return d
 
 
@@ -85,10 +108,17 @@ def member_links_ready(supabase, gym_id):
         return False
 
 
-def member_button(button, offer, member_id, ref):
-    """The button for one member: their own payment page with the offer price signed into it."""
+def member_button(button, offer, member, gym, ref=None):
+    """The button for one member: the text with their saving filled in, and, when ref is given, their own
+    payment page with the offer prices signed into it."""
+    if not button:
+        return None
+    label = _fill(button[0], _first(member), gym, saving_for(offer, plan_of(member))) or "Renew now"
+    if ref is None:
+        return (label, button[1])
     import gympulse_memberpay as gmp
-    return (button[0], gmp.offer_url(member_id, offer["plan"], offer["now"], offer["last_day"], ref))
+    prices = {r["plan"]: (r["now"], r["was"]) for r in offer["rows"]}
+    return (label, gmp.offer_url(member.get("id"), prices, offer["last_day"], ref))
 
 
 def drafts(month, year, owner):
@@ -97,22 +127,32 @@ def drafts(month, year, owner):
     return {
         "Monthly news": {
             "nl_subject": f"{month} at {{gym}}", "nl_label": f"{month} news", "nl_headline": "",
-            "nl_intro": "Hi {first},\n\n", "nl_n": 2, "nl_offer": False, "nl_btn": "", "nl_sign": sign,
+            "nl_intro": "Hi {first},\n\n", "nl_n": 2, "nl_offer": False, "nl_btn": "", "nl_aud": "active",
+            "nl_sign": sign,
             "stories": [("", ""), ("", "")]},
         "Renewal offer": {
-            "nl_subject": "{first}, renew before the offer ends", "nl_label": "Members' offer",
+            "nl_subject": "{first}, renew now and save {saving}", "nl_label": "Members' offer",
             "nl_headline": "Renew now and pay less", "nl_intro":
                 "Hi {first},\n\nFor a short time, members who renew get a lower price on their plan. "
-                "The details are below.",
-            "nl_n": 1, "nl_offer": True, "nl_otitle": "3-month membership", "nl_oplan": "Quarterly",
-            "nl_btn": "Renew now",
-            "nl_sign": sign, "stories": [("How to renew", "Tap the button below, or pay at the front desk "
-                                          "and tell us you saw this email.")]},
+                "Pick the plan that suits you below.",
+            "nl_n": 1, "nl_offer": True, "nl_otitle": "", "nl_btn": "Renew now and save {saving}",
+            "nl_aud": "renewing", "nl_sign": sign,
+            "stories": [("How to renew", "Tap the button, choose your plan and pay. Your membership renews "
+                                         "straight away. You can also pay at the front desk.")]},
+        "Come back offer": {
+            "nl_subject": "{first}, come back and save {saving}", "nl_label": "We've missed you",
+            "nl_headline": "Come back for less", "nl_intro":
+                "Hi {first},\n\nWe haven't seen you at {gym} for a while, and we'd love to have you back. "
+                "Renew before the offer ends and you pay less for your plan.",
+            "nl_n": 1, "nl_offer": True, "nl_otitle": "", "nl_btn": "Renew now and save {saving}",
+            "nl_aud": "away", "nl_sign": sign,
+            "stories": [("Your first session back", "Come at any time that suits you. Tell the front desk "
+                                                    "it's your first session back and we'll help you ease in.")]},
         "Season's greeting": {
             "nl_subject": f"Thank you for {year}, {{first}}", "nl_label": "From all of us",
             "nl_headline": f"Thank you for training with us in {year}",
             "nl_intro": "Hi {first},\n\nEvery visit this year mattered to us. Thank you for choosing {gym}.",
-            "nl_n": 1, "nl_offer": False, "nl_btn": "", "nl_sign": sign,
+            "nl_n": 1, "nl_offer": False, "nl_btn": "", "nl_aud": "active", "nl_sign": sign,
             "stories": [("Holiday opening hours", "Write your opening hours for the holidays here.")]},
     }
 
@@ -295,22 +335,25 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
         offer = None
         if st.toggle("Add an offer", key="nl_offer",
                      help="A box with the offer price, the usual price, what members save and when it ends."):
-            offer_title = st.text_input("What's on offer", key="nl_otitle", placeholder="e.g. 3-month membership")
-            st.session_state.setdefault("nl_oplan", "Quarterly")
-            offer_plan = st.selectbox("Plan it renews", gw.PLANS, key="nl_oplan",
-                                      help="Members who pay at the offer price get this plan.")
-            o1, o2 = st.columns(2)
-            was = o1.number_input("Usual price (₦)", 0, 10_000_000, step=1000, key="nl_owas")
-            now = o2.number_input("Offer price (₦)", 0, 10_000_000, step=1000, key="nl_onow")
+            offer_title = st.text_input("Offer name (optional)", key="nl_otitle",
+                                        placeholder="e.g. End-of-year offer")
+            st.caption("Fill in the plans on offer. Leave the offer price at 0 for a plan that isn't.")
+            rows = []
+            for plan in OFFER_PLANS:
+                o1, o2 = st.columns(2)
+                was = o1.number_input(f"{plan}: usual price (₦)", 0, 10_000_000, step=1000, key=f"nl_owas_{plan}")
+                now = o2.number_input(f"{plan}: offer price (₦)", 0, 10_000_000, step=1000, key=f"nl_onow_{plan}")
+                if now:
+                    rows.append({"plan": plan, "now": float(now), "was": float(was)})
+                    if was and now >= was:
+                        st.caption(f"The {plan.lower()} offer isn't lower than the usual price, so no saving shows.")
             until = st.date_input("Offer ends", gw.today_local() + timedelta(days=14),
                                   min_value=gw.today_local(), key="nl_ountil")
-            if now and was and now >= was:
-                st.caption("The offer price is the same as or higher than the usual price, so no saving is shown.")
-            if now:
-                offer = {"title": offer_title, "was": was, "now": now, "plan": offer_plan, "last_day": until,
+            if rows:
+                offer = {"title": offer_title, "rows": rows, "last_day": until,
                          "until": f"{until.day} {until.strftime('%B %Y')}"}
             else:
-                st.caption("Add the offer price to show the box.")
+                st.caption("Add at least one offer price to show the box.")
         n = st.number_input("Stories", 0, MAX_STORIES, key="nl_n",
                             help="Short pieces of news, each with a title.")
         stories = []
@@ -320,10 +363,11 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
             stories.append({"title": t, "text": x})
         own_links = offer is not None and member_links_ready(supabase, gym_id)
         if own_links:
-            btn_label = st.text_input("Button text", key="nl_btn", placeholder="Renew now")
-            st.caption(f"The button opens each member's own payment page at ₦{offer['now']:,.0f} for the "
-                       f"{gw.plan_phrase(offer['plan'])} plan, until {offer['until']}. When they pay, their "
-                       "membership is renewed automatically. Each member can use the offer once.")
+            btn_label = st.text_input("Button text", key="nl_btn", placeholder="Renew now and save {saving}",
+                                      help="{saving} becomes what each member saves on their own plan.")
+            st.caption(f"The button opens each member's own payment page. They choose a plan at the offer "
+                       f"price, pay by Paystack, and their membership renews automatically. The offer lasts "
+                       f"until {offer['until']}, once per member.")
             btn_url = ""
         else:
             c1, c2 = st.columns(2)
@@ -341,13 +385,15 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
             left.caption("Add a link starting with https:// to show the button.")
 
     with right:
-        sample = roster.iloc[0]
+        sample = roster.iloc[0].to_dict()
         first = _first(sample)
+        save = saving_for(offer, plan_of(sample))
         d = design(label, headline, pic_uri, stories, gym, first, offer)
         d["signoff"] = signoff
         st.caption(f"Preview, as {first} will see it")
-        components.html(gcamp.render_message(b, _fill(subject, first, gym), _fill(intro, first, gym), "#",
-                                             button, design=d), height=860, scrolling=True)
+        components.html(gcamp.render_message(b, _fill(subject, first, gym, save), _fill(intro, first, gym, save),
+                                             "#", member_button(button, offer, sample, gym), design=d),
+                        height=860, scrolling=True)
 
     st.markdown("#### Who gets it")
     a1, a2 = st.columns([1, 1])
@@ -380,8 +426,9 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
             test["image_url"] = gcamp.upload_asset(supabase, gym_id, f"newsletters/test-{uuid.uuid4().hex[:8]}.jpg",
                                                    pic_bytes, "image/jpeg") or ""
         try:
-            gcamp.email_letter(owner_email, "Test: " + _fill(subject, first, gym), _fill(intro, first, gym),
-                               button=button, design=test)
+            gcamp.email_letter(owner_email, "Test: " + _fill(subject, first, gym, save),
+                               _fill(intro, first, gym, save), button=member_button(button, offer, sample, gym),
+                               design=test)
             t2.caption(f"Test sent to {owner_email}.")
         except Exception as error:
             t2.caption(f"The test couldn't be sent: {error}")
@@ -416,11 +463,11 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
         items = []
         for _, r in sendable.iterrows():
             m = r.to_dict()
-            f = _first(m)
+            f, sv = _first(m), saving_for(offer, plan_of(m))
             nd = design(label, headline, picture_url, stories, gym, f, offer)
             nd["signoff"] = _fill(signoff, f, gym)
-            items.append({"member": m, "subject": _fill(subject, f, gym), "body": _fill(intro, f, gym),
-                          "button": member_button(button, offer, m.get("id"), saved["id"]) if own_links else button,
+            items.append({"member": m, "subject": _fill(subject, f, gym, sv), "body": _fill(intro, f, gym, sv),
+                          "button": member_button(button, offer, m, gym, saved["id"] if own_links else None),
                           "design": nd,
                           "key": comms.idempotency_key("newsletter", saved["id"], m.get("id"), "email")})
         try:

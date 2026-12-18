@@ -62,38 +62,44 @@ def pay_url(member_id):
 
 # ------------------------------------------------------------------ newsletter offers
 # A gym's offer email gives each member their own link with the offer signed into it:
-# ?pay=<member token>&o=<plan>.<price>.<last day YYYYMMDD>.<offer id>.<signature>
+# ?pay=<member token>&o=<plans>.<last day YYYYMMDD>.<offer id>.<signature>
+# <plans> is e.g. m27000-30000~q75000-90000~y280000-330000 (offer price - usual price per plan).
 # The signature covers the member, so a link can't be edited or passed to someone else.
 OFFER_PARAM = "o"
+OFFER_PLANS = {"m": "Monthly", "q": "Quarterly", "h": "6 months", "y": "Yearly"}
+_OFFER_CODE = {v: k for k, v in OFFER_PLANS.items()}
 
 
-def _offer_sig(member_id, plan, amount, until, ref):
-    msg = f"offer|{member_id}|{plan}|{amount}|{until}|{ref}".encode()
+def _offer_sig(member_id, body, until, ref):
+    msg = f"offer|{member_id}|{body}|{until}|{ref}".encode()
     return hmac.new(_secret(), msg, hashlib.sha256).hexdigest()[:20]
 
 
-def offer_token(member_id, plan, amount, until, ref):
-    """until: the offer's last day (a date). ref: a short id for the offer, e.g. the newsletter's id."""
-    plan = gw.plan_name(plan)
-    amount, until, ref = int(round(float(amount))), until.strftime("%Y%m%d"), str(ref).replace("-", "")[:12]
-    key = plan.replace(" ", "_")
-    return f"{key}.{amount}.{until}.{ref}.{_offer_sig(member_id, plan, amount, until, ref)}"
+def offer_token(member_id, prices, until, ref):
+    """prices: {plan: (offer price, usual price)}. until: the offer's last day. ref: a short id for the offer."""
+    body = "~".join(f"{_OFFER_CODE[gw.plan_name(p)]}{int(round(float(now)))}-{int(round(float(was or 0)))}"
+                    for p, (now, was) in prices.items()
+                    if gw.plan_name(p) in _OFFER_CODE and float(now or 0) > 0)
+    until, ref = until.strftime("%Y%m%d"), str(ref).replace("-", "")[:12]
+    return f"{body}.{until}.{ref}.{_offer_sig(member_id, body, until, ref)}"
 
 
-def offer_url(member_id, plan, amount, until, ref):
-    return f"{pay_url(member_id)}&{OFFER_PARAM}={offer_token(member_id, plan, amount, until, ref)}"
+def offer_url(member_id, prices, until, ref):
+    return f"{pay_url(member_id)}&{OFFER_PARAM}={offer_token(member_id, prices, until, ref)}"
 
 
 def parse_offer(member_id, token):
-    """The offer in a link, if it is genuine: {plan, amount, until, ref, ended}. Otherwise None."""
+    """The offer in a link, if it is genuine: {plans: {plan: (price, usual)}, until, ref, ended}. Otherwise None."""
     try:
-        key, amount, until, ref, sig = str(token or "").split(".")
-        plan = key.replace("_", " ")
-        if plan not in gw.PLAN_DAYS or not hmac.compare_digest(sig, _offer_sig(member_id, plan, amount, until, ref)):
+        body, until, ref, sig = str(token or "").split(".")
+        if not body or not hmac.compare_digest(sig, _offer_sig(member_id, body, until, ref)):
             return None
+        plans = {}
+        for part in body.split("~"):
+            now, was = part[1:].split("-")
+            plans[OFFER_PLANS[part[0]]] = (float(now), float(was))
         last = datetime.strptime(until, "%Y%m%d").date()
-        return {"plan": plan, "amount": float(amount), "until": last, "ref": ref,
-                "ended": gw.today_local() > last, "token": token}
+        return {"plans": plans, "until": last, "ref": ref, "ended": gw.today_local() > last, "token": token}
     except Exception:
         return None
 
@@ -263,7 +269,7 @@ def render_setup(supabase, gym_id, business_name):
 
 
 # ------------------------------------------------------------------ a member pays
-def _member(sc, member_id, offer_token=None):
+def _member(sc, member_id, offer_token=None, choice=None):
     rows = sc.table("members").select("id, gym_id, full_name, email, phone, whatsapp_opt_out, membership_end, archived") \
         .eq("id", member_id).limit(1).execute().data or []
     if not rows:
@@ -295,10 +301,11 @@ def _member(sc, member_id, offer_token=None):
     if deal and not part:                                  # an offer from the gym's newsletter
         if deal["ended"] or _offer_used(sc, m["gym_id"], member_id, deal["ref"]):
             m["_deal_off"] = deal
-        else:
+        else:                                              # the plan they picked, else their own, else the first
+            pick = next(p for p in (choice, plan, *deal["plans"]) if p in deal["plans"])
             m["_deal"] = deal
             m.pop("_offer", None)
-            plan, amount = deal["plan"], deal["amount"]
+            plan, amount = pick, deal["plans"][pick][0]
     return m, (plan, amount)
 
 
@@ -388,15 +395,15 @@ def apply(reference, sc=None):
         return _apply_pt(sc, d, md, reference)
     if md.get("source") != "gympulse_member" or not md.get("member_id"):
         return False, "That payment isn't for a gym membership.", {}
-    m, (plan, expected) = _member(sc, md["member_id"], md.get("offer"))
+    m, (plan, expected) = _member(sc, md["member_id"], md.get("offer"), md.get("plan"))
     if not m:
         return False, "We couldn't find that membership. The gym will confirm your payment.", {}
-    if (m.get("_deal_off") and md.get("plan") == m["_deal_off"]["plan"]
+    if (m.get("_deal_off") and md.get("plan") in m["_deal_off"]["plans"]
             and (d.get("amount") or 0) / 100 + 0.5 < expected):
         # Paid at the offer price, but the offer ended (or was used) between opening the page and paying.
         deal = m["_deal_off"]
         if gw.today_local() <= deal["until"] + timedelta(days=1) and not _offer_used(sc, m["gym_id"], m["id"], deal["ref"]):
-            m["_deal"], plan, expected = deal, deal["plan"], deal["amount"]
+            m["_deal"], plan, expected = deal, md["plan"], deal["plans"][md["plan"]][0]
     paid = (d.get("amount") or 0) / 100
     family = []                                            # members this person paid for in the same payment
     for fid in md.get("also") or []:
@@ -791,6 +798,7 @@ def render_pay(token, offer=None):
             return
         plan, amount = price
         gym = _gym_name(sc, m["gym_id"])
+        deal = m.get("_deal")
         first = (gw._text(m.get("full_name")).split() or ["there"])[0]
         acc = gym_account(sc, m["gym_id"])
         gw._md(f'<div class="bk-title">Renew at {gw._esc(gym)}</div>'
@@ -817,6 +825,13 @@ def render_pay(token, offer=None):
                     pass
                 st.success("Automatic renewal is off. Nothing will be charged.")
                 return
+        if deal and len(deal["plans"]) > 1:
+            names = list(deal["plans"])
+            plan = st.radio("Choose your plan", names, index=names.index(plan), key="mp_deal_plan",
+                            format_func=lambda p: f"{p}: ₦{deal['plans'][p][0]:,.0f}"
+                            + (f", save ₦{deal['plans'][p][1] - deal['plans'][p][0]:,.0f}"
+                               if deal["plans"][p][1] > deal["plans"][p][0] else ""))
+            amount = deal["plans"][plan][0]
         part = m.get("_part")
         fam = family_due(sc, m)
         chosen = []
@@ -833,8 +848,10 @@ def render_pay(token, offer=None):
                   if part else f"{gw.plan_phrase(plan).capitalize()} plan")
                + (f", plus {len(chosen)} family member{'s' if len(chosen) != 1 else ''}" if chosen else "")
                + f", paid to {gw._esc(gym)}</div>")
-        if m.get("_deal"):
-            st.caption(f"Offer price from {gw._esc(gym)}, until {m['_deal']['until']:%-d %B %Y}.")
+        if deal:
+            usual = deal["plans"][plan][1]
+            st.caption(f"Offer price from {gw._esc(gym)}, until {deal['until']:%-d %B %Y}."
+                       + (f" Usually ₦{usual:,.0f}, so you save ₦{usual - amount:,.0f}." if usual > amount else ""))
         elif m.get("_deal_off"):
             st.caption((f"The offer in your email ended on {m['_deal_off']['until']:%-d %B %Y}"
                         if m["_deal_off"]["ended"] else "You've already used the offer in your email")
