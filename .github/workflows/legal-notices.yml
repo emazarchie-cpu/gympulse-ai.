@@ -1,0 +1,48 @@
+# Emails every gym owner from legal@usegympulseai.com when the Terms, Privacy Policy, DPA or
+# Subscription Agreement change (see gympulse_legal_notices.py). Runs daily at 09:17 Lagos time,
+# and after every push to main that touches the legal documents.
+name: Legal notices
+
+on:
+  schedule:
+    - cron: "17 8 * * *"
+  push:
+    branches: [main]
+    paths:
+      - "docs/legal/**"
+      - "gympulse_legal.py"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: say what would be sent, send nothing"
+        type: boolean
+        default: true
+
+concurrency:
+  group: legal-notices
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -r requirements.txt
+      - name: Check legal documents and notify owners
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          GYMPULSE_ADMINS: ${{ secrets.GYMPULSE_ADMINS }}
+        run: |
+          ARGS=""
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" = "true" ]; then
+            ARGS="--dry-run"
+          fi
+          python scripts/send_legal_notices.py $ARGS
