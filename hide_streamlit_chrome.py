@@ -44,6 +44,11 @@ CSS = (
     # later, which made the landing page appear 176px low on phones and then jump up)
     '[data-testid="stElementContainer"]:has([data-testid="stMarkdownContainer"] > style:only-child)'
     "{display:none !important}"
+    # on the landing page only: the styles-ready marker and a hidden placeholder still waiting for its
+    # styles take no room either (separate rules, so one a browser can't read never cancels the others)
+    '[data-testid="stVerticalBlock"]:has(.g5) > [data-testid="stElementContainer"]:has(.gp-css-ready){display:none !important}'
+    '[data-testid="stVerticalBlock"]:has(.g5) > [data-testid="stElementContainer"]'
+    ':has([data-testid="stMarkdownContainer"] > [data-testid="stSkeleton"]:only-child){display:none !important}'
     # the page stays hidden behind the loading screen until its styles have arrived (no unstyled flash)
     'html:not(.gp-ready) [data-testid="stMain"]{visibility:hidden}'
     "html.gp-ready #gp-splash{opacity:0;pointer-events:none;visibility:hidden}"
@@ -61,7 +66,7 @@ BRAND = "GymPulse AI"
 SPLASH_MARK = 'id="gp-splash"'
 SPLASH = (
     '<div id="gp-splash" aria-hidden="true"><div class="gp-dots"><i></i><i></i><i></i><i></i><i></i></div></div>'
-    "<script>(function(){var d=document,h=d.documentElement,s=d.getElementById('gp-splash'),t=0,w=0,py=-1;"
+    "<script>(function(){var d=document,h=d.documentElement,s=d.getElementById('gp-splash'),t=0,w=0,py=-1,n=0;"
     "function ready(){if(h.classList.contains('gp-ready'))return;h.classList.add('gp-ready');"
     "setTimeout(function(){if(s)s.remove()},400)}"
     "if(location.search&&s)s.className='plain';"
@@ -76,8 +81,8 @@ SPLASH = (
     # Once it is there, wait until it has stopped moving and its typeface has arrived (1.5 s at most), so it
     # never shows low or in the wrong font and then jumps.
     "var g=d.querySelector('.g5');if(g){if(!w){w=Date.now();(function settle(){var y=g.getBoundingClientRect().top,"
-    "f=d.fonts?[].slice.call(d.fonts).some(function(x){return /Instrument/.test(x.family)&&x.status=='loaded'}):1;"
-    "if((y==py&&f)||Date.now()-w>1500)return ready();py=y;setTimeout(settle,120)})()}return}"
+    "f=!d.fonts;d.fonts&&d.fonts.forEach(function(x){if(/Instrument/.test(x.family)&&x.status=='loaded')f=1});"
+    "n=y==py?n+1:0;if((n>2&&f)||Date.now()-w>1500)return ready();py=y;setTimeout(settle,120)})()}return}"
     "if(!location.search){if(!t&&d.querySelector('.gp-css-ready')&&d.querySelector('[data-testid=\"stMain\"] "
     ":is(h1,h2,h3,button,input,img)'))t=setTimeout(ready,800);return}"
     "if(d.querySelector('.gp-css-ready')){ready();return}"
