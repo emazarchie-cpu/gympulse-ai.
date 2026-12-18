@@ -112,14 +112,19 @@ def queue_emails(supabase, gym_id, items, *, category="marketing", purpose="Memb
 
 
 def queue_whatsapp_template(supabase, gym_id, member, template_name, params, *, category="operational",
-                            purpose="Member WhatsApp", scheduled_for=None, key=None, meta=None):
+                            purpose="Member WhatsApp", scheduled_for=None, key=None, meta=None,
+                            url_suffix=None, subject=None, body=None):
+    """subject and body are the email sent instead if WhatsApp can't deliver (e.g. template not approved)."""
     mid = member.get("id")
     if not mid:
         raise ValueError("A member id is required to queue a member WhatsApp message.")
+    payload = {"template_name": template_name, "params": list(params or []), "meta": meta or {}}
+    if url_suffix:
+        payload["url_suffix"] = url_suffix
+    if subject:
+        payload["subject"], payload["body"] = subject, body or ""
     return enqueue(supabase, gym_id=gym_id, member_id=mid, channel="whatsapp", category=category,
-                   purpose=purpose, payload={"template_name": template_name, "params": list(params or []),
-                                             "meta": meta or {}},
-                   scheduled_for=scheduled_for, key=key)
+                   purpose=purpose, payload=payload, scheduled_for=scheduled_for, key=key)
 
 
 def queue_whatsapp_text(supabase, gym_id, member, body, *, category="operational",
@@ -285,7 +290,8 @@ def dispatch(supabase, job):
                 raise RuntimeError("WhatsApp is not configured.")
             if not digits:
                 raise RuntimeError("Member has no valid WhatsApp number.")
-            provider_id = whatsapp.send_template(digits, payload["template_name"], payload.get("params") or [])
+            provider_id = whatsapp.send_template(digits, payload["template_name"], payload.get("params") or [],
+                                                 url_suffix=payload.get("url_suffix"))
             whatsapp.log(supabase, job["gym_id"], member["id"],
                          payload.get("body") or f"Template: {payload['template_name']}",
                          provider_id, digits, {"template": payload["template_name"],

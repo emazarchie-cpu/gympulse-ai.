@@ -244,6 +244,22 @@ def door_due(supabase, gym_id, profile=None, today=None, sent_info=None, members
     return out
 
 
+def parts_and_cards(supabase, gym_id):
+    """({member id: their part plan}, members whose saved card or bank debit pays automatically)."""
+    try:
+        rows = (supabase.table("payment_plans").select("*").eq("gym_id", gym_id).eq("status", "active")
+                .eq("kind", "membership").execute().data or [])
+        parts = {str(r["member_id"]): r for r in rows}
+    except Exception:
+        parts = {}
+    try:
+        import gympulse_memberpay as gmp
+        cards = {str(k) for k, v in (gmp._cards(supabase, gym_id) or {}).items() if v.get("on") and v.get("auth")}
+    except Exception:
+        cards = set()
+    return parts, cards
+
+
 def due_messages(supabase, gym_id, profile=None, today=None):
     """Every automatic message due today: (kind, member dict, ref, subject, body, buttons)."""
     import gympulse_grow as gg
@@ -260,6 +276,7 @@ def due_messages(supabase, gym_id, profile=None, today=None):
     ck = gg._checkins(supabase, gym_id, 120)
     last = ck.groupby("member_id")["day"].max() if len(ck) else pd.Series(dtype="datetime64[ns]")
     pay = dict(_settings(profile).get("collect") or {})
+    in_parts, auto_pay = parts_and_cards(supabase, gym_id)
     out = []
     for _, m in members.iterrows():
         md = dict(m)
@@ -273,17 +290,38 @@ def due_messages(supabase, gym_id, profile=None, today=None):
                 ref = f"hmo:{cover.isoformat()}"
                 if (m["id"], "hmo_cover", ref) not in sent:
                     out.append(("hmo_cover", md, ref) + hmo_cover_letter(md, cover))
-        if auto["renewal"]["on"] and end is not None and not hmo and not gw.is_company(md):   # HR is reminded
+        mid = str(m["id"])
+        quiet = mid in in_parts and mid in auto_pay              # parts paid by saved card: no reminders at all
+        if auto["renewal"]["on"] and end is not None and not hmo and not gw.is_company(md) and not quiet:
             left = (end - today).days
             first_ref = f"end:{end.isoformat()}"
             ref = None
-            if 0 < left <= int(auto["renewal"]["days"]) and (m["id"], "renewal", first_ref) not in sent:
+            # Paying in parts: no reminder before the due day (cron_renewal_worker sends one on the day).
+            # A saved card renews on the day: no "you've lapsed" follow-up either.
+            if mid in in_parts and left > 0:
+                pass
+            elif mid in auto_pay and left < 0:
+                pass
+            elif 0 < left <= int(auto["renewal"]["days"]) and (m["id"], "renewal", first_ref) not in sent:
                 ref = first_ref                                   # advance reminder; expiry-day prompt is sent by cron_renewal_worker
             elif (auto["renewal"].get("lapsed", True)
                   and -int(auto["renewal"].get("lapsed_days", 3)) - 3 <= left <= -int(auto["renewal"].get("lapsed_days", 3))
                   and (m["id"], "renewal", f"lapsed:{end.isoformat()}") not in sent):
                 ref = f"lapsed:{end.isoformat()}"                  # one more a few days after it lapsed (not renewed)
-            if ref:
+            if ref and mid in in_parts:                       # the follow-up for an unpaid part
+                import gympulse_parts as gpp
+                p = in_parts[mid]
+                first = (gw._text(m.get("full_name")).split() or ["there"])[0]
+                part_no, amount = int(p["paid_parts"]) + 1, gpp.next_amount(p)
+                subject = f"{first}, part {part_no} of your plan is still to pay"
+                body = (f"Hi {first},\n\nPart {part_no} of {p['parts']} of your {gw.plan_phrase(p['plan'])} plan "
+                        f"(₦{amount:,.0f}) was due on {end:%-d %B} and hasn't been paid yet. Your access starts "
+                        "again as soon as it's paid.\n\nTip: tick 'Pay each part automatically' when you "
+                        "pay, and each part is paid on its due day with no more reminders.")
+                import gympulse_memberpay as gmp
+                out.append(("renewal", md, ref, subject, body,
+                            gg.renewal_buttons(gmp.with_member_link(pay, gym_id, m["id"]))))
+            elif ref:
                 plan, amount = gg.plan_price(m)
                 subject, body = gg.renewal_email(m["full_name"], amount, plan, end, pay, gg.member_story(md, ck))
                 import gympulse_memberpay as gmp

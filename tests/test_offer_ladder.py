@@ -186,3 +186,33 @@ class PartsLinkTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AutoTests(unittest.TestCase):
+    def test_morning_run_sends_lapsed_not_at_risk(self):
+        from test_newsletter_batch import FakeSupabase
+        roster = pd.DataFrame([member(), member(id="m3", membership_end=(TODAY + timedelta(days=5)).isoformat(),
+                                                renewal_due_days=5)])
+        db = FakeSupabase()
+        prof = {"business_name": "Gym", "settings": {"offer_ladder": {**C, "auto": True}}}
+        queued = []
+        with patch.object(gl, "headless_roster", lambda sc, g: roster), \
+                patch.object(gl, "_links_ready", lambda sc, g: True), \
+                patch.object(gl, "wa_ready", lambda *a, **k: False), \
+                patch.object(gl, "send_email", lambda sc, g, items: queued.extend(items) or len(items)):
+            n = gl.run_auto(db, "g1", prof)
+        self.assertEqual(n, 1)
+        self.assertEqual([i["member"]["id"] for i in queued], ["m1"])
+        self.assertEqual(db.db["offer_ladder"][0]["tries"], 1)
+        with patch.object(gl, "headless_roster", lambda sc, g: roster), \
+                patch.object(gl, "_links_ready", lambda sc, g: True), \
+                patch.object(gl, "wa_ready", lambda *a, **k: False), \
+                patch.object(gl, "send_email", lambda sc, g, items: queued.extend(items) or len(items)):
+            self.assertEqual(gl.run_auto(db, "g1", prof), 0)          # nothing again until the gap passes
+
+    def test_off_unless_switched_on(self):
+        self.assertEqual(gl.run_auto(None, "g1", {"settings": {"offer_ladder": {**C, "auto": False}}}), 0)
+
+    def test_whatsapp_line_has_no_line_breaks(self):
+        for step in (("parts", 1), ("reminder", 1), ("discount", 1)):
+            self.assertNotIn("\n", gl.wa_line(member(), step, C, TODAY))

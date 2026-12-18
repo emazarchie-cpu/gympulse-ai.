@@ -140,6 +140,20 @@ def parse_parts(member_id, token, grace_days=0):
         return None
 
 
+def wa_suffix(url):
+    """A member link as one value for a WhatsApp link button (which can only add to the end of ?pay=):
+    ?pay=T&o=X -> T..o..X and ?pay=T&pp=X -> T..pp..X. split_pay() reads it back."""
+    tail = str(url).split(f"?{PAY_PARAM}=", 1)[-1]
+    return tail.replace(f"&{OFFER_PARAM}=", "..o..").replace(f"&{PARTS_PARAM}=", "..pp..")
+
+
+def split_pay(value, offer=None, parts=None):
+    """(member token, offer token, parts token) from ?pay=, whether written long-hand or as one value."""
+    bits = str(value or "").split("..")
+    token, extra = bits[0], dict(zip(bits[1::2], bits[2::2]))
+    return token, offer or extra.get("o"), parts or extra.get("pp")
+
+
 def plan_price(m, plan):
     """The member's usual price for a plan: their monthly fee times the plan's months."""
     return round(float(m.get("monthly_fee") or 0) * gw.PLAN_MONTHS[gw.plan_name(plan)], 2)
@@ -581,12 +595,13 @@ def apply(reference, sc=None):
         }, on_conflict="member_id").execute()
     except Exception:
         pass
-    send_receipt(sc, m, paid, plan, info.get("until"))
+    send_receipt(sc, m, paid, plan, info.get("until"), quiet=bool(md.get("renewal_date") and m.get("_part")))
     return True, f"Payment received. Your membership is active until {info['until']:%d %B %Y}.", info
 
 
-def send_receipt(sc, m, paid, plan, until):
-    """Queue a payment confirmation through Smart Communications."""
+def send_receipt(sc, m, paid, plan, until, quiet=False):
+    """Queue a payment confirmation through Smart Communications. quiet: a part taken automatically from a
+    saved card, so the receipt goes by email when there is one, not as a WhatsApp every week."""
     gym = _gym_name(sc, m["gym_id"])
     first = (gw._text(m.get("full_name")).split() or ["there"])[0]
     body = (f"Hi {first}, {gym} has received your payment of NGN {float(paid):,.0f} "
@@ -596,7 +611,7 @@ def send_receipt(sc, m, paid, plan, until):
     try:
         import gympulse_whatsapp as gwa
         digits = gwa.to_digits(m.get("phone"))
-        if gwa.ready() and digits and until and not m.get("whatsapp_opt_out"):
+        if gwa.ready() and digits and until and not m.get("whatsapp_opt_out") and not (quiet and "@" in gw._text(m.get("email"))):
             comms.queue_whatsapp_template(
                 sc, m["gym_id"], m, "gp_payment_receipt",
                 [first, gym, f"₦{float(paid):,.0f}", f"your {gw.plan_phrase(plan)} plan", f"{until:%-d %B %Y}"],
@@ -962,9 +977,14 @@ def render_pay(token, offer=None, parts=None):
         with st.form("mp_form", border=False):
             email = st.text_input("Email for your receipt", value=gw._text(m.get("email")),
                                   placeholder="you@example.com")
-            auto = st.checkbox("Renew automatically with this card each time (you can stop it any time)",
+            in_parts = bool(m.get("_part") or m.get("_parts_offer"))
+            auto = st.checkbox("Pay each part automatically with this card on its due day (you can stop it any time)"
+                               if in_parts else
+                               "Renew automatically with this card each time (you can stop it any time)",
+                               value=in_parts,
                                help="Only for card payments. Your card details stay with Paystack; GymPulse never "
-                                    "sees them.")
+                                    "sees them." + (" With this on, you get no reminders: each part is paid on "
+                                                    "its day and you get a receipt." if in_parts else ""))
             go = st.form_submit_button(f"Pay ₦{total:,.0f}", type="primary", use_container_width=True)
         st.caption("Card, bank transfer or USSD, secured by Paystack. The money goes straight to your gym.")
         if go:
