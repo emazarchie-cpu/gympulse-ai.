@@ -66,6 +66,8 @@ def main():
                         help="Poll continuously for due messages (for a Render Background Worker).")
     parser.add_argument("--poll-seconds", type=float, default=1.0)
     parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--budget-seconds", type=int, default=900,
+                        help="Scheduled runs keep sending until the queue is empty or this time is used.")
     args = parser.parse_args()
 
     if args.continuous:
@@ -97,8 +99,13 @@ def main():
 
     try:
         client = _client()
-        totals = communications.process_queue(client, limit=args.limit, dry_run=args.dry_run,
-                                              logger=logging.info)
+        if args.dry_run:
+            totals = communications.process_queue(client, limit=args.limit, dry_run=True,
+                                                  logger=logging.info)
+        else:
+            # Email goes out 100 to a request; a 2,000-member newsletter takes a few minutes.
+            totals = communications.drain(client, budget_seconds=max(60, args.budget_seconds),
+                                          logger=logging.info)
     except Exception as error:
         logging.error("Communication queue is unavailable. Run sql/smart_communications.sql and "
                       "sql/smart_communications_queue.sql in Supabase: %s", error)

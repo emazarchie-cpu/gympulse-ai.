@@ -670,6 +670,42 @@ def _buttons(button):
     return [(l, u) for l, u in items if u]
 
 
+def _para(text, P, size=16, gap=16):
+    return "".join(
+        f'<p style="margin:0 0 {gap}px;font-size:{size}px;line-height:1.7;color:{P["text"]}">'
+        f'{ge.esc(p.strip()).replace(chr(10), "<br>")}</p>'
+        for p in re.split(r"\n\s*\n", no_emoji(text)) if p.strip())
+
+
+def newsletter_body(d, P, acc):
+    """The newsletter's opening: an optional small label (e.g. "December news") and the headline."""
+    out = ""
+    label = gw._text(no_emoji(d.get("label") or ""))
+    if label:
+        out += (f'<div style="margin:0 0 10px;font-size:13px;font-weight:700;color:{P["muted"]}">'
+                f'{ge.esc(label)}</div>')
+    head = gw._text(no_emoji(d.get("headline") or ""))
+    if head:
+        out += (f'<div style="margin:0 0 18px;font-size:30px;line-height:1.15;font-weight:700;'
+                f'letter-spacing:-0.5px;color:{P["text"]}">{ge.esc(head)}</div>')
+    return out
+
+
+def newsletter_sections(d, P):
+    """Each story: a short title and a paragraph or two, divided by a thin line."""
+    out = ""
+    for sec in d.get("sections") or []:
+        title, text = gw._text(no_emoji(sec.get("title") or "")), gw._text(sec.get("text"))
+        if not title and not text:
+            continue
+        out += f'<div style="border-top:1px solid {P["line"]};margin:8px 0 18px;height:0;line-height:0">&nbsp;</div>'
+        if title:
+            out += (f'<div style="margin:0 0 8px;font-size:19px;line-height:1.3;font-weight:700;'
+                    f'color:{P["text"]}">{ge.esc(title)}</div>')
+        out += _para(text, P)
+    return out
+
+
 def render_message(b, subject, body, unsub_url="", button=None, preheader="", theme=None, design=None):
     """A branded letter from the gym: logo header in the gym's colours, the message,
     an optional button, and the gym's footer. White or black background.
@@ -698,6 +734,12 @@ def render_message(b, subject, body, unsub_url="", button=None, preheader="", th
                f'<div style="background:{dark};padding:46px 30px;font-family:Arial,Helvetica,sans-serif;font-size:22px;'
                f'font-weight:700;color:#FFFFFF">{ge.esc(b["gym"])}</div>')
         header = top + f'<div style="height:6px;line-height:6px;font-size:0;background:{acc}">&nbsp;</div>'
+    if style == "newsletter":
+        paras = newsletter_body(d, P, acc) + paras + newsletter_sections(d, P)
+        pic = gw._text(d.get("image_url"))
+        if pic:
+            header += (f'<img src="{ge.esc(pic)}" width="600" alt="" style="display:block;width:100%;'
+                       f'max-width:600px;height:auto;border:0">')
     if head_txt and style in ("headline", "photo"):
         paras = (f'<div style="margin:0 0 20px;padding-left:14px;border-left:4px solid {acc};font-size:28px;'
                  f'line-height:1.2;font-weight:700;color:{P["text"]}">{head_txt}</div>') + paras
@@ -751,7 +793,20 @@ def render_message(b, subject, body, unsub_url="", button=None, preheader="", th
 </td></tr></table></body></html>"""
 
 
-def email_member(supabase, gym_id, member, subject, body, button=None, design=None, idempotency_key=None, profile=None, category="operational", queue_id=None):
+PLACEHOLDER_DOMAINS = ("example.com", "example.org", "example.net")
+
+
+def deliverable(email):
+    """False for blank addresses and placeholders (example.com, .test, .invalid) that no
+    mailbox can receive: the email service refuses them, and one can stop a whole batch."""
+    e = gw._text(email).strip().lower()
+    if "@" not in e:
+        return False
+    domain = e.rsplit("@", 1)[1]
+    return not (domain in PLACEHOLDER_DOMAINS or domain.endswith((".example", ".test", ".invalid", ".localhost")))
+
+
+def email_member(supabase, gym_id, member, subject, body, button=None, design=None, idempotency_key=None, profile=None, category="operational", queue_id=None, campaign_id=None):
     """Queue a member email for central delivery; worker calls this adapter with queue_id."""
     if not queue_id:
         try:
@@ -768,12 +823,14 @@ def email_member(supabase, gym_id, member, subject, body, button=None, design=No
     name = gw._text(member.get("full_name") or member.get("name"), "this member")
     if "@" not in to:
         return False, f"{name} has no email address. Add one on their profile, or use WhatsApp."
+    if not deliverable(to):
+        return False, f"{name} has no valid email address ({to} is a placeholder)."
     if not ready():
         return False, "Email sending isn't switched on yet (RESEND_API_KEY on Render)."
     opted, token = member_flags(supabase, gym_id, [member["id"]]).get(member["id"], (False, None))
     if opted:
         return False, f"{name} unsubscribed from emails, so GymPulse won't email them. Use WhatsApp instead."
-    if category == "marketing":
+    if category == "marketing" and (design or {}).get("style") != "newsletter":
         since = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
         verified = False
         try:
@@ -798,24 +855,52 @@ def email_member(supabase, gym_id, member, subject, body, button=None, design=No
         if not verified:
             return False, "Marketing history could not be verified, so this message was not sent."
     b = brand(profile)
-    unsub = unsub_link(token)
-    clean = no_emoji(subject)
+    msg = build_member_email(b, member, subject, body, button, design, token)
     try:
-        sign = gw._text((design or {}).get("signoff"))
-        pid = send(to, clean, render_message(b, clean, body, unsub, button, design=design),
-                   no_emoji(body) + (f"\n\n{no_emoji(sign)}" if sign else "")
-                   + "".join(f"\n\n{l}: {u}" for l, u in _buttons(button))
-                   + (f"\n\nUnsubscribe: {unsub}" if unsub else ""), b, unsub, idempotency_key=idempotency_key)
+        pid = send(to, msg["subject"], msg["html"], msg["text"], b, msg["unsub"],
+                   idempotency_key=idempotency_key)
     except Exception as error:
         return False, str(error)
     try:
         import gympulse_followups as fu
-        fu.log_message(supabase, gym_id, member["id"], "email", "out", no_emoji(body), clean,
+        fu.log_message(supabase, gym_id, member["id"], "email", "out", msg["log_body"], msg["subject"],
                        provider_id=pid, meta={"category": category,
-                                             **({"queue_id": str(queue_id)} if queue_id else {})})
+                                             **({"queue_id": str(queue_id)} if queue_id else {}),
+                                             **({"campaign_id": str(campaign_id)} if campaign_id else {})})
     except Exception:
         pass
     return True, f"Email sent to {name} ({to})."
+
+
+def build_member_email(b, member, subject, body, button=None, design=None, unsub_token=None):
+    """One member's finished email: subject, HTML, plain text and unsubscribe link.
+    design["style"] "designed" carries a designed campaign (fields, member context and banner),
+    "newsletter" carries a headline, picture and sections; anything else is a branded letter."""
+    d = dict(design or {})
+    unsub = unsub_link(unsub_token)
+    if d.get("style") == "designed":
+        fields, ctx = dict(d.get("fields") or {}), dict(d.get("ctx") or {})
+        clean = no_emoji(fill(fields.get("subject") or subject, ctx))
+        return {"to": gw._text(member.get("email")), "subject": clean, "unsub": unsub,
+                "html": render_email(fields, b, ctx, d.get("banner_url") or "", unsub),
+                "text": plain_text(fields, ctx, unsub), "log_body": plain_text(fields, ctx)}
+    clean = no_emoji(subject)
+    sign = gw._text(d.get("signoff"))
+    text = no_emoji(body)
+    if d.get("style") == "newsletter":
+        head = no_emoji(d.get("headline") or "")
+        parts = [head] if head else []
+        parts += [text] if text else []
+        for sec in d.get("sections") or []:
+            t, x = no_emoji(sec.get("title") or ""), no_emoji(sec.get("text") or "")
+            if t or x:
+                parts.append("\n".join(y for y in (t, x) if y))
+        text = "\n\n".join(parts)
+    text = (text + (f"\n\n{no_emoji(sign)}" if sign else "")
+            + "".join(f"\n\n{l}: {u}" for l, u in _buttons(button)))
+    return {"to": gw._text(member.get("email")), "subject": clean, "unsub": unsub,
+            "html": render_message(b, clean, body, unsub, button, design=design),
+            "text": text + (f"\n\nUnsubscribe: {unsub}" if unsub else ""), "log_body": text}
 
 
 def email_letter(to, subject, body, attachments=None, button=None, design=None):
@@ -836,11 +921,14 @@ def ready():
     return bool(_resend_key())
 
 
-def send(to, subject, html, text, b, unsub_url="", attachments=None, idempotency_key=None):
-    import requests
-    key = _resend_key()
-    if not key:
-        raise RuntimeError("Email sending isn't switched on yet (RESEND_API_KEY on Render).")
+class EmailError(RuntimeError):
+    """A provider refusal, with the HTTP status so callers can tell a bad request from a busy one."""
+    def __init__(self, message, status=0):
+        super().__init__(message)
+        self.status = status
+
+
+def email_payload(to, subject, html, text, b, unsub_url="", attachments=None):
     frm, reply = sender_for(b)
     payload = {"from": frm, "to": [to], "subject": subject, "html": html, "text": text}
     if reply:
@@ -850,14 +938,42 @@ def send(to, subject, html, text, b, unsub_url="", attachments=None, idempotency
     if attachments:      # [(filename, bytes)]
         payload["attachments"] = [{"filename": n, "content": base64.b64encode(d).decode()}
                                   for n, d in attachments]
+    return payload
+
+
+def _post(path, body, idempotency_key=None):
+    import requests
+    key = _resend_key()
+    if not key:
+        raise EmailError("Email sending isn't switched on yet (RESEND_API_KEY on Render).")
     request_headers = {"Authorization": f"Bearer {key}"}
     if idempotency_key:
         request_headers["Idempotency-Key"] = str(idempotency_key)[:256]
-    r = requests.post("https://api.resend.com/emails", json=payload, timeout=20,
-                      headers=request_headers)
+    r = requests.post(f"https://api.resend.com{path}", json=body, timeout=30, headers=request_headers)
     if r.status_code >= 300:
-        raise RuntimeError(f"Email was not sent ({r.status_code}): {r.text[:200]}")
-    return r.json().get("id", "")
+        raise EmailError(f"Email was not sent ({r.status_code}): {r.text[:200]}", r.status_code)
+    return r.json() if r.text else {}
+
+
+def send(to, subject, html, text, b, unsub_url="", attachments=None, idempotency_key=None):
+    return _post("/emails", email_payload(to, subject, html, text, b, unsub_url, attachments),
+                 idempotency_key).get("id", "")
+
+
+BATCH_MAX = 100       # Resend accepts up to 100 emails in one batch request
+
+
+def send_batch(payloads, idempotency_key=None):
+    """Send up to 100 prepared emails in one request; returns their ids in the same order."""
+    payloads = list(payloads)
+    if not payloads:
+        return []
+    if len(payloads) > BATCH_MAX:
+        raise ValueError(f"A batch holds at most {BATCH_MAX} emails.")
+    data = _post("/emails/batch", payloads, idempotency_key)
+    rows = data.get("data") if isinstance(data, dict) else data
+    ids = [gw._text((r or {}).get("id")) for r in (rows or [])]
+    return ids + [""] * (len(payloads) - len(ids))
 
 
 def member_flags(supabase, gym_id, ids):
@@ -1065,30 +1181,31 @@ def render_campaigns(supabase, gym_id, roster):
     if st.button("Send campaign", type="primary", key="camp_send", disabled=not sure, use_container_width=True):
         url = upload_asset(supabase, gym_id, f"banners/campaign-{_slug(tname)}.png", png)
         host_trainer_photo(supabase, gym_id, fields)
-        import gympulse_followups as fu
-        bar = st.progress(0.0, text="Sending…")
-        sent = failed = 0
-        for i, (_, r) in enumerate(sendable.iterrows(), 1):
+        import json
+        import uuid
+        import gympulse_communications as comms
+        run = uuid.uuid4().hex
+        clean_fields = json.loads(json.dumps(fields, default=str))
+        items = []
+        for _, r in sendable.iterrows():
             mctx = with_trainer(member_ctx(gw.member_message_ctx(r), b), fields)
-            token = flags.get(r["id"], (False, None))[1]
-            unsub = unsub_link(token)
-            subject = fill(fields["subject"], mctx)
-            try:
-                pid = send(r["email"], subject, render_email(fields, b, mctx, url, unsub),
-                           plain_text(fields, mctx, unsub), b, unsub)
-                fu.log_message(supabase, gym_id, r["id"], "email", "out", plain_text(fields, mctx), subject,
-                               provider_id=pid)
-                row = gw.open_action_for(supabase, r["id"])
-                if row:
-                    gw.mark_contacted(supabase, row["id"], "Email", play=row.get("action_type"))
-                sent += 1
-            except Exception:
-                failed += 1
-            bar.progress(i / len(sendable), text=f"Sent {sent} of {len(sendable)}")
-            time.sleep(0.6)          # stay within the email service's rate limit
+            items.append({"member": r.to_dict(), "subject": fill(fields["subject"], mctx), "body": "",
+                          "design": {"style": "designed", "fields": clean_fields, "banner_url": url or "",
+                                     "ctx": json.loads(json.dumps(mctx, default=str))},
+                          "key": comms.idempotency_key("designed", gym_id, run, r["id"])})
+        try:
+            queued = comms.queue_emails(supabase, gym_id, items, category="marketing",
+                                        purpose=f"Email campaign: {tname}")
+        except Exception as error:
+            st.error(f"The campaign couldn't be queued: {error}")
+            return
+        for _, r in sendable.iterrows():
+            row = gw.open_action_for(supabase, r["id"])
+            if row:
+                gw.mark_contacted(supabase, row["id"], "Email", play=row.get("action_type"))
         gw.bump_data_version()
-        st.session_state["camp_flash"] = (f"Campaign sent to {sent} member(s)."
-                                          + (f" {failed} could not be sent." if failed else ""))
+        st.session_state["camp_flash"] = (f"Campaign queued for {queued} member(s). It usually starts within "
+                                          "5 to 15 minutes, and you can close this page.")
         st.rerun()
 
 

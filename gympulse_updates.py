@@ -9,7 +9,6 @@ message for the gym's WhatsApp Status or members' group, so nobody gets
 flooded with individual WhatsApp messages. Each send is logged in
 auto_messages (kind "update") so it shows in the history.
 """
-import time
 import zlib
 import uuid
 from datetime import timedelta
@@ -98,7 +97,7 @@ def _history(supabase, gym_id):
 def _send(supabase, gym_id, members, subject, body, ref):
     import gympulse_campaigns as gcamp
     sent = skipped = failed = 0
-    bar = st.progress(0.0, text="Sending...")
+    bar = st.progress(0.0, text="Queueing...")
     for i, (_, m) in enumerate(members.iterrows()):
         md = dict(m)
         text = body.replace("{first}", gw._text(md.get("full_name")).split(" ")[0] or "there")
@@ -115,8 +114,7 @@ def _send(supabase, gym_id, members, subject, body, ref):
                                                         "ref": ref, "status": status}).execute()
             except Exception:
                 pass
-            time.sleep(0.55)            # stay under the email service's rate limit
-        bar.progress((i + 1) / len(members), text=f"Sending... {i + 1} of {len(members)}")
+        bar.progress((i + 1) / len(members), text=f"Queueing... {i + 1} of {len(members)}")
     bar.empty()
     return sent, skipped, failed
 

@@ -239,48 +239,27 @@ def _save_campaign(supabase, gym_id, owner_id, payload):
 
 
 def _send_email_campaign(supabase, gym_id, campaign, recipients):
-    import gympulse_campaigns as gcamp
-    sent = skipped = failed = 0
+    """Queue an approved campaign for each recipient. The worker sends it and records what
+    happened; nothing is logged as sent here, so the 7-day marketing limit isn't tripped early."""
+    import gympulse_communications as comms
+    gym = _clean(campaign.get("gym_name")) or "your gym"
+    items, skipped = [], 0
     for _, member in recipients.iterrows():
-        mid = _clean(member.get("id"))
-        if not mid:
+        md = member.to_dict()
+        if not _clean(md.get("id")) or "@" not in _clean(md.get("email")):
             skipped += 1
             continue
-        if _already_sent(supabase, gym_id, mid, campaign["id"]):
-            skipped += 1
-            continue
-        if not _clean(member.get("email")):
-            _record_event(supabase, gym_id, mid, campaign["id"], campaign["category"], "email", "skipped", "No email address")
-            skipped += 1
-            continue
-        if campaign["category"] == MARKETING:
-            blocked, reason = _recent_marketing(supabase, gym_id, mid)
-            if blocked:
-                _record_event(supabase, gym_id, mid, campaign["id"], MARKETING, "email", "skipped",
-                              reason or "Marketing cooldown: another marketing message was sent in the last 7 days")
-                skipped += 1
-                continue
-        try:
-            member_name = _clean(member.get("full_name") or member.get("name")) or "there"
-            first = member_name.split()[0]
-            subject = _clean(campaign.get("subject")).replace("{first}", first).replace("{gym}", _clean(campaign.get("gym_name")) or "your gym")
-            body = _clean(campaign.get("body")).replace("{first}", first).replace("{gym}", _clean(campaign.get("gym_name")) or "your gym")
-            ok, detail = gcamp.email_member(
-                supabase, gym_id, member.to_dict(), subject, body, category=campaign["category"]
-            )
-            if ok:
-                _record_event(supabase, gym_id, mid, campaign["id"], campaign["category"], "email", "sent", detail)
-                sent += 1
-            else:
-                _record_event(supabase, gym_id, mid, campaign["id"], campaign["category"], "email", "skipped", detail)
-                skipped += 1
-        except Exception as exc:
-            try:
-                _record_event(supabase, gym_id, mid, campaign["id"], campaign["category"], "email", "failed", str(exc))
-            except Exception:
-                pass
-            failed += 1
-    return sent, skipped, failed
+        first = (_clean(md.get("full_name") or md.get("name")) or "there").split()[0]
+        items.append({"member": md,
+                      "subject": _clean(campaign.get("subject")).replace("{first}", first).replace("{gym}", gym),
+                      "body": _clean(campaign.get("body")).replace("{first}", first).replace("{gym}", gym),
+                      "key": comms.idempotency_key("campaign", campaign["id"], md.get("id"), "email")})
+    try:
+        queued = comms.queue_emails(supabase, gym_id, items, category=campaign["category"],
+                                    purpose=campaign.get("purpose") or "Campaign", campaign_id=campaign["id"])
+        return queued, skipped, 0
+    except Exception:
+        return 0, skipped, len(items)
 
 
 def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial_section=None):
@@ -296,7 +275,7 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
 
     assess_fn = roster if callable(roster) else None
     sections = ["Overview", "Automation", "Follow-ups", "Templates", "Campaigns", "Gym updates",
-                "Scheduled Messages", "Message History", "Communication Settings"]
+                "Scheduled Messages", "Message History", "Communication Settings", "Newsletters"]
     if initial_section in sections:
         st.session_state["smart_comms_section"] = initial_section
     st.session_state.setdefault("smart_comms_section", "Overview")
@@ -321,6 +300,21 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
     if selected == "Gym updates":
         import gympulse_updates as gupdates
         gupdates.render_updates(supabase, gym_id)
+        return
+
+    if selected == "Newsletters":
+        import gympulse_newsletter as gnews
+        members = roster
+        if callable(assess_fn):
+            try:
+                members, _missing = gw.load_roster(supabase, gym_id, assess_fn)
+            except Exception as exc:
+                st.error("Couldn't load member data for newsletters.")
+                with st.expander("Technical details"):
+                    st.code(str(exc))
+                return
+        gnews.render(supabase, gym_id, members if isinstance(members, pd.DataFrame) else pd.DataFrame(),
+                     owner_id=owner_id, gym_name=gym_name)
         return
 
     campaigns = _campaigns(supabase, gym_id)
@@ -574,6 +568,9 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
                 st.error(f"Could not save this communication: {exc}")
 
     with t_queue:
+        flash = st.session_state.pop("smart_flash", None)
+        if flash:
+            st.info(flash)
         campaigns = _campaigns(supabase, gym_id)
         if not campaigns:
             st.info("Your saved communications will appear here.")
@@ -596,12 +593,21 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
                         elif audience_key == "Renewal due within 14 days":
                             group = group[pd.to_numeric(group.get("renewal_due_days"), errors="coerce").fillna(999).between(0, 14)]
                         with_email = group[group.get("email", pd.Series("", index=group.index)).fillna("").astype(str).str.contains("@")]
-                        sent, skipped, failed = _send_email_campaign(supabase, gym_id, item, with_email)
-                        try:
-                            supabase.table(CAMPAIGN_TABLE).update({"status": "sent", "updated_at": _now().isoformat()}).eq("id", item["id"]).eq("gym_id", gym_id).execute()
-                        except Exception:
-                            pass
-                        st.success(f"Sent: {sent} · Skipped: {skipped} · Failed: {failed}")
+                        queued, skipped, failed = _send_email_campaign(supabase, gym_id, item, with_email)
+                        if queued:
+                            try:
+                                supabase.table(CAMPAIGN_TABLE).update({
+                                    "status": "scheduled", "scheduled_for": _now().isoformat(),
+                                    "updated_at": _now().isoformat()}).eq("id", item["id"]).eq("gym_id", gym_id).execute()
+                            except Exception:
+                                pass
+                            st.session_state["smart_flash"] = (
+                                f"Queued for {queued} member(s). It usually starts within 5 to 15 minutes."
+                                + (f" {skipped} had no email address." if skipped else ""))
+                        elif failed:
+                            st.session_state["smart_flash"] = "The campaign couldn't be queued. Check the communication queue setup."
+                        else:
+                            st.session_state["smart_flash"] = "Nobody new to send to: these members are already queued or have no email."
                         st.rerun()
                 elif item.get("status") == "scheduled":
                     st.caption("Scheduled campaign recipients are placed into the background delivery queue when saved.")

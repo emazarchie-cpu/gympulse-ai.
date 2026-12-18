@@ -312,7 +312,7 @@ def render_admin():
     if flash:
         (st.error if flash.startswith("Could not") else st.success)(flash)
     section = st.segmented_control("Admin section", ["Gyms", "Billing", "Payment Health", "Agents", "WhatsApp", "Monthly reports",
-                                                     "Sales", "Website proof", "Admin log"],
+                                                     "Sales", "Website proof", "Admin log", "Owner emails"],
                                    key="adm_section",
                                    default="Gyms", label_visibility="collapsed") or "Gyms"
     if section == "Gyms":
@@ -336,6 +336,9 @@ def render_admin():
         render_website_proof(sc)
     elif section == "Admin log":
         render_log(sc)
+    elif section == "Owner emails":
+        import gympulse_owner_mail as gom
+        gom.render(sc, all_gyms(sc), audit, _is_banned)
     else:
         render_reports(sc)
 

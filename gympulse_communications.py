@@ -75,6 +75,42 @@ def queue_email(supabase, gym_id, member, subject, body, *, category="operationa
                    scheduled_for=scheduled_for, key=key, campaign_id=campaign_id)
 
 
+def queue_emails(supabase, gym_id, items, *, category="marketing", purpose="Member email",
+                 scheduled_for=None, campaign_id=None, chunk=500):
+    """Queue many member emails with a few bulk inserts. items: dicts with member, subject, body,
+    and optional button, design and key. A repeated key is skipped, never sent twice.
+    Returns how many jobs were newly queued."""
+    when = (scheduled_for or now_utc())
+    when = when.isoformat() if hasattr(when, "isoformat") else str(when)
+    stamp = now_utc().isoformat()
+    rows = []
+    for item in items:
+        member = item["member"]
+        mid = member.get("id")
+        if not mid:
+            continue
+        payload = {"subject": str(item.get("subject") or ""), "body": str(item.get("body") or ""),
+                   "button": item.get("button"), "design": item.get("design"),
+                   "member": {"id": mid, "email": member.get("email"),
+                              "full_name": member.get("full_name") or member.get("name")}}
+        # Roster rows come from pandas: NaN and timestamps aren't valid JSON, so normalise them.
+        payload = json.loads(json.dumps(payload, default=str), parse_constant=lambda _c: None)
+        rows.append({
+            "gym_id": str(gym_id), "member_id": str(mid), "campaign_id": campaign_id, "channel": "email",
+            "category": category, "purpose": str(purpose or "Member email")[:120], "payload": payload,
+            "status": "queued", "scheduled_for": when, "next_attempt_at": when,
+            "idempotency_key": item.get("key") or idempotency_key(
+                gym_id, mid, "email", purpose, json.dumps(payload, sort_keys=True, default=str)),
+            "attempts": 0, "max_attempts": 5, "created_at": stamp, "updated_at": stamp,
+        })
+    queued = 0
+    for part in [rows[i:i + chunk] for i in range(0, len(rows), chunk)]:
+        result = (supabase.table(QUEUE_TABLE)
+                  .upsert(part, on_conflict="idempotency_key", ignore_duplicates=True).execute())
+        queued += len(result.data or [])
+    return queued
+
+
 def queue_whatsapp_template(supabase, gym_id, member, template_name, params, *, category="operational",
                             purpose="Member WhatsApp", scheduled_for=None, key=None, meta=None):
     mid = member.get("id")
@@ -186,7 +222,7 @@ def dispatch(supabase, job):
     prior = _was_delivered(supabase, job.get("id"))
     if prior:
         return True, "Already delivered by an earlier queue attempt.", prior[0].get("provider_id")
-    if job["category"] == "marketing":
+    if job["category"] == "marketing" and not is_newsletter(job):
         since = (now_utc() - timedelta(days=7)).isoformat()
         recent = (supabase.table(EVENT_TABLE).select("id").eq("gym_id", job["gym_id"])
                   .eq("member_id", job["member_id"]).eq("category", "marketing")
@@ -204,7 +240,8 @@ def dispatch(supabase, job):
         ok, detail = campaigns.email_member(supabase, job["gym_id"], member,
                                              payload.get("subject", ""), payload.get("body", ""),
                                              payload.get("button"), payload.get("design"), idempotency_key=job.get("idempotency_key"),
-                                             profile=profile, category=job["category"], queue_id=str(job.get("id")))
+                                             profile=profile, category=job["category"], queue_id=str(job.get("id")),
+                                             campaign_id=job.get("campaign_id"))
         return bool(ok), detail, None
     if job["channel"] == "whatsapp":
         import gympulse_whatsapp as whatsapp
@@ -287,30 +324,105 @@ def retry_delay_seconds(attempts):
     return min(1800, 30 * (2 ** (attempt - 1)))
 
 
-def process_queue(supabase, *, limit=50, dry_run=False, logger=print, recover_stale=True):
+PERMANENT_HINTS = ("unsubscribed", "opted out", "no valid", "no email", "archived",
+                   "no longer exists", "requires a recorded", "not configured", "frequency cap")
+TERMINAL = ("sent", "failed", "skipped", "cancelled")
+
+
+def is_newsletter(job):
+    """A newsletter goes to everyone who hasn't unsubscribed: the 7-day limit is for promotions."""
+    design = (job.get("payload") or {}).get("design") or {}
+    return isinstance(design, dict) and design.get("style") == "newsletter"
+
+
+def is_permanent(detail):
+    return any(x in str(detail).lower() for x in PERMANENT_HINTS)
+
+
+def _lease(query, job):
+    return query.eq("id", job["id"]).eq("status", "processing").eq("lock_token", job["lock_token"])
+
+
+def _settle(supabase, job, ok, detail, provider_id, totals, crashed=False):
+    """Record one claimed job's outcome: sent, retry later, or a final skip or failure."""
+    stamp = now_utc().isoformat()
+    if ok:
+        totals["sent"] += 1
+        _record_event(supabase, job, "sent", detail, provider_id)
+        _mark_auto_message(supabase, job, "sent")
+        _lease(supabase.table(QUEUE_TABLE).update({
+            "status": "sent", "provider_id": provider_id, "last_error": None,
+            "sent_at": stamp, "updated_at": stamp, "locked_at": None, "lock_token": None,
+        }), job).execute()
+        return
+    attempts = int(job.get("attempts") or 1)
+    permanent = not crashed and is_permanent(detail)
+    if not permanent and attempts < int(job.get("max_attempts") or 5):
+        totals["retried"] += 1
+        _record_event(supabase, job, "failed", f"Attempt {attempts}: {detail}")
+        next_at = now_utc() + timedelta(seconds=retry_delay_seconds(attempts))
+        _lease(supabase.table(QUEUE_TABLE).update({
+            "status": "queued", "next_attempt_at": next_at.isoformat(), "last_error": str(detail)[:500],
+            "locked_at": None, "lock_token": None, "updated_at": stamp,
+        }), job).execute()
+        return
+    final = "skipped" if permanent else "failed"
+    totals[final] += 1
+    _record_event(supabase, job, final, f"Attempt {attempts}: {detail}" if crashed else detail)
+    _mark_auto_message(supabase, job, final)
+    _lease(supabase.table(QUEUE_TABLE).update({
+        "status": final, "last_error": str(detail)[:500],
+        "locked_at": None, "lock_token": None, "updated_at": stamp,
+    }), job).execute()
+
+
+def finalise_campaigns(supabase, campaign_ids):
+    """Close a campaign only when every recipient job has reached a terminal state."""
+    for campaign_id in {c for c in campaign_ids if c}:
+        try:
+            statuses = (supabase.table(QUEUE_TABLE).select("status").eq("campaign_id", campaign_id)
+                        .execute().data or [])
+            if statuses and all(r.get("status") in TERMINAL for r in statuses):
+                final = "sent" if any(r.get("status") == "sent" for r in statuses) else "failed"
+                supabase.table("communication_campaigns").update({
+                    "status": final, "updated_at": now_utc().isoformat()
+                }).eq("id", campaign_id).eq("status", "scheduled").execute()
+        except Exception:
+            log.exception("Could not finalise scheduled campaign %s", campaign_id)
+
+
+def recover_stale_leases(supabase):
+    now = now_utc().isoformat()
+    try:
+        stale_before = (now_utc() - timedelta(minutes=20)).isoformat()
+        stale = (supabase.table(QUEUE_TABLE).select("id").eq("status", "processing")
+                 .lt("locked_at", stale_before).limit(500).execute().data or [])
+        for item in stale:
+            supabase.table(QUEUE_TABLE).update({
+                "status": "queued", "next_attempt_at": now, "locked_at": None,
+                "lock_token": None, "last_error": "Recovered after worker lease expired.",
+                "updated_at": now,
+            }).eq("id", item["id"]).eq("status", "processing").execute()
+    except Exception:
+        log.exception("Could not recover stale communication queue leases")
+
+
+def process_queue(supabase, *, limit=50, dry_run=False, logger=print, recover_stale=True, channels=None):
     """Claim due jobs with compare-and-set, deliver, and retry temporary failures safely.
 
     Jobs are ordered by intended delivery time. A continuous worker calls this with
-    limit=1 so independent consumers can claim jobs in parallel.
+    limit=1 so independent consumers can claim jobs in parallel. channels limits the
+    run to some channels (the batch email path handles email on scheduled runs).
     """
-    now_dt = now_utc()
-    now = now_dt.isoformat()
+    now = now_utc().isoformat()
     # Recover abandoned jobs periodically, not on every short polling pass.
     if recover_stale:
-        try:
-            stale_before = (now_dt - timedelta(minutes=20)).isoformat()
-            stale = (supabase.table(QUEUE_TABLE).select("id").eq("status", "processing")
-                     .lt("locked_at", stale_before).limit(200).execute().data or [])
-            for item in stale:
-                supabase.table(QUEUE_TABLE).update({
-                    "status": "queued", "next_attempt_at": now, "locked_at": None,
-                    "lock_token": None, "last_error": "Recovered after worker lease expired.",
-                    "updated_at": now,
-                }).eq("id", item["id"]).eq("status", "processing").execute()
-        except Exception:
-            log.exception("Could not recover stale communication queue leases")
-    rows = (supabase.table(QUEUE_TABLE).select("*").eq("status", "queued")
-            .lte("next_attempt_at", now).order("scheduled_for").order("created_at")
+        recover_stale_leases(supabase)
+    query = (supabase.table(QUEUE_TABLE).select("*").eq("status", "queued")
+             .lte("next_attempt_at", now))
+    if channels:
+        query = query.in_("channel", list(channels))
+    rows = (query.order("scheduled_for").order("created_at")
             .limit(max(1, min(int(limit), 200))).execute().data or [])
     totals = {"sent": 0, "failed": 0, "skipped": 0, "retried": 0}
     for candidate in rows:
@@ -331,72 +443,247 @@ def process_queue(supabase, *, limit=50, dry_run=False, logger=print, recover_st
             if not live or live[0].get("status") != "processing" or live[0].get("lock_token") != job.get("lock_token"):
                 continue
             ok, detail, provider_id = dispatch(supabase, job)
-            if ok:
-                status = "sent"
-                totals["sent"] += 1
-                _record_event(supabase, job, status, detail, provider_id)
-                _mark_auto_message(supabase, job, "sent")
-                supabase.table(QUEUE_TABLE).update({
-                    "status": "sent", "provider_id": provider_id, "last_error": None,
-                    "sent_at": now_utc().isoformat(), "updated_at": now_utc().isoformat(),
-                    "locked_at": None, "lock_token": None,
-                }).eq("id", job["id"]).eq("status", "processing").eq("lock_token", job["lock_token"]).execute()
-            else:
-                permanent = any(x in str(detail).lower() for x in (
-                    "unsubscribed", "opted out", "no valid", "no email", "archived",
-                    "no longer exists", "requires a recorded", "not configured", "frequency cap"))
-                attempts = int(job.get("attempts") or 1)
-                retry = not permanent and attempts < int(job.get("max_attempts") or 5)
-                if retry:
-                    delay = retry_delay_seconds(attempts)
-                    next_at = now_utc() + timedelta(seconds=delay)
-                    totals["retried"] += 1
-                    _record_event(supabase, job, "failed", f"Attempt {attempts}: {detail}")
-                    supabase.table(QUEUE_TABLE).update({
-                        "status": "queued", "next_attempt_at": next_at.isoformat(),
-                        "last_error": str(detail)[:500], "locked_at": None, "lock_token": None,
-                        "updated_at": now_utc().isoformat(),
-                    }).eq("id", job["id"]).eq("status", "processing").eq("lock_token", job["lock_token"]).execute()
-                else:
-                    totals["skipped" if permanent else "failed"] += 1
-                    final_status = "skipped" if permanent else "failed"
-                    _record_event(supabase, job, final_status, detail)
-                    _mark_auto_message(supabase, job, final_status)
-                    supabase.table(QUEUE_TABLE).update({
-                        "status": final_status, "last_error": str(detail)[:500],
-                        "locked_at": None, "lock_token": None, "updated_at": now_utc().isoformat(),
-                    }).eq("id", job["id"]).eq("status", "processing").eq("lock_token", job["lock_token"]).execute()
+            _settle(supabase, job, ok, detail, provider_id, totals)
         except Exception as exc:
-            attempts = int(job.get("attempts") or 1)
-            retry = attempts < int(job.get("max_attempts") or 5)
-            _record_event(supabase, job, "failed", f"Attempt {attempts}: {exc}")
-            if retry:
-                next_at = now_utc() + timedelta(seconds=retry_delay_seconds(attempts))
-                totals["retried"] += 1
-                supabase.table(QUEUE_TABLE).update({
-                    "status": "queued", "next_attempt_at": next_at.isoformat(),
-                    "last_error": str(exc)[:500], "locked_at": None, "lock_token": None,
-                    "updated_at": now_utc().isoformat(),
-                }).eq("id", job["id"]).eq("status", "processing").eq("lock_token", job["lock_token"]).execute()
-            else:
-                totals["failed"] += 1
-                _mark_auto_message(supabase, job, "failed")
-                supabase.table(QUEUE_TABLE).update({
-                    "status": "failed", "last_error": str(exc)[:500],
-                    "locked_at": None, "lock_token": None, "updated_at": now_utc().isoformat(),
-                }).eq("id", job["id"]).eq("status", "processing").eq("lock_token", job["lock_token"]).execute()
-    # Close scheduled campaigns only when every recipient job has reached a terminal state.
-    campaign_ids = {r.get("campaign_id") for r in rows if r.get("campaign_id")}
-    for campaign_id in campaign_ids:
-        try:
-            statuses = (supabase.table(QUEUE_TABLE).select("status").eq("campaign_id", campaign_id)
-                        .execute().data or [])
-            if statuses and all(r.get("status") in ("sent", "failed", "skipped", "cancelled") for r in statuses):
-                final = "sent" if any(r.get("status") == "sent" for r in statuses) else "failed"
-                supabase.table("communication_campaigns").update({
-                    "status": final, "updated_at": now_utc().isoformat()
-                }).eq("id", campaign_id).eq("status", "scheduled").execute()
-        except Exception:
-            log.exception("Could not finalise scheduled campaign %s", campaign_id)
+            try:
+                _settle(supabase, job, False, str(exc), None, totals, crashed=True)
+            except Exception:
+                log.exception("Could not record the outcome of queue job %s", job.get("id"))
+    finalise_campaigns(supabase, [r.get("campaign_id") for r in rows])
     logger("Communication queue: " + ", ".join(f"{k}={v}" for k, v in totals.items()))
+    return totals
+
+
+# ------------------------------------------------------------------ batch email delivery
+BATCH_SIZE = 100
+
+
+def _chunks(items, size):
+    items = list(items)
+    for i in range(0, len(items), size):
+        yield items[i:i + size]
+
+
+def _claim_batch(supabase, rows):
+    """Claim rows in bulk (one update per attempt count) under a single lease token."""
+    token, stamp = str(uuid.uuid4()), now_utc().isoformat()
+    by_attempts = {}
+    for row in rows:
+        by_attempts.setdefault(int(row.get("attempts") or 0), []).append(row["id"])
+    claimed = []
+    for attempts, ids in by_attempts.items():
+        claimed += (supabase.table(QUEUE_TABLE).update({
+            "status": "processing", "locked_at": stamp, "lock_token": token,
+            "attempts": attempts + 1, "updated_at": stamp,
+        }).in_("id", ids).eq("status", "queued").eq("attempts", attempts).execute().data or [])
+    return claimed, token
+
+
+def _delivered_ids(supabase, jobs):
+    """Queue ids that already have a logged provider message (a worker stopped after sending)."""
+    ids = [str(j["id"]) for j in jobs]
+    try:
+        rows = (supabase.table("messages").select("provider_id,meta")
+                .in_("meta->>queue_id", ids).execute().data or [])
+        return {str((r.get("meta") or {}).get("queue_id")): r.get("provider_id") for r in rows}
+    except Exception:
+        found = {}
+        for qid in ids:
+            prior = _was_delivered(supabase, qid)
+            if prior:
+                found[qid] = prior[0].get("provider_id")
+        return found
+
+
+def _recent_marketing_members(supabase, member_ids):
+    """Members who had a marketing message in the last seven days, or None if that can't be checked."""
+    since = (now_utc() - timedelta(days=7)).isoformat()
+    ids, capped, checked = list(member_ids), set(), False
+    if not ids:
+        return capped
+    try:
+        rows = (supabase.table(EVENT_TABLE).select("member_id").in_("member_id", ids)
+                .eq("category", "marketing").eq("status", "sent").gte("created_at", since)
+                .execute().data or [])
+        capped |= {str(r["member_id"]) for r in rows}
+        checked = True
+    except Exception:
+        pass
+    try:
+        rows = (supabase.table("messages").select("member_id").in_("member_id", ids)
+                .eq("direction", "out").contains("meta", {"category": "marketing"})
+                .gte("created_at", since).execute().data or [])
+        capped |= {str(r["member_id"]) for r in rows}
+        checked = True
+    except Exception:
+        pass
+    return capped if checked else None
+
+
+def _settle_sent(supabase, sent, totals):
+    """Log a batch of delivered emails with a few bulk writes. sent: [(job, msg, provider_id)]."""
+    import gympulse_followups as fu
+    stamp = now_utc().isoformat()
+    logs = [{"gym_id": j["gym_id"], "member_id": j["member_id"], "channel": "email", "direction": "out",
+             "subject": m["subject"], "body": m["log_body"], "status": "sent", "provider_id": pid or None,
+             "is_read": True, "meta": {"category": j["category"], "queue_id": str(j["id"]),
+                                       **({"campaign_id": str(j["campaign_id"])} if j.get("campaign_id") else {})}}
+            for j, m, pid in sent]
+    try:
+        supabase.table("messages").insert(logs).execute()
+    except Exception:
+        for row in logs:
+            fu.log_message(supabase, row["gym_id"], row["member_id"], "email", "out", row["body"],
+                           row["subject"], provider_id=row["provider_id"], meta=row["meta"])
+    events = [{"gym_id": j["gym_id"], "member_id": j["member_id"], "campaign_id": j.get("campaign_id"),
+               "category": j["category"], "channel": "email", "status": "sent",
+               "detail": f"Email sent to {m['to']}."[:500], "created_at": stamp, "source": "queue",
+               "queue_id": j["id"], "provider_id": pid or None} for j, m, pid in sent]
+    try:
+        supabase.table(EVENT_TABLE).insert(events).execute()
+    except Exception:
+        for (j, m, pid) in sent:
+            _record_event(supabase, j, "sent", f"Email sent to {m['to']}.", pid)
+    by_token = {}
+    for j, _m, _pid in sent:
+        by_token.setdefault(j["lock_token"], []).append(j["id"])
+        _mark_auto_message(supabase, j, "sent")
+    for token, ids in by_token.items():
+        supabase.table(QUEUE_TABLE).update({
+            "status": "sent", "last_error": None, "sent_at": stamp, "updated_at": stamp,
+            "locked_at": None, "lock_token": None,
+        }).in_("id", ids).eq("status", "processing").eq("lock_token", token).execute()
+    totals["sent"] += len(sent)
+
+
+def process_email_batch(supabase, *, size=BATCH_SIZE, logger=print):
+    """Claim up to `size` due email jobs and deliver them in one provider request.
+
+    The same rules as dispatch() apply to every job: archived members, unsubscribes,
+    missing addresses and the 7-day marketing limit (newsletters excepted)."""
+    import gympulse_campaigns as campaigns
+    totals = {"sent": 0, "failed": 0, "skipped": 0, "retried": 0}
+    if not campaigns.ready():
+        logger("Email is not switched on (RESEND_API_KEY); email jobs stay queued.")
+        return totals
+    now = now_utc().isoformat()
+    rows = (supabase.table(QUEUE_TABLE).select("*").eq("status", "queued").eq("channel", "email")
+            .lte("next_attempt_at", now).order("scheduled_for").order("created_at")
+            .limit(max(1, min(int(size), campaigns.BATCH_MAX))).execute().data or [])
+    if not rows:
+        return totals
+    jobs, token = _claim_batch(supabase, rows)
+    if not jobs:
+        return totals
+    members = {}
+    for ids in _chunks({j["member_id"] for j in jobs}, 100):
+        for m in supabase.table("members").select("*").in_("id", ids).execute().data or []:
+            members[str(m["id"])] = m
+    delivered = _delivered_ids(supabase, jobs)
+    capped = _recent_marketing_members(
+        supabase, {j["member_id"] for j in jobs if j["category"] == "marketing" and not is_newsletter(j)})
+    brands, ready, already = {}, [], []
+    for job in jobs:
+        try:
+            member = members.get(str(job["member_id"]))
+            if not member or member.get("archived") or str(member.get("gym_id")) != str(job["gym_id"]):
+                _settle(supabase, job, False, "Member no longer exists or is archived.", None, totals)
+                continue
+            if str(job["id"]) in delivered:
+                already.append((job, {"subject": "", "log_body": "", "to": ""}, delivered[str(job["id"])]))
+                continue
+            name = member.get("full_name") or "This member"
+            if job["category"] == "marketing" and not is_newsletter(job):
+                if capped is None:
+                    _settle(supabase, job, False, "Marketing history could not be verified.", None, totals)
+                    continue
+                if str(job["member_id"]) in capped:
+                    _settle(supabase, job, False, "Marketing frequency cap: a marketing message was "
+                            "sent within the last seven days.", None, totals)
+                    continue
+            if "@" not in str(member.get("email") or ""):
+                _settle(supabase, job, False, f"{name} has no email address.", None, totals)
+                continue
+            if not campaigns.deliverable(member.get("email")):
+                _settle(supabase, job, False, f"{name} has no valid email address "
+                        f"({member.get('email')} is a placeholder).", None, totals)
+                continue
+            if member.get("email_opt_out"):
+                _settle(supabase, job, False, f"{name} unsubscribed from email.", None, totals)
+                continue
+            gid = str(job["gym_id"])
+            if gid not in brands:
+                brands[gid] = campaigns.brand(_gym_profile(supabase, gid))
+            b = brands[gid]
+            payload = job.get("payload") or {}
+            msg = campaigns.build_member_email(b, member, payload.get("subject", ""), payload.get("body", ""),
+                                               payload.get("button"), payload.get("design"),
+                                               member.get("unsub_token"))
+            ready.append((job, msg, campaigns.email_payload(msg["to"], msg["subject"], msg["html"],
+                                                             msg["text"], b, msg["unsub"])))
+        except Exception as exc:
+            _settle(supabase, job, False, str(exc), None, totals, crashed=True)
+    if already:
+        # Delivered before a worker stopped: close them without logging a second message.
+        for job, _m, pid in already:
+            _settle(supabase, job, True, "Already delivered by an earlier queue attempt.", pid, totals)
+    # A renewal or check-in may have cancelled some jobs while they were prepared.
+    if ready:
+        live = {}
+        for ids in _chunks([j["id"] for j, _m, _p in ready], 100):
+            for r in (supabase.table(QUEUE_TABLE).select("id,status,lock_token").in_("id", ids)
+                      .execute().data or []):
+                live[r["id"]] = r
+        ready = [(j, m, p) for j, m, p in ready
+                 if live.get(j["id"], {}).get("status") == "processing"
+                 and live.get(j["id"], {}).get("lock_token") == token]
+    if ready:
+        key = idempotency_key("batch", *sorted(str(j["id"]) for j, _m, _p in ready),
+                              sum(int(j.get("attempts") or 0) for j, _m, _p in ready))
+        try:
+            ids = campaigns.send_batch([p for _j, _m, p in ready], idempotency_key=key)
+            _settle_sent(supabase, [(j, m, pid) for (j, m, _p), pid in zip(ready, ids)], totals)
+        except campaigns.EmailError as exc:
+            if exc.status and exc.status < 500 and exc.status != 429:
+                # The batch was refused as a whole (one bad address can do this): send one by one.
+                _send_singly(supabase, ready, totals)
+            else:
+                for job, _m, _p in ready:
+                    _settle(supabase, job, False, str(exc), None, totals)
+        except Exception as exc:
+            for job, _m, _p in ready:
+                _settle(supabase, job, False, str(exc), None, totals)
+    finalise_campaigns(supabase, [j.get("campaign_id") for j in jobs])
+    logger("Email batch: " + ", ".join(f"{k}={v}" for k, v in totals.items()))
+    return totals
+
+
+def _send_singly(supabase, ready, totals):
+    import time
+    import gympulse_campaigns as campaigns
+    for job, msg, payload in ready:
+        try:
+            pid = campaigns._post("/emails", payload, job.get("idempotency_key")).get("id", "")
+            _settle_sent(supabase, [(job, msg, pid)], totals)
+        except Exception as exc:
+            _settle(supabase, job, False, str(exc), None, totals)
+        time.sleep(0.5)     # stay inside the provider's per-second limit
+
+
+def drain(supabase, *, budget_seconds=900, logger=print):
+    """Deliver everything that is due, until the queue is empty or the time budget runs out.
+    Email goes out in batches of 100; WhatsApp and SMS one at a time."""
+    import time
+    started = time.monotonic()
+    totals = {"sent": 0, "failed": 0, "skipped": 0, "retried": 0}
+    recover_stale_leases(supabase)
+    while time.monotonic() - started < budget_seconds:
+        email = process_email_batch(supabase, logger=logger)
+        other = process_queue(supabase, limit=50, logger=logger, recover_stale=False,
+                              channels=("whatsapp", "sms"))
+        for k in totals:
+            totals[k] += email[k] + other[k]
+        if not any(email.values()) and not any(other.values()):
+            break
+    logger("Communication queue drained: " + ", ".join(f"{k}={v}" for k, v in totals.items()))
     return totals
