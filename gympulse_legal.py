@@ -11,9 +11,9 @@ from datetime import datetime, timezone
 import streamlit as st
 
 LEGAL_VERSION = "1.1"
-# What changed in each version, for the automatic email to every gym owner (gympulse_legal_notices).
-# To change a legal document: have a Nigerian lawyer review it, edit docs/legal/, raise LEGAL_VERSION,
-# and add an entry here. The next daily run emails every owner from legal@usegympulseai.com.
+# Optional pre-filled summary for the legal notice (Admin -> Owner emails -> Send legal notice).
+# To change a legal document: a Nigerian lawyer reviews it, edit docs/legal/ and raise LEGAL_VERSION.
+# The founder then reviews the summary in Admin and presses one button to email every owner.
 # Example: "1.2": {"effective": "2027-02-01", "summary": "- Door access logs are kept for 12 months, not 6."}
 LEGAL_CHANGES = {}
 HERE = os.path.dirname(os.path.abspath(__file__))

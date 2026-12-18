@@ -1,8 +1,8 @@
 """Emails from GymPulse AI to gym owners: season's greetings, product news and legal updates.
 
 Admin only. Greetings and news are written here and respect owners who asked not to get them.
-Legal updates are never sent by hand: gympulse_legal_notices sends them automatically from the
-send-only legal@ address to every active account, with replies going to hello@.
+Legal notices have their own panel: when a legal document changes, one button (after a lawyer's
+review) emails every active account from the send-only legal@ address; replies go to hello@.
 Nothing is sent from here without a preview, a test option and a confirmation tick.
 """
 from __future__ import annotations
@@ -22,7 +22,7 @@ LEGAL_FROM = "GYMPULSE AI Legal <legal@usegympulseai.com>"
 LEGAL_REPLY = "hello@usegympulseai.com"
 NEWS_REPLY = "hello@usegympulseai.com"
 UNSUB = "<mailto:hello@usegympulseai.com?subject=Unsubscribe%20from%20GymPulse%20news>"
-# Legal updates are never sent by hand: gympulse_legal_notices sends them automatically.
+# Legal notices have their own panel (render_legal), shown only when a legal document changed.
 KINDS = ["Season's greeting", "Product news"]
 DOC_NAMES = {"terms": "Terms of Service", "privacy": "Privacy Policy", "dpa": "Data Processing Agreement",
              "subscription": "Subscription Agreement"}
@@ -164,19 +164,64 @@ def history(sc):
     return list(groups.values())
 
 
-def render_legal_status(sc):
-    """Read-only: legal notices are automatic and can't be sent from here."""
+def render_legal(sc, gyms, banned):
+    """Send legal notice: shown when a legal document changed since owners were last told."""
+    import streamlit.components.v1 as components
     import gympulse_legal as gl
     import gympulse_legal_notices as ln
-    st.markdown("#### Legal notices")
-    state = ln.load(sc)
-    sent = state.get("sent") or {}
+    st.markdown("#### Legal notice")
+    info = ln.status(sc)
+    sent = (info["state"].get("sent") or {})
     last = max(sent.items(), key=lambda kv: str(kv[1].get("at")), default=None)
-    line = (f"Last notice: version {last[0]}, sent to {len(last[1].get('to') or [])} owners on "
-            f"{gw._text(last[1].get('at'))[:10]}." if last else "No legal notice has been needed yet.")
-    st.caption(f"Automatic, from {LEGAL_FROM.split('<')[1].rstrip('>')}. When the Terms, Privacy Policy, DPA or "
-               f"Subscription Agreement change, every owner is emailed that day. Documents are at version "
-               f"{gl.LEGAL_VERSION}. {line}")
+    last_line = (f"Last notice: version {last[0]}, sent to {len(last[1].get('to') or [])} owners on "
+                 f"{gw._text(last[1].get('at'))[:10]}." if last else "No legal notice has been sent yet.")
+    if not info["docs"]:
+        st.caption(f"Nothing to send. The Terms, Privacy Policy, DPA and Subscription Agreement haven't changed "
+                   f"since owners were last told (version {gl.LEGAL_VERSION}). {last_line}")
+        return
+    names = ", ".join(gl.TITLES[d] for d in info["docs"])
+    entry = info["entry"]
+    st.markdown(f"These changed since owners were last told: **{names}**.")
+    c1, c2 = st.columns([2, 1])
+    summary = c1.text_area("What's changing, in plain words", entry.get("summary", ""), key="ln_sum", height=120,
+                           placeholder="- We now keep door access logs for 12 months, not 6.")
+    try:
+        default_eff = datetime.fromisoformat(str(entry.get("effective"))).date()
+    except Exception:
+        default_eff = datetime.now(gw.APP_TZ).date() + timedelta(days=30)
+    effective = c2.date_input("Takes effect", default_eff, key="ln_eff")
+    subject, heading, body = ln.notice(summary, effective, info["docs"])
+    with st.expander("Preview the email"):
+        sample = gyms[0] if gyms else {"owner": "", "name": "your gym"}
+        st.caption(f"From {LEGAL_FROM}. Replies go to {LEGAL_REPLY}.")
+        components.html(render_email("Legal update", fill(heading, sample), fill(body, sample))[0],
+                        height=560, scrolling=True)
+    to, why = recipients(gyms, "Legal update", banned)
+    record = sent.get(info["version"]) or {}
+    done = set(record.get("to") or []) if record and not record.get("done") else set()
+    remaining = [e for e in to if e["email"].lower() not in done]
+    lawyer = st.checkbox("A lawyer has reviewed these changes", key="ln_lawyer")
+    if last and last[0] == gl.LEGAL_VERSION:
+        st.caption("Tip: raise LEGAL_VERSION too, so owners are asked to accept the new terms at their next sign-in.")
+    label = (f"Send legal notice to the remaining {len(remaining):,} owners" if len(remaining) < len(to)
+             else f"Send legal notice to all {len(remaining):,} owners")
+    if st.button(label, type="primary", key="ln_go", use_container_width=True,
+                 disabled=not (lawyer and summary.strip() and remaining)):
+        bar = st.progress(0.0, text="Sending...")
+        try:
+            n, failed, _why = ln.send_notice(
+                sc, gyms, banned, summary=summary.strip(), effective=effective,
+                reviewed_by=gw._text((st.session_state.get("auth_user") or {}).get("email"), "admin"),
+                progress=lambda done, total: bar.progress(done / max(total, 1), text=f"Sent {done:,} of {total:,}"))
+        except Exception as error:
+            st.error(f"The notice wasn't sent: {error}")
+            return
+        st.session_state.pop("_adm_gyms", None)
+        st.session_state["om_flash"] = (f"Legal notice sent to {n:,} owners."
+                                        + (f" {failed:,} failed; press the button again to send to them." if failed else ""))
+        st.rerun()
+    if why:
+        st.caption("Left out: " + ", ".join(f"{n} {r.lower()}" for r, n in why.items()) + ".")
 
 
 def render(sc, gyms, audit, banned):
@@ -264,7 +309,7 @@ def render(sc, gyms, audit, banned):
                                         + (f" {failed} failed: {errors[0][:160]}" if failed else ""))
         st.rerun()
 
-    render_legal_status(sc)
+    render_legal(sc, gyms, banned)
 
     past = history(sc)
     if past:

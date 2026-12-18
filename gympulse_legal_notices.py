@@ -1,17 +1,17 @@
-"""Automatic legal notices: when a legal document changes, every gym owner is told by email.
+"""Legal notices: one button tells every gym owner that a legal document changed.
 
-A daily job (scripts/send_legal_notices.py) fingerprints the Terms of Service, Privacy Policy,
-Data Processing Agreement and Subscription Agreement in docs/legal/. When one changes:
+How it works:
+* The app fingerprints the Terms of Service, Privacy Policy, Data Processing Agreement and
+  Subscription Agreement in docs/legal/. When one differs from the last notice, Admin → Owner
+  emails shows a "Send legal notice" panel listing what changed.
+* The founder writes (or keeps) a plain summary and the date it takes effect, ticks that a lawyer
+  has reviewed the change, and presses one button. Every active owner is emailed from the
+  send-only legal@ address, 100 to a request, whatever the number of owners.
+* Nothing is ever sent to owners without that button. The daily job (scripts/send_legal_notices.py)
+  only notices a change and sends the founder one reminder to review it and press send.
 
-* If gympulse_legal.LEGAL_CHANGES has an entry for the current LEGAL_VERSION (the plain summary
-  of what changed and when it takes effect), every active owner gets the notice from
-  legal@usegympulseai.com. Owners who opted out of news still get it: it's a service notice.
-* If there's no entry yet, owners are not emailed. The founder gets one alert instead, so a
-  half-finished change is never announced.
-
-The very first run only records the current documents (nothing is sent). State lives in
-platform_settings under "legal_notices". Each owner is recorded as they're emailed, so a
-failed or interrupted run picks up where it stopped and never emails anyone twice.
+State lives in platform_settings under "legal_notices". Each owner is recorded as they're
+emailed, so if a send is interrupted, pressing the button again only emails the rest.
 """
 from __future__ import annotations
 
@@ -46,16 +46,84 @@ def changed(old, new):
     return [k for k in new if old.get(k) != new[k]]
 
 
-def notice(entry, docs, today=None):
+def status(sc):
+    """What a notice would announce now: {"docs", "version", "entry", "pending", "state"}."""
+    import gympulse_legal as gl
+    state = load(sc)
+    now = fingerprints()
+    if not state.get("fingerprints"):        # first look: today's documents are the starting point
+        state = {**state, "fingerprints": now, "version": gl.LEGAL_VERSION}
+        try:
+            save(sc, state)
+        except Exception:
+            pass
+    pending = state.get("pending") or {}
+    docs = changed(state["fingerprints"], now) or list(pending.get("docs") or [])
+    return {"docs": docs, "version": gl.LEGAL_VERSION, "entry": gl.LEGAL_CHANGES.get(gl.LEGAL_VERSION) or {},
+            "pending": pending, "state": state, "now": now}
+
+
+def notice(summary, effective, docs, today=None):
     """(subject, heading, body) for the owners' email."""
     import gympulse_owner_mail as om
     today = today or date.today()
-    try:
-        effective = date.fromisoformat(str(entry.get("effective")))
-    except Exception:
-        effective = today + timedelta(days=30)
-    return om.draft("Legal update", today=today, docs=entry.get("docs") or docs, effective=effective,
-                    summary=str(entry.get("summary") or ""))
+    if not isinstance(effective, date):
+        try:
+            effective = date.fromisoformat(str(effective))
+        except Exception:
+            effective = today + timedelta(days=30)
+    return om.draft("Legal update", today=today, docs=docs, effective=effective, summary=str(summary or ""))
+
+
+def send_notice(sc, gyms, banned, *, summary, effective, reviewed_by, progress=None, log=print):
+    """Email every active owner who hasn't had this notice yet. Returns (sent, failed, left_out)."""
+    import gympulse_admin as gadm
+    import gympulse_campaigns as gcamp
+    import gympulse_owner_mail as om
+    st_ = status(sc)
+    state, docs, version = st_["state"], st_["docs"], st_["version"]
+    if not docs:
+        raise ValueError("No legal document has changed since the last notice.")
+    if not str(summary or "").strip():
+        raise ValueError("Write a short summary of what's changing.")
+    if not str(reviewed_by or "").strip():
+        raise ValueError("Confirm that a lawyer has reviewed the changes.")
+    to, why = om.recipients(gyms, "Legal update", banned)
+    record = dict((state.get("sent") or {}).get(version) or {})
+    done = set(record.get("to") or []) if not record.get("done") else set()
+    todo = [e for e in to if e["email"].lower() not in done]
+    subject, heading, body = notice(summary, effective, docs)
+    run_id = hashlib.sha256(repr(sorted(st_["now"].items())).encode()).hexdigest()[:12]
+    sent_all, failed = [], 0
+    for i in range(0, len(todo), gcamp.BATCH_MAX):
+        part = todo[i:i + gcamp.BATCH_MAX]
+        s, f, errors = om.send(part, "Legal update", subject, heading, body, f"legal-{version}-{run_id}-{i}")
+        sent_all += s
+        failed += f
+        done |= {e["email"].lower() for e in s}
+        if errors:
+            log(errors[0][:200])
+        if progress:
+            progress(min(i + len(part), len(todo)), len(todo))
+    for e in sent_all:
+        try:
+            gadm.audit(sc, "owner_email", e, {"kind": "Legal update", "subject": om.fill(subject, e),
+                                              "broadcast": f"legal-{version}", "reviewed_by": reviewed_by})
+        except Exception:
+            pass
+    complete = not failed
+    record = {"to": sorted(done), "done": complete, "docs": docs, "summary": summary,
+              "effective": str(effective), "reviewed_by": reviewed_by, "subject": subject,
+              "at": datetime.now(timezone.utc).isoformat()}
+    new_state = {**state, "sent": {**(state.get("sent") or {}), version: record}, "version": version}
+    if complete:
+        new_state["fingerprints"] = st_["now"]
+        new_state.pop("pending", None)
+        new_state.pop("alerted", None)
+    else:
+        new_state["pending"] = {"docs": docs}
+    save(sc, new_state)
+    return len(sent_all), failed, why
 
 
 def _alert(text, log):
@@ -65,76 +133,33 @@ def _alert(text, log):
     to = [e.strip() for e in os.environ.get("GYMPULSE_ADMINS", "").split(",") if e.strip()] or [FALLBACK_ALERT]
     html = ge.layout("Legal documents changed", "".join(f"<p>{ge.esc(p)}</p>" for p in text.split("\n\n")))
     try:
-        gcamp.send_batch([{"from": ge.PLATFORM_FROM, "to": [t], "subject": "Legal documents changed: owners not told yet",
+        gcamp.send_batch([{"from": ge.PLATFORM_FROM, "to": [t], "subject": "Legal documents changed: ready to send",
                            "html": html, "text": text} for t in to[:5]])
-        log(f"Alert sent to {', '.join(to[:5])}.")
+        log(f"Reminder sent to {', '.join(to[:5])}.")
     except Exception as error:
-        log(f"Alert could not be sent: {error}")
+        log(f"Reminder could not be sent: {error}")
 
 
-def run(sc, *, dry_run=False, log=print, gyms=None):
-    """Check the documents and send what's due. Returns a short status word."""
-    import gympulse_admin as gadm
+def run(sc, *, dry_run=False, log=print):
+    """Daily check. Never emails owners: it reminds the founder once when a notice is waiting."""
     import gympulse_legal as gl
-    import gympulse_owner_mail as om
-
-    state = load(sc)
-    now = fingerprints()
-    if not state.get("fingerprints"):
+    if not load(sc).get("fingerprints"):
+        if dry_run:
+            log("First run: would record the current legal documents.")
+            return "baseline"
+        status(sc)
         log("First run: recorded the current legal documents. Nothing sent.")
-        if not dry_run:
-            save(sc, {**state, "fingerprints": now, "version": gl.LEGAL_VERSION})
         return "baseline"
-    docs = changed(state["fingerprints"], now)
-    pending = state.get("pending") or {}
-    if not docs and not pending:
-        log("No legal document has changed.")
+    st_ = status(sc)
+    if not st_["docs"]:
+        log("No legal document has changed since the last notice.")
         return "unchanged"
-
-    version = gl.LEGAL_VERSION
-    entry = gl.LEGAL_CHANGES.get(version)
-    sent_before = (state.get("sent") or {}).get(version) or {}
-    if not entry or (sent_before.get("done") and docs):
-        # Documents changed but no new summary (or this version was already announced).
-        key = hashlib.sha256(repr(sorted(now.items())).encode()).hexdigest()[:16]
-        names = ", ".join(gl.TITLES[d] for d in docs)
-        log(f"Changed without a notice entry for version {version}: {names}. Owners not emailed.")
-        if not dry_run and state.get("alerted") != key:
-            _alert(f"These documents changed: {names}.\n\nOwners have not been emailed, because there is no "
-                   f"summary for version {version} yet, or that version was already announced.\n\nTo announce the "
-                   f"change, raise LEGAL_VERSION in gympulse_legal.py and add an entry to LEGAL_CHANGES with the "
-                   f"date it takes effect and a plain summary. The next daily run emails every owner.", log)
-            save(sc, {**state, "alerted": key})
-        return "needs_summary"
-
-    gyms = gyms if gyms is not None else gadm.all_gyms(sc, fresh=True)
-    to, why = om.recipients(gyms, "Legal update", gadm._is_banned)
-    done = set(sent_before.get("to") or [])
-    todo = [e for e in to if e["email"].lower() not in done]
-    use_docs = docs or pending.get("docs") or list(gl.DOCS)
-    subject, heading, body = notice(entry, use_docs)
-    log(f"Version {version}: {len(todo)} owner(s) to email ({len(done)} already done). Left out: {why or 'none'}.")
-    if dry_run:
-        log(f"Subject: {subject}")
-        return "dry_run"
-    sent, failed, errors = om.send(todo, "Legal update", subject, heading, body, f"legal-{version}")
-    done |= {e["email"].lower() for e in sent}
-    for e in sent:
-        try:
-            gadm.audit(sc, "owner_email", e, {"kind": "Legal update", "subject": om.fill(subject, e),
-                                              "broadcast": f"legal-{version}", "automatic": True})
-        except Exception:
-            pass
-    complete = not failed
-    record = {"to": sorted(done), "done": complete, "docs": use_docs,
-              "at": datetime.now(timezone.utc).isoformat(), "subject": subject}
-    new_state = {**state, "sent": {**(state.get("sent") or {}), version: record}, "version": version}
-    if complete:
-        new_state["fingerprints"] = now
-        new_state.pop("pending", None)
-    else:
-        new_state["pending"] = {"docs": use_docs}
-        log(f"{failed} could not be emailed; they'll be tried again tomorrow. {errors[0][:200] if errors else ''}")
-    save(sc, new_state)
-    log(f"Legal notice sent to {len(sent)} owner(s).")
-    return "sent" if complete else "partial"
+    names = ", ".join(gl.TITLES[d] for d in st_["docs"])
+    log(f"Changed since the last notice: {names}. Waiting for the founder to send it.")
+    key = hashlib.sha256(repr(sorted(st_["now"].items())).encode()).hexdigest()[:16]
+    if not dry_run and st_["state"].get("alerted") != key:
+        _alert(f"These documents changed since owners were last told: {names}.\n\nOnce a lawyer has reviewed "
+               f"the changes, open GymPulse AI, go to Admin, Owner emails, and press \"Send legal notice\". "
+               f"Owners are not emailed until you do.", log)
+        save(sc, {**st_["state"], "alerted": key})
+    return "waiting"
