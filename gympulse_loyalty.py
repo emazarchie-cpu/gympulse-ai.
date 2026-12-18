@@ -546,6 +546,20 @@ def _log(supabase, gym_id, member_id, kind, ref, status):
         pass
 
 
+CHECKIN_KINDS = ("missed", "week1", "welcome")   # outreach that a play message already covers
+CONTACT_QUIET_DAYS = 7
+
+
+def contacted_lately(supabase, gym_id, days=CONTACT_QUIET_DAYS):
+    """Members whose play was marked contacted in the last few days (by staff or today's messages)."""
+    since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+    try:
+        return {str(r["member_id"]) for r in supabase.table("retention_actions").select("member_id")
+                .eq("gym_id", gym_id).gte("contacted_at", since).execute().data or [] if r.get("member_id")}
+    except Exception:
+        return set()
+
+
 def send_due(supabase, gym_id, profile=None, dry_run=False, log=print, door_only=False):
     """Queue today's automatic messages for central background delivery.
     Returns (queued, skipped, failed-to-queue). The queue worker updates auto_messages
@@ -557,6 +571,9 @@ def send_due(supabase, gym_id, profile=None, dry_run=False, log=print, door_only
     if due is None:
         log("  auto_messages table missing: run sql/phase9_loyalty.sql")
         return 0, 0, 0
+    if due and not door_only:              # someone a person (or today's messages) just contacted: no check-in on top
+        recent = contacted_lately(supabase, gym_id)
+        due = [d for d in due if not (d[0] in CHECKIN_KINDS and str(d[1]["id"]) in recent)]
     cap = int(auto_cfg(profile).get("daily_cap") or 80)
     wcfg = gwa.wa_settings(profile)
     mode = wcfg["mode"]

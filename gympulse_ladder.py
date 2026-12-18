@@ -115,6 +115,17 @@ def had_discount(rows, member_id, today):
     return False
 
 
+def save_offered(supabase, gym_id, today):
+    """Members offered the "stay with us" discount (gympulse_saveoffer) in the last 12 months: no ladder discount
+    for them, so a member never gets two discounts in a year from two features."""
+    since = (today - timedelta(days=DISCOUNT_EVERY_DAYS)).isoformat()
+    try:
+        return {str(r["member_id"]) for r in supabase.table("save_offers").select("member_id").eq("gym_id", gym_id)
+                .gte("created_at", since).execute().data or [] if r.get("member_id")}
+    except Exception:
+        return set()
+
+
 def reason_for(r, c, today):
     """Why this member belongs on the ladder now, or None."""
     end = _date(r.get("membership_end"))
@@ -139,7 +150,8 @@ def next_step(r, row, c, rows, today):
     if row["step"] in ("parts", "reminder"):
         if int(row.get("tries") or 0) < int(c["tries"]):
             return row["step"], int(row.get("tries") or 0) + 1
-        if discounted(c, full_price(r)) and not had_discount(rows, r["id"], today):
+        if (discounted(c, full_price(r)) and not had_discount(rows, r["id"], today)
+                and str(r["id"]) not in c.get("_saved", ())):     # one discount a year, whichever feature gave it
             return "discount", 1
         return None
     return None
@@ -391,6 +403,7 @@ def run_auto(sc, gym_id, profile, dry_run=False, log=print, statuses=None):
     if not (c["on"] and c["auto"]):
         return 0
     today = gw.today_local()
+    c["_saved"] = save_offered(sc, gym_id, today)
     gym = gw._text((profile or {}).get("business_name"), "our gym")
     roster = headless_roster(sc, gym_id)
     rows = settle(sc, roster, load(sc, gym_id), c, today)
@@ -454,7 +467,8 @@ def render_settings(supabase, prof, c):
         on = st.toggle("Suggest bring-back offers", value=bool(c["on"]))
         auto = st.toggle("Send them automatically every morning", value=bool(c["auto"]),
                          help="Offers for members whose plan ended, and members who said it's too expensive, go "
-                              "out by themselves at about 8:30am. At-risk members stay here for you to send. "
+                              "with today's messages, at the time and with the approval you chose. At-risk members "
+                              "stay here for you to send. "
                               f"At most {AUTO_DAILY_CAP} a day.")
         a, b = st.columns(2)
         tries = a.number_input("Times to offer parts before a discount", 1, 4, int(c["tries"]))
@@ -498,6 +512,7 @@ def render(supabase, gym_id, roster):
             render_settings(supabase, prof, c)
         return
     rows = load(supabase, gym_id)
+    c = {**c, "_saved": save_offered(supabase, gym_id, today)}
     rows = settle(supabase, roster, rows, c, today)
     todo = due(roster, rows, c, today, in_parts(supabase, gym_id))
     links = _links_ready(supabase, gym_id)
@@ -561,19 +576,12 @@ def render(supabase, gym_id, roster):
                 st.rerun()
     if len(todo) > 8:
         st.caption(f"Showing 8 of {len(todo)}. Send these and the next ones appear.")
-    emailable = [(r, row, why, step) for r, row, why, step in todo if gcamp.deliverable(r.get("email"))]
-    if len(emailable) > 1 and st.button(f"Send all by email ({len(emailable)})", key="ld_all",
-                                        use_container_width=True):
-        items = []
-        for r, row, why, step in emailable:
-            subject, body, button, design, _ = message(r, step, c, gym, today, links)
-            saved = record(supabase, gym_id, r, row, why, step, today)
-            items.append({"member": r, "subject": subject, "body": body, "button": button,
-                          "design": {**design, "signoff": f"See you soon,\n{gym}"},
-                          "key": f"ladder-{saved.get('id')}-{step[0]}-{step[1]}"})
-        n = send_email(supabase, gym_id, items)
-        st.session_state["ladder_flash"] = f"{n} offers queued."
-        st.rerun()
+    if todo:
+        st.caption("Offers for members whose plan ended and members who said it's too expensive go with today's "
+                   "messages, at the time and with the approval you chose, when \"Send them automatically\" is on "
+                   "in the settings below." if not c["auto"] else
+                   "Offers for members whose plan ended and members who said it's too expensive go with today's "
+                   "messages, at the time and with the approval you chose. At-risk members stay here for you.")
 
     names = {str(r["id"]): gw._text(r.get("full_name")) for r in roster.to_dict("records")}
     p1, p2 = st.columns([3, 1], vertical_alignment="bottom")
