@@ -31,7 +31,8 @@ class _Query:
         return self
 
     def upsert(self, values, on_conflict=None, ignore_duplicates=False):
-        self.op, self.values, self.on_conflict = "upsert", values, on_conflict
+        self.op, self.on_conflict, self.ignore = "upsert", on_conflict, ignore_duplicates
+        self.values = values if isinstance(values, list) else [values]
         return self
 
     def eq(self, k, v):
@@ -93,8 +94,13 @@ class _Query:
             keys = {r.get(self.on_conflict) for r in rows}
             for row in self.values:
                 if row.get(self.on_conflict) in keys:
+                    if not self.ignore:
+                        for r in rows:
+                            if r.get(self.on_conflict) == row.get(self.on_conflict):
+                                r.update(copy.deepcopy(row))
+                                added.append(r)
                     continue
-                row = dict(row)
+                row = copy.deepcopy(row)
                 row.setdefault("id", f"{self.table}-{len(rows) + 1}")
                 rows.append(row)
                 keys.add(row.get(self.on_conflict))

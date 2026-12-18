@@ -176,9 +176,9 @@ def render(sc, gyms, audit, banned):
     kind = st.segmented_control("Kind", KINDS, key="om_kind", default=KINDS[0]) or KINDS[0]
     docs, effective, summary = (), None, ""
     if kind == "Legal update":
-        st.caption(f"Documents in the app are at version {gl.LEGAL_VERSION}. Have a Nigerian lawyer review the "
-                   "change first. Then raise LEGAL_VERSION so every owner is asked to accept it at their next sign-in, "
-                   "and send this notice at least 30 days before the change takes effect.")
+        st.caption(f"Documents in the app are at version {gl.LEGAL_VERSION}. Changes are announced automatically: "
+                   "when the Terms, Privacy Policy, DPA or Subscription Agreement change, a daily check emails every "
+                   "owner from legal@ using the summary in LEGAL_CHANGES. Use this form only for an extra notice.")
         c1, c2 = st.columns([2, 1])
         docs = c1.multiselect("What changed", list(DOC_NAMES), format_func=DOC_NAMES.get, default=["terms", "privacy"],
                               key="om_docs")
