@@ -41,6 +41,9 @@ class OwnerMailTests(unittest.TestCase):
         legal = om.payload("Legal update", gym(1, "a@mail.ng"), "S", "H", "B")
         self.assertNotIn("headers", legal)
         self.assertTrue(legal["from"].endswith("<legal@usegympulseai.com>"))
+        self.assertEqual(legal["reply_to"], "hello@usegympulseai.com")      # legal@ is send-only
+        self.assertIn("automated legal notice", legal["text"])
+        self.assertNotIn("Legal update", om.KINDS)                          # never sent by hand
 
     def test_send_batches_of_100(self):
         gyms = [gym(i, f"o{i}@mail.ng") for i in range(230)]

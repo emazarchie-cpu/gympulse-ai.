@@ -1,8 +1,9 @@
 """Emails from GymPulse AI to gym owners: season's greetings, product news and legal updates.
 
-Admin only. Greetings and news respect owners who asked not to get them; legal updates are
-service notices and go to every active account. Nothing is sent without a preview, a test
-option and a confirmation tick.
+Admin only. Greetings and news are written here and respect owners who asked not to get them.
+Legal updates are never sent by hand: gympulse_legal_notices sends them automatically from the
+send-only legal@ address to every active account, with replies going to hello@.
+Nothing is sent from here without a preview, a test option and a confirmation tick.
 """
 from __future__ import annotations
 
@@ -16,10 +17,13 @@ import streamlit as st
 import gympulse_workspaces as gw
 
 LEGAL_FROM = "GYMPULSE AI Legal <legal@usegympulseai.com>"
-LEGAL_REPLY = "legal@usegympulseai.com"
+# legal@ is send-only (no mailbox): Resend sends from any address on the verified domain.
+# Replies to legal notices go to the support inbox.
+LEGAL_REPLY = "hello@usegympulseai.com"
 NEWS_REPLY = "hello@usegympulseai.com"
 UNSUB = "<mailto:hello@usegympulseai.com?subject=Unsubscribe%20from%20GymPulse%20news>"
-KINDS = ["Season's greeting", "Product news", "Legal update"]
+# Legal updates are never sent by hand: gympulse_legal_notices sends them automatically.
+KINDS = ["Season's greeting", "Product news"]
 DOC_NAMES = {"terms": "Terms of Service", "privacy": "Privacy Policy", "dpa": "Data Processing Agreement",
              "subscription": "Subscription Agreement"}
 
@@ -62,7 +66,7 @@ def draft(kind, today=None, docs=(), effective=None, summary=""):
             f"What's changing:\n{summary.strip() or '(write a short, plain summary of each change)'}\n\n"
             f"You'll see the updated documents the next time you sign in to GymPulse AI, and you can read them "
             f"in full there. If you keep using GymPulse AI after {when}, the updated terms will apply.\n\n"
-            f"Questions about these changes? Reply to this email or write to {LEGAL_REPLY}.\n\n"
+            f"Questions about these changes? Reply to this email and our team will answer.\n\n"
             f"GYMPULSE AI LTD")
 
 
@@ -72,7 +76,8 @@ def render_email(kind, heading, body):
     paras = "".join(f'<p style="margin:0 0 14px">{_html.escape(p.strip()).replace(chr(10), "<br>")}</p>'
                     for p in str(body or "").split("\n\n") if p.strip())
     if kind == "Legal update":
-        foot = "You're receiving this because you have a GymPulse AI account. Legal notices go to every account."
+        foot = ("This is an automated legal notice from GYMPULSE AI, sent to every account. "
+                f"Replies go to {LEGAL_REPLY}.")
     else:
         foot = ("You're receiving this because you have a GymPulse AI account. To stop news and greetings, "
                 "reply with \"unsubscribe\". Account and legal notices will still reach you.")
@@ -159,13 +164,27 @@ def history(sc):
     return list(groups.values())
 
 
+def render_legal_status(sc):
+    """Read-only: legal notices are automatic and can't be sent from here."""
+    import gympulse_legal as gl
+    import gympulse_legal_notices as ln
+    st.markdown("#### Legal notices")
+    state = ln.load(sc)
+    sent = state.get("sent") or {}
+    last = max(sent.items(), key=lambda kv: str(kv[1].get("at")), default=None)
+    line = (f"Last notice: version {last[0]}, sent to {len(last[1].get('to') or [])} owners on "
+            f"{gw._text(last[1].get('at'))[:10]}." if last else "No legal notice has been needed yet.")
+    st.caption(f"Automatic, from {LEGAL_FROM.split('<')[1].rstrip('>')}. When the Terms, Privacy Policy, DPA or "
+               f"Subscription Agreement change, every owner is emailed that day. Documents are at version "
+               f"{gl.LEGAL_VERSION}. {line}")
+
+
 def render(sc, gyms, audit, banned):
     import streamlit.components.v1 as components
     import gympulse_campaigns as gcamp
-    import gympulse_legal as gl
 
     gw.intro("Owner emails", ":material/mail:",
-             "Write to every gym owner on GymPulse AI: a season's greeting, product news or a legal update. "
+             "Write to every gym owner on GymPulse AI: a season's greeting or product news. "
              "You see the email first, can send yourself a test, and tick to confirm before anything goes.")
     flash = st.session_state.pop("om_flash", None)
     if flash:
@@ -175,17 +194,6 @@ def render(sc, gyms, audit, banned):
         return
     kind = st.segmented_control("Kind", KINDS, key="om_kind", default=KINDS[0]) or KINDS[0]
     docs, effective, summary = (), None, ""
-    if kind == "Legal update":
-        st.caption(f"Documents in the app are at version {gl.LEGAL_VERSION}. Changes are announced automatically: "
-                   "when the Terms, Privacy Policy, DPA or Subscription Agreement change, a daily check emails every "
-                   "owner from legal@ using the summary in LEGAL_CHANGES. Use this form only for an extra notice.")
-        c1, c2 = st.columns([2, 1])
-        docs = c1.multiselect("What changed", list(DOC_NAMES), format_func=DOC_NAMES.get, default=["terms", "privacy"],
-                              key="om_docs")
-        effective = c2.date_input("Takes effect", datetime.now(gw.APP_TZ).date() + timedelta(days=30),
-                                  key="om_eff")
-        summary = st.text_area("What's changing, in plain words", key="om_sum", height=110,
-                               placeholder="- We now store door access logs for 12 months, not 6.\n- ...")
     subject0, heading0, body0 = draft(kind, docs=docs, effective=effective, summary=summary)
     k = "om_" + hashlib.md5(f"{kind}|{docs}|{effective}|{summary}".encode()).hexdigest()[:8]
     left, right = st.columns([1, 1], gap="large")
@@ -196,8 +204,6 @@ def render(sc, gyms, audit, banned):
                             help="{first} becomes the owner's first name and {gym} their gym's name.")
         frm, reply = sender(kind)
         st.caption(f"From {frm}. Replies go to {reply}.")
-        if kind == "Legal update":
-            st.caption("Replies to legal@ need that mailbox set up in Zoho Mail, or an alias forwarding to you.")
     sample = gyms[0]
     with right:
         st.caption(f"Preview, as {sample.get('owner') or sample['name']} will see it")
@@ -243,9 +249,7 @@ def render(sc, gyms, audit, banned):
             t2.caption(f"Test sent to {me}.")
         except Exception as error:
             t2.caption(f"The test couldn't be sent: {error}")
-    ready = bool(to) and subject.strip() and body.strip() and not (kind == "Legal update" and not summary.strip())
-    if kind == "Legal update" and not summary.strip():
-        st.caption("Add a plain summary of what's changing before sending.")
+    ready = bool(to) and subject.strip() and body.strip()
     broadcast = st.session_state.setdefault("om_broadcast", uuid.uuid4().hex)
     sure = st.checkbox(f"Yes, email {len(to)} gym owner{'s' if len(to) != 1 else ''} now", key="om_sure",
                        disabled=not ready)
@@ -259,6 +263,8 @@ def render(sc, gyms, audit, banned):
         st.session_state["om_flash"] = (f"Sent to {len(sent)} owner{'s' if len(sent) != 1 else ''}."
                                         + (f" {failed} failed: {errors[0][:160]}" if failed else ""))
         st.rerun()
+
+    render_legal_status(sc)
 
     past = history(sc)
     if past:
