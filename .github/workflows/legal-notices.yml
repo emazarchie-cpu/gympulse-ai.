@@ -1,6 +1,6 @@
-# Emails every gym owner from legal@usegympulseai.com when the Terms, Privacy Policy, DPA or
-# Subscription Agreement change (see gympulse_legal_notices.py). Runs daily at 09:17 Lagos time,
-# and after every push to main that touches the legal documents.
+# Notices when the Terms, Privacy Policy, DPA or Subscription Agreement change and reminds the
+# founder (once) to send the legal notice from Admin -> Owner emails. It never emails gym owners:
+# that only happens when the founder presses "Send legal notice". See gympulse_legal_notices.py.
 name: Legal notices
 
 on:
@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Dry run: say what would be sent, send nothing"
+        description: "Dry run: report changes, send no reminder"
         type: boolean
         default: true
 
@@ -34,7 +34,7 @@ jobs:
           cache: pip
       - name: Install
         run: pip install -r requirements.txt
-      - name: Check legal documents and notify owners
+      - name: Check legal documents and remind the founder
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

@@ -1,4 +1,5 @@
 import unittest
+from datetime import date
 from unittest import mock
 
 import gympulse_campaigns as campaigns
@@ -13,6 +14,7 @@ def gym(i, email, opt=False):
 
 
 GYMS = [gym(1, "a@mail.ng"), gym(2, "b@mail.ng", opt=True), gym(3, "x@example.com")]
+NOT_BANNED = lambda e: False
 
 
 class LegalNoticeTests(unittest.TestCase):
@@ -36,47 +38,82 @@ class LegalNoticeTests(unittest.TestCase):
         for p in self.p:
             p.stop()
 
-    def run_(self, prints=None):
-        return ln.run(self.db, log=lambda *_: None, gyms=GYMS)
+    def check(self):
+        return ln.run(self.db, log=lambda *_: None)
+
+    def press(self, gyms=GYMS, **kw):
+        args = {"summary": "- Logs kept 12 months.", "effective": date(2027, 2, 1), "reviewed_by": "founder"}
+        args.update(kw)
+        return ln.send_notice(self.db, gyms, NOT_BANNED, log=lambda *_: None, **args)
 
     def change_terms(self):
         real = gl.read
         return mock.patch.object(gl, "read", side_effect=lambda k: real(k) + ("\nNew clause." if k == "terms" else ""))
 
     def test_first_run_records_baseline_and_sends_nothing(self):
-        self.assertEqual(self.run_(), "baseline")
+        self.assertEqual(self.check(), "baseline")
+        self.assertEqual(self.check(), "unchanged")
         self.assertEqual(self.batches, [])
-        self.assertEqual(self.run_(), "unchanged")
+        with self.assertRaises(ValueError):          # nothing to announce
+            self.press()
 
-    def test_change_without_summary_alerts_founder_only(self):
-        self.run_()
-        with self.change_terms(), mock.patch.object(gl, "LEGAL_CHANGES", {}):
-            self.assertEqual(self.run_(), "needs_summary")
-            self.assertEqual(self.batches, [["emmanuel@usegympulseai.com"]])
-            self.run_()                       # the alert is sent once, not daily
-        self.assertEqual(len(self.batches), 1)
+    def test_daily_check_never_emails_owners_only_reminds_founder_once(self):
+        self.check()
+        with self.change_terms():
+            self.assertEqual(self.check(), "waiting")
+            self.assertEqual(self.check(), "waiting")
+        self.assertEqual(self.batches, [["emmanuel@usegympulseai.com"]])
 
-    def test_change_with_summary_emails_every_owner_once(self):
-        self.run_()
-        entry = {gl.LEGAL_VERSION: {"effective": "2027-02-01", "summary": "- Logs kept 12 months."}}
-        with self.change_terms(), mock.patch.object(gl, "LEGAL_CHANGES", entry):
-            self.assertEqual(self.run_(), "sent")
+    def test_button_emails_every_owner_once(self):
+        self.check()
+        with self.change_terms():
+            self.assertEqual(ln.status(self.db)["docs"], ["terms"])
+            sent, failed, why = self.press()
+            self.assertEqual((sent, failed), (2, 0))
             self.assertEqual(self.batches, [["a@mail.ng", "b@mail.ng"]])   # opted-out owners still told
-            self.assertEqual(self.run_(), "unchanged")
-        self.assertEqual(len(self.batches), 1)
+            self.assertEqual(why, {"No usable email address": 1})
+            self.assertEqual(ln.status(self.db)["docs"], [])                 # nothing left to send
+            self.assertEqual(self.check(), "unchanged")
+        record = ln.load(self.db)["sent"][gl.LEGAL_VERSION]
+        self.assertEqual(record["reviewed_by"], "founder")
 
-    def test_failed_send_is_retried_next_run(self):
-        self.run_()
-        entry = {gl.LEGAL_VERSION: {"effective": "2027-02-01", "summary": "- Change."}}
-        with self.change_terms(), mock.patch.object(gl, "LEGAL_CHANGES", entry):
-            self.fail = True
-            self.assertEqual(self.run_(), "partial")
-            self.fail = False
-            self.assertEqual(self.run_(), "sent")
-        self.assertEqual(self.batches, [["a@mail.ng", "b@mail.ng"]])
+    def test_needs_summary_and_lawyer_review(self):
+        self.check()
+        with self.change_terms():
+            with self.assertRaises(ValueError):
+                self.press(summary=" ")
+            with self.assertRaises(ValueError):
+                self.press(reviewed_by="")
+        self.assertEqual(self.batches, [])
+
+    def test_large_send_goes_in_batches_of_100(self):
+        self.check()
+        many = [gym(i, f"o{i}@mail.ng") for i in range(1050)]
+        with self.change_terms():
+            sent, failed, _ = self.press(gyms=many)
+        self.assertEqual((sent, failed), (1050, 0))
+        self.assertEqual([len(b) for b in self.batches], [100] * 10 + [50])
+
+    def test_pressing_again_after_failure_sends_only_the_rest(self):
+        self.check()
+        many = [gym(i, f"o{i}@mail.ng") for i in range(150)]
+        calls = {"n": 0}
+
+        def flaky(payloads, idempotency_key=None):
+            calls["n"] += 1
+            if calls["n"] == 2:
+                raise campaigns.EmailError("busy", 503)
+            self.batches.append([p["to"][0] for p in payloads])
+            return ["id"] * len(payloads)
+
+        with self.change_terms(), mock.patch.object(campaigns, "send_batch", side_effect=flaky):
+            self.assertEqual(self.press(gyms=many)[:2], (100, 50))
+            self.assertEqual(ln.status(self.db)["docs"], ["terms"])
+            self.assertEqual(self.press(gyms=many)[:2], (50, 0))
+        self.assertEqual(sum(len(b) for b in self.batches), 150)
 
     def test_notice_text(self):
-        subject, _h, body = ln.notice({"effective": "2027-02-01", "summary": "- Logs kept 12 months."}, ["terms"])
+        subject, _h, body = ln.notice("- Logs kept 12 months.", date(2027, 2, 1), ["terms"])
         self.assertEqual(subject, "We're updating our Terms of Service")
         self.assertIn("1 February 2027", body)
 

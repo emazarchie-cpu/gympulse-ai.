@@ -1,7 +1,8 @@
-"""Email every gym owner when a legal document changes (runs daily).
+"""Daily check for changed legal documents. Reminds the founder once; never emails gym owners
+(owners are emailed only when the founder presses "Send legal notice" in Admin).
 
-  python scripts/send_legal_notices.py            # check and send what's due
-  python scripts/send_legal_notices.py --dry-run  # say what would happen, send nothing
+  python scripts/send_legal_notices.py            # check, and remind the founder if a notice is waiting
+  python scripts/send_legal_notices.py --dry-run  # report only
 
 Needs SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY and RESEND_API_KEY. See gympulse_legal_notices.py.
 """
@@ -26,7 +27,7 @@ def main():
         print("Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.")
         return 1
     status = notices.run(sc, dry_run=args.dry_run)
-    return 1 if status == "partial" else 0
+    return 0
 
 
 if __name__ == "__main__":
