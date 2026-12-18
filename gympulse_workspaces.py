@@ -4195,6 +4195,12 @@ def render_action_centre(supabase, gym_id, assess_fn):
                                             "Tap Send all below to message them in one go.")
             st.rerun()
 
+    try:
+        import gympulse_ladder as gl                       # bring-back offers: parts first, discount last
+        gl.render(supabase, gym_id, roster)
+    except Exception as error:
+        st.caption(f"Bring-back offers couldn't load: {error}")
+
     _pillars_panel(supabase, gym_id, roster, actions_all)
 
     import gympulse_automation as ga  # local import: gympulse_automation imports this module

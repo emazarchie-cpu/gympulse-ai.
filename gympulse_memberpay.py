@@ -66,7 +66,8 @@ def pay_url(member_id):
 # <plans> is e.g. m27000-30000~q75000-90000~y280000-330000 (offer price - usual price per plan).
 # The signature covers the member, so a link can't be edited or passed to someone else.
 OFFER_PARAM = "o"
-OFFER_PLANS = {"m": "Monthly", "q": "Quarterly", "h": "6 months", "y": "Yearly"}
+OFFER_PLANS = {"d": "Daily", "w": "Weekly", "f": "2 weeks", "m": "Monthly", "t": "2 months", "q": "Quarterly",
+               "h": "6 months", "y": "Yearly"}
 _OFFER_CODE = {v: k for k, v in OFFER_PLANS.items()}
 
 
@@ -102,6 +103,46 @@ def parse_offer(member_id, token):
         return {"plans": plans, "until": last, "ref": ref, "ended": gw.today_local() > last, "token": token}
     except Exception:
         return None
+
+
+# A bring-back offer to pay the member's own plan in parts (gympulse_ladder):
+# ?pay=<member token>&pp=<plan>.<parts>.<w|m>.<last day YYYYMMDD>.<signature>
+# The price isn't in the link: it is the member's usual price for the plan, read when they pay.
+PARTS_PARAM = "pp"
+
+
+def _parts_sig(member_id, key, parts, every, until):
+    msg = f"parts|{member_id}|{key}|{parts}|{every}|{until}".encode()
+    return hmac.new(_secret(), msg, hashlib.sha256).hexdigest()[:20]
+
+
+def parts_url(member_id, plan, parts, every, until):
+    key, every = gw.plan_name(plan).replace(" ", "_"), "w" if every == "week" else "m"
+    until = until.strftime("%Y%m%d")
+    tok = f"{key}.{int(parts)}.{every}.{until}.{_parts_sig(member_id, key, int(parts), every, until)}"
+    return f"{pay_url(member_id)}&{PARTS_PARAM}={tok}"
+
+
+def parse_parts(member_id, token, grace_days=0):
+    """{plan, parts, every, until, token} if the link is genuine and not past its last day (plus grace)."""
+    try:
+        key, parts, every, until, sig = str(token or "").split(".")
+        if not hmac.compare_digest(sig, _parts_sig(member_id, key, int(parts), every, until)):
+            return None
+        plan, last = key.replace("_", " "), datetime.strptime(until, "%Y%m%d").date()
+        if plan not in gw.PLAN_DAYS or int(parts) < 2 or every not in ("w", "m"):
+            return None
+        if gw.today_local() > last + timedelta(days=grace_days):
+            return None
+        return {"plan": plan, "parts": int(parts), "every": "week" if every == "w" else "month",
+                "until": last, "token": token}
+    except Exception:
+        return None
+
+
+def plan_price(m, plan):
+    """The member's usual price for a plan: their monthly fee times the plan's months."""
+    return round(float(m.get("monthly_fee") or 0) * gw.PLAN_MONTHS[gw.plan_name(plan)], 2)
 
 
 def _offer_used(sc, gym_id, member_id, ref):
@@ -368,7 +409,8 @@ def start(sc, m, plan, amount, email, auto_renew, also=None):
         "metadata": {"source": "gympulse_member", "gym_id": m["gym_id"], "member_id": m["id"], "plan": plan,
                      "auto_renew": bool(auto_renew), "email": email, "also": list(also or []),
                      "part_plan": (m.get("_part") or {}).get("id"),
-                     "offer": (m.get("_deal") or {}).get("token")}})
+                     "offer": (m.get("_deal") or {}).get("token"),
+                     "parts": (m.get("_parts_offer") or {}).get("token")}})
     if not r.get("status"):
         return None, "We couldn't open the payment page. Please try again in a minute."
     return (r.get("data") or {}).get("authorization_url"), ""
@@ -398,6 +440,14 @@ def apply(reference, sc=None):
     m, (plan, expected) = _member(sc, md["member_id"], md.get("offer"), md.get("plan"))
     if not m:
         return False, "We couldn't find that membership. The gym will confirm your payment.", {}
+    po = parse_parts(md["member_id"], md.get("parts"), grace_days=1) if md.get("parts") else None
+    if po and not m.get("_part"):                          # first part of a bring-back offer: start the plan
+        total = plan_price(m, po["plan"])
+        if total > 0 and (d.get("amount") or 0) / 100 + 0.5 >= round(total / po["parts"], 0):
+            import gympulse_parts as gpp
+            gpp.create(sc, m["gym_id"], m["id"], po["plan"], total, po["parts"], po["every"],
+                       note="Bring-back offer: plan paid in parts", by="Member pay link")
+            m, (plan, expected) = _member(sc, md["member_id"])
     if (m.get("_deal_off") and md.get("plan") in m["_deal_off"]["plans"]
             and (d.get("amount") or 0) / 100 + 0.5 < expected):
         # Paid at the offer price, but the offer ended (or was used) between opening the page and paying.
@@ -784,28 +834,77 @@ def _notify_renewal_failure(sc, member, reason):
 
 
 # ------------------------------------------------------------------ public pages
-def render_pay(token, offer=None):
+OFFER_CSS = """
+.mp-offer { padding: 34px 0 22px; margin-bottom: 18px; border-bottom: 1px solid #1F2737; }
+.mp-logo img { display: block; max-height: 64px; max-width: 240px; object-fit: contain; }
+.mp-logo.tile { display: inline-block; background: #FFFFFF; border-radius: 10px; padding: 10px 14px; }
+.mp-gym { font-size: 22px; font-weight: 700; color: #E6EAF0; }
+.mp-head { margin-top: 26px; font-size: 32px; line-height: 1.12; font-weight: 600; letter-spacing: -0.6px;
+           color: #E6EAF0; }
+.mp-by { margin-top: 8px; color: #93A1B8; font-size: 15.5px; }
+"""
+
+
+def offer_header(sc, gym_id, gym, plan, deal):
+    """The top of an offer payment page: the gym's logo (or name), the plan and the saving, and who it's from."""
+    logo, tile = "", False
+    try:
+        import gympulse_portal as gpo
+        import gympulse_campaigns as gcamp
+        logo = gw._text((gpo._gym_brand(sc, gym_id) or {}).get("logo_url"))
+        tile = bool(logo) and gcamp.logo_tone(logo) == "dark"
+    except Exception:
+        logo = ""
+    mark = (f'<div class="mp-logo{" tile" if tile else ""}"><img src="{gw._esc(logo)}" alt="{gw._esc(gym)}"></div>'
+            if logo else f'<div class="mp-gym">{gw._esc(gym)}</div>')
+    now, was = deal["plans"][plan]
+    head = f"{plan} membership" + (f", ₦{was - now:,.0f} off" if was > now else f" for ₦{now:,.0f}")
+    return (f'<div class="mp-offer">{mark}<div class="mp-head">{gw._esc(head)}</div>'
+            f'<div class="mp-by">By {gw._esc(gym)}. Offer ends {deal["until"]:%-d %B %Y}.</div></div>')
+
+
+def render_pay(token, offer=None, parts=None):
     """usegympulseai.com/?pay=<token>[&o=<offer>]: a member's renewal, paid online."""
     import gympulse_booking as gb
-    gb._header()
+    sc = _service()
+    mid = parse_token(token)
+    m, price = _member(sc, mid, offer) if (sc and mid) else (None, None)
+    deal = (m or {}).get("_deal")
+    if deal:                                               # an offer: the gym's own page, not ours
+        gw._md(f"<style>{gb.PAGE_CSS}{OFFER_CSS}</style>")
+    else:
+        gb._header()
     col = gw.center("memberpay", 560)
     with col:
-        sc = _service()
-        mid = parse_token(token)
-        m, price = _member(sc, mid, offer) if (sc and mid) else (None, None)
         if not m or m.get("archived"):
             st.error("This payment link isn't valid. Please ask your gym for a new one.")
             return
         plan, amount = price
         gym = _gym_name(sc, m["gym_id"])
-        deal = m.get("_deal")
         first = (gw._text(m.get("full_name")).split() or ["there"])[0]
         acc = gym_account(sc, m["gym_id"])
-        gw._md(f'<div class="bk-title">Renew at {gw._esc(gym)}</div>'
-               f'<div class="bk-sub">Hi {gw._esc(first)}. Your '
-               f'{gw.plan_phrase(m.get("membership_type") if m.get("_deal") else plan)} membership'
-               + (f" ends on {date.fromisoformat(str(m['membership_end'])[:10]):%A %d %B}" if m.get("membership_end")
-                  else "") + ".</div>")
+        po = parse_parts(m["id"], parts) if (parts and not m.get("_part") and not deal) else None
+        if po and plan_price(m, po["plan"]) > 0:
+            import gympulse_parts as gpp
+            total = plan_price(m, po["plan"])
+            plan, amount = po["plan"], round(total / po["parts"], 0)
+            m["_parts_offer"] = po
+            m.pop("_offer", None)
+            covers = gpp.part_days({"plan": po["plan"], "parts": po["parts"], "days_each": 1}, 1)
+            gw._md(f'<div class="bk-title">Your {gw.plan_phrase(plan)} plan, in parts</div>'
+                   f'<div class="bk-sub">Hi {gw._esc(first)}. Pay ₦{amount:,.0f} '
+                   f'{"a week" if po["every"] == "week" else "a month"} instead of ₦{total:,.0f} at once, '
+                   f'in {po["parts"]} parts. Each part covers the days it pays for: this first part covers '
+                   f'{covers} days.</div>')
+        elif deal:
+            shown = st.session_state.get("mp_deal_plan", plan)
+            shown = shown if shown in deal["plans"] else plan
+            gw._md(offer_header(sc, m["gym_id"], gym, shown, deal))
+        else:
+            gw._md(f'<div class="bk-title">Renew at {gw._esc(gym)}</div>'
+                   f'<div class="bk-sub">Hi {gw._esc(first)}. Your {gw.plan_phrase(plan)} membership'
+                   + (f" ends on {date.fromisoformat(str(m['membership_end'])[:10]):%A %d %B}"
+                      if m.get("membership_end") else "") + ".</div>")
         if not acc or amount <= 0:
             st.info("Online payment isn't set up for this gym yet. Please renew at the front desk.")
             return
@@ -845,7 +944,8 @@ def render_pay(token, offer=None):
         gw._md(f'<div style="font-size:30px;font-weight:700;margin:10px 0 4px">₦{total:,.0f}</div>'
                f'<div class="bk-small">'
                + (f"Part {int(part['paid_parts']) + 1} of {part['parts']} of your {gw.plan_phrase(plan)} plan"
-                  if part else f"{gw.plan_phrase(plan).capitalize()} plan")
+                  if part else f"Part 1 of {m['_parts_offer']['parts']} of your {gw.plan_phrase(plan)} plan"
+                  if m.get("_parts_offer") else f"{gw.plan_phrase(plan).capitalize()} plan")
                + (f", plus {len(chosen)} family member{'s' if len(chosen) != 1 else ''}" if chosen else "")
                + f", paid to {gw._esc(gym)}</div>")
         if deal:
