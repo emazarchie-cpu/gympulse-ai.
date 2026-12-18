@@ -698,47 +698,79 @@ def naira(value):
         return ""
 
 
-def offer_lines(offer):
-    """The offer as plain lines: name, the new price, the old price, the saving and the end date."""
+def offer_rows(offer):
+    """[(plan or title, price, usual price)] for plans with an offer price. Takes the one-price form too."""
     o = dict(offer or {})
-    try:
-        was, now = float(o.get("was") or 0), float(o.get("now") or 0)
-    except Exception:
-        was, now = 0, 0
-    if now <= 0:
+    rows = o.get("rows")
+    if rows is None:
+        rows = [{"plan": o.get("title") or "Our offer", "now": o.get("now"), "was": o.get("was")}]
+    out = []
+    for r in rows:
+        try:
+            now, was = float(r.get("now") or 0), float(r.get("was") or 0)
+        except Exception:
+            continue
+        if now > 0:
+            out.append((gw._text(no_emoji(r.get("plan") or "")), now, was))
+    return out
+
+
+def offer_lines(offer):
+    """The offer as plain lines, for the text version of the email."""
+    o = dict(offer or {})
+    rows = offer_rows(o)
+    if not rows:
         return []
-    lines = [gw._text(no_emoji(o.get("title") or "")) or "Our offer", f"Now {naira(now)}"]
-    if was > now:
-        lines += [f"Usually {naira(was)}", f"You save {naira(was - now)}"]
+    lines = [gw._text(no_emoji(o.get("title") or ""))] if (o.get("rows") is not None and gw._text(o.get("title"))) else []
+    for name, now, was in rows:
+        line = f"{name}: now {naira(now)}"
+        if was > now:
+            line += f", usually {naira(was)}. You save {naira(was - now)}"
+        lines.append(line)
     if gw._text(o.get("until")):
         lines.append(f"Until {gw._text(o.get('until'))}")
     return lines
 
 
 def newsletter_offer(d, P, acc):
-    """A clear offer box: the new price large, the usual price struck through, the saving and the end date."""
+    """A clear offer box. One plan: the new price large, the usual price struck through, the saving.
+    Several plans: one line each with the same three facts. The end date at the bottom."""
     o = dict(d.get("offer") or {})
-    lines = offer_lines(o)
-    if not lines:
+    rows = offer_rows(o)
+    if not rows:
         return ""
-    try:
-        was, now = float(o.get("was") or 0), float(o.get("now") or 0)
-    except Exception:
-        was, now = 0, 0
-    old = (f'<span style="font-size:17px;color:{P["muted"]};text-decoration:line-through">{naira(was)}</span>'
-           if was > now else "")
-    save = (f'<div style="margin-top:6px;font-size:15px;font-weight:700;color:{P["text"]}">'
-            f'You save {naira(was - now)}</div>' if was > now else "")
+
+    def old(was, now, size):
+        return (f' <span style="font-size:{size}px;font-weight:400;color:{P["muted"]};text-decoration:line-through">'
+                f'{naira(was)}</span>' if was > now else "")
+
+    title = gw._text(no_emoji(o.get("title") or ""))
+    head = (f'<div style="font-size:14px;font-weight:700;color:{P["muted"]}">{ge.esc(title)}</div>'
+            if title and o.get("rows") is not None else "")
+    if len(rows) == 1:
+        name, now, was = rows[0]
+        head = head or f'<div style="font-size:14px;font-weight:700;color:{P["muted"]}">{ge.esc(name)}</div>'
+        body = (f'<div style="margin-top:6px;font-size:34px;line-height:1.1;font-weight:700;letter-spacing:-0.5px;'
+                f'color:{P["text"]}">{naira(now)}{old(was, now, 17)}</div>'
+                + (f'<div style="margin-top:6px;font-size:15px;font-weight:700;color:{P["text"]}">'
+                   f'You save {naira(was - now)}</div>' if was > now else ""))
+    else:
+        cells = []
+        for i, (name, now, was) in enumerate(rows):
+            line = f"border-top:1px solid {P['line']};" if i else ""
+            cells.append(
+                f'<tr><td style="{line}padding:10px 0;font-size:15px;color:{P["text"]}">{ge.esc(name)}</td>'
+                f'<td align="right" style="{line}padding:10px 0;font-size:20px;font-weight:700;color:{P["text"]};'
+                f'white-space:nowrap">{naira(now)}{old(was, now, 14)}'
+                + (f'<div style="font-size:13px;font-weight:700;color:{P["muted"]}">Save {naira(was - now)}</div>'
+                   if was > now else "") + '</td></tr>')
+        body = (f'<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:6px">'
+                + "".join(cells) + '</table>')
     until = (f'<div style="margin-top:10px;font-size:13px;color:{P["muted"]}">Until {ge.esc(o.get("until"))}</div>'
              if gw._text(o.get("until")) else "")
-    note = (f'<div style="margin-top:4px;font-size:13px;color:{P["muted"]}">{ge.esc(no_emoji(o.get("note")))}</div>'
-            if gw._text(o.get("note")) else "")
     return (f'<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:6px 0 22px">'
             f'<tr><td style="border:1px solid {P["line"]};border-left:4px solid {acc};border-radius:10px;'
-            f'padding:18px 20px;background:{P["box"]}">'
-            f'<div style="font-size:14px;font-weight:700;color:{P["muted"]}">{ge.esc(lines[0])}</div>'
-            f'<div style="margin-top:6px;font-size:34px;line-height:1.1;font-weight:700;letter-spacing:-0.5px;'
-            f'color:{P["text"]}">{naira(now)} {old}</div>{save}{until}{note}</td></tr></table>')
+            f'padding:18px 20px;background:{P["box"]}">{head}{body}{until}</td></tr></table>')
 
 
 def newsletter_sections(d, P):
