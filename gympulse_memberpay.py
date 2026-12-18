@@ -66,7 +66,7 @@ def pay_url(member_id):
 # <plans> is e.g. m27000-30000~q75000-90000~y280000-330000 (offer price - usual price per plan).
 # The signature covers the member, so a link can't be edited or passed to someone else.
 OFFER_PARAM = "o"
-OFFER_PLANS = {"m": "Monthly", "q": "Quarterly", "h": "6 months", "y": "Yearly"}
+OFFER_PLANS = {"w": "Weekly", "m": "Monthly", "q": "Quarterly", "h": "6 months", "y": "Yearly"}
 _OFFER_CODE = {v: k for k, v in OFFER_PLANS.items()}
 
 
@@ -784,28 +784,64 @@ def _notify_renewal_failure(sc, member, reason):
 
 
 # ------------------------------------------------------------------ public pages
+OFFER_CSS = """
+.mp-offer { padding: 34px 0 22px; margin-bottom: 18px; border-bottom: 1px solid #1F2737; }
+.mp-logo img { display: block; max-height: 64px; max-width: 240px; object-fit: contain; }
+.mp-logo.tile { display: inline-block; background: #FFFFFF; border-radius: 10px; padding: 10px 14px; }
+.mp-gym { font-size: 22px; font-weight: 700; color: #E6EAF0; }
+.mp-head { margin-top: 26px; font-size: 32px; line-height: 1.12; font-weight: 600; letter-spacing: -0.6px;
+           color: #E6EAF0; }
+.mp-by { margin-top: 8px; color: #93A1B8; font-size: 15.5px; }
+"""
+
+
+def offer_header(sc, gym_id, gym, plan, deal):
+    """The top of an offer payment page: the gym's logo (or name), the plan and the saving, and who it's from."""
+    logo, tile = "", False
+    try:
+        import gympulse_portal as gpo
+        import gympulse_campaigns as gcamp
+        logo = gw._text((gpo._gym_brand(sc, gym_id) or {}).get("logo_url"))
+        tile = bool(logo) and gcamp.logo_tone(logo) == "dark"
+    except Exception:
+        logo = ""
+    mark = (f'<div class="mp-logo{" tile" if tile else ""}"><img src="{gw._esc(logo)}" alt="{gw._esc(gym)}"></div>'
+            if logo else f'<div class="mp-gym">{gw._esc(gym)}</div>')
+    now, was = deal["plans"][plan]
+    head = f"{plan} membership" + (f", ₦{was - now:,.0f} off" if was > now else f" for ₦{now:,.0f}")
+    return (f'<div class="mp-offer">{mark}<div class="mp-head">{gw._esc(head)}</div>'
+            f'<div class="mp-by">By {gw._esc(gym)}. Offer ends {deal["until"]:%-d %B %Y}.</div></div>')
+
+
 def render_pay(token, offer=None):
     """usegympulseai.com/?pay=<token>[&o=<offer>]: a member's renewal, paid online."""
     import gympulse_booking as gb
-    gb._header()
+    sc = _service()
+    mid = parse_token(token)
+    m, price = _member(sc, mid, offer) if (sc and mid) else (None, None)
+    deal = (m or {}).get("_deal")
+    if deal:                                               # an offer: the gym's own page, not ours
+        gw._md(f"<style>{gb.PAGE_CSS}{OFFER_CSS}</style>")
+    else:
+        gb._header()
     col = gw.center("memberpay", 560)
     with col:
-        sc = _service()
-        mid = parse_token(token)
-        m, price = _member(sc, mid, offer) if (sc and mid) else (None, None)
         if not m or m.get("archived"):
             st.error("This payment link isn't valid. Please ask your gym for a new one.")
             return
         plan, amount = price
         gym = _gym_name(sc, m["gym_id"])
-        deal = m.get("_deal")
         first = (gw._text(m.get("full_name")).split() or ["there"])[0]
         acc = gym_account(sc, m["gym_id"])
-        gw._md(f'<div class="bk-title">Renew at {gw._esc(gym)}</div>'
-               f'<div class="bk-sub">Hi {gw._esc(first)}. Your '
-               f'{gw.plan_phrase(m.get("membership_type") if m.get("_deal") else plan)} membership'
-               + (f" ends on {date.fromisoformat(str(m['membership_end'])[:10]):%A %d %B}" if m.get("membership_end")
-                  else "") + ".</div>")
+        if deal:
+            shown = st.session_state.get("mp_deal_plan", plan)
+            shown = shown if shown in deal["plans"] else plan
+            gw._md(offer_header(sc, m["gym_id"], gym, shown, deal))
+        else:
+            gw._md(f'<div class="bk-title">Renew at {gw._esc(gym)}</div>'
+                   f'<div class="bk-sub">Hi {gw._esc(first)}. Your {gw.plan_phrase(plan)} membership'
+                   + (f" ends on {date.fromisoformat(str(m['membership_end'])[:10]):%A %d %B}"
+                      if m.get("membership_end") else "") + ".</div>")
         if not acc or amount <= 0:
             st.info("Online payment isn't set up for this gym yet. Please renew at the front desk.")
             return

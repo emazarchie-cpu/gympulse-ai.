@@ -40,7 +40,7 @@ def _fill(text, first, gym, saving=""):
             .replace("{gym}", gym or "your gym"))
 
 
-OFFER_PLANS = ("Monthly", "Quarterly", "Yearly")
+OFFER_PLANS = ("Weekly", "Monthly", "Quarterly", "Yearly")
 
 
 def plan_of(member):
