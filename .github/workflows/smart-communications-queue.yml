@@ -17,7 +17,7 @@ concurrency:
 jobs:
   deliver:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 20   # the worker stops starting new batches after 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -36,6 +36,7 @@ jobs:
           WHATSAPP_API_VERSION: ${{ secrets.WHATSAPP_API_VERSION }}
           TERMII_API_KEY: ${{ secrets.TERMII_API_KEY }}
           TERMII_SENDER_ID: ${{ secrets.TERMII_SENDER_ID }}
+          GYMPULSE_PAYMENT_LINK_SECRET: ${{ secrets.GYMPULSE_PAYMENT_LINK_SECRET }}
         run: |
           ARGS=""
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" = "true" ]; then
