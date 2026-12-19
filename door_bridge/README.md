@@ -68,6 +68,12 @@ Only for members who agreed (GymPulse AI → Door access → Face and fingerprin
 1. On the terminal, open **User** and find the member by name. GymPulse AI already added them.
 2. Add their face, then their fingerprint or card if they want one.
 
+**Faces from the member app.** Members who agreed can scan their own face in the member app instead. With
+`public_key` filled in, the bridge collects each scan within a few seconds, adds the member to every
+terminal if needed, and uploads the face. GymPulse AI deletes the photo as soon as the terminal has it.
+When a member withdraws consent, the bridge deletes their face from every terminal. You'll see each scan
+under Door access → Faces from the member app, and you can choose to approve each face first.
+
 New members appear on the terminal by themselves within a few minutes of being added in GymPulse AI.
 Cards linked to a member in GymPulse AI are copied to the terminal too.
 
