@@ -507,7 +507,7 @@ def button_url(kind, b, custom=""):
     return ""
 
 
-def render_email(fields, b, ctx, banner_url, unsub_url=""):
+def render_email(fields, b, ctx, banner_url, unsub_url="", news=None):
     """The full branded email for one member, on a white or a black background."""
     acc, dark = b["color"], b["dark"]
     theme = fields.get("theme") or b.get("email_theme") or "light"
@@ -550,7 +550,8 @@ def render_email(fields, b, ctx, banner_url, unsub_url=""):
         foot.append(contact)
     if unsub_url:
         foot.append(f'You\'re receiving this because you\'re a member of {ge.esc(b["gym"])}. '
-                    f'<a href="{ge.esc(unsub_url)}" style="color:{P['muted']}">Unsubscribe</a>')
+                    f'<a href="{ge.esc(unsub_url)}" style="color:{P['muted']}">Unsubscribe</a>'
+                    + (f' · <a href="{ge.esc(news[1])}" style="color:{P['muted']}">{ge.esc(news[0])}</a>' if news else ""))
     pre = ge.esc(fill(fields.get("preheader", ""), ctx))
     return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="{P['scheme']} only"><meta name="supported-color-schemes" content="{P['scheme']} only">
@@ -573,7 +574,7 @@ def render_email(fields, b, ctx, banner_url, unsub_url=""):
 </td></tr></table></body></html>"""
 
 
-def plain_text(fields, ctx, unsub_url=""):
+def plain_text(fields, ctx, unsub_url="", news=None):
     ctx = with_trainer(ctx, fields)
     body = "\n\n".join(re.sub("<[^>]+>", "", fill(p, ctx)) for p in fields["body"] if str(p).strip())
     offer = fill(fields.get("offer", ""), ctx)
@@ -585,7 +586,8 @@ def plain_text(fields, ctx, unsub_url=""):
         body += "\n\n" + "\n".join(lines)
     return (f"Hello {ctx['first']},\n\n{body}\n\n" + (f"{offer}\n\n" if offer else "")
             + fill(fields.get("signoff") or "{owner}\n{gym}", ctx)
-            + (f"\n\nUnsubscribe: {unsub_url}" if unsub_url else ""))
+            + (f"\n\nUnsubscribe: {unsub_url}" if unsub_url else "")
+            + (f"\n{news[0]}: {news[1]}" if news else ""))
 
 
 # ------------------------------------------------------------------ simple branded message
@@ -788,7 +790,7 @@ def newsletter_sections(d, P):
     return out
 
 
-def render_message(b, subject, body, unsub_url="", button=None, preheader="", theme=None, design=None):
+def render_message(b, subject, body, unsub_url="", button=None, preheader="", theme=None, design=None, news=None):
     """A branded letter from the gym: logo header in the gym's colours, the message,
     an optional button, and the gym's footer. White or black background.
     design (the gym's own templates, gympulse_templates): style "letter" (default), "personal" (reads like a
@@ -854,7 +856,8 @@ def render_message(b, subject, body, unsub_url="", button=None, preheader="", th
         foot.append(contact)
     if unsub_url:
         foot.append(f'You\'re receiving this because you\'re a member of {ge.esc(b["gym"])}. '
-                    f'<a href="{ge.esc(unsub_url)}" style="color:{P["muted"]}">Unsubscribe</a>')
+                    f'<a href="{ge.esc(unsub_url)}" style="color:{P["muted"]}">Unsubscribe</a>'
+                    + (f' · <a href="{ge.esc(news[1])}" style="color:{P["muted"]}">{ge.esc(news[0])}</a>' if news else ""))
     foot_html = gx(f'<div style="padding-top:18px;border-top:1px solid {P["line"]};font-size:12px;line-height:1.6;'
                    f'color:{P["muted"]}">' + "<br>".join(foot) + "</div>", P) if foot else ""
     pre = ge.esc(no_emoji(preheader or text.split("\n")[0])[:140])
@@ -960,12 +963,13 @@ def build_member_email(b, member, subject, body, button=None, design=None, unsub
     "newsletter" carries a headline, picture and sections; anything else is a branded letter."""
     d = dict(design or {})
     unsub = unsub_link(unsub_token)
+    news = news_footer(member, d, unsub_token)
     if d.get("style") == "designed":
         fields, ctx = dict(d.get("fields") or {}), dict(d.get("ctx") or {})
         clean = no_emoji(fill(fields.get("subject") or subject, ctx))
         return {"to": gw._text(member.get("email")), "subject": clean, "unsub": unsub,
-                "html": render_email(fields, b, ctx, d.get("banner_url") or "", unsub),
-                "text": plain_text(fields, ctx, unsub), "log_body": plain_text(fields, ctx)}
+                "html": render_email(fields, b, ctx, d.get("banner_url") or "", unsub, news),
+                "text": plain_text(fields, ctx, unsub, news), "log_body": plain_text(fields, ctx)}
     clean = no_emoji(subject)
     sign = gw._text(d.get("signoff"))
     text = no_emoji(body)
@@ -983,8 +987,9 @@ def build_member_email(b, member, subject, body, button=None, design=None, unsub
     text = (text + (f"\n\n{no_emoji(sign)}" if sign else "")
             + "".join(f"\n\n{l}: {u}" for l, u in _buttons(button)))
     return {"to": gw._text(member.get("email")), "subject": clean, "unsub": unsub,
-            "html": render_message(b, clean, body, unsub, button, design=design),
-            "text": text + (f"\n\nUnsubscribe: {unsub}" if unsub else ""), "log_body": text}
+            "html": render_message(b, clean, body, unsub, button, design=design, news=news),
+            "text": text + (f"\n\nUnsubscribe: {unsub}" if unsub else "")
+            + (f"\n{news[0]}: {news[1]}" if news else ""), "log_body": text}
 
 
 def email_letter(to, subject, body, attachments=None, button=None, design=None):
@@ -1072,6 +1077,24 @@ def member_flags(supabase, gym_id, ids):
 
 def unsub_link(token):
     return f"{gw.APP_URL}/?unsub={token}" if token else ""
+
+
+def news_link(token):
+    """The member's own page to join or leave the gym's newsletter."""
+    return f"{gw.APP_URL}/?news={token}" if token else ""
+
+
+def news_footer(member, design, token):
+    """(label, url) for the footer: "Leave the newsletter" in a newsletter, "Get our newsletter" in other
+    emails to members who haven't joined, or None."""
+    url = news_link(token)
+    if not url:
+        return None
+    if (design or {}).get("kind") == "newsletter":
+        return ("Leave the newsletter", url)
+    if not (member or {}).get("newsletter_at"):
+        return ("Get our newsletter", url)
+    return None
 
 
 def banner_for(supabase, gym_id, fields, b, ctx, key):
@@ -1416,6 +1439,43 @@ def render_brand_settings(supabase, gym_id, save):
                    "Status": gw._text(r.get("status")).capitalize()} for r in recs], pills=("Status",),
                  wide=("Value",))
         st.caption(f"Domain status: **{b['domain_status'] or 'pending'}**")
+
+
+# ------------------------------------------------------------------ public: join or leave the newsletter
+def render_newsletter_page(supabase, token):
+    """A member's own page, from the link at the bottom of their gym's emails."""
+    import gympulse_booking as gb
+    gb._header()
+    col = gw.center("campaign", 720)
+    with col:
+        done = st.session_state.pop("news_done", None)
+        try:
+            rows = supabase.rpc("newsletter_status", {"p_token": str(token)}).execute().data or []
+        except Exception:
+            rows = []
+        if not rows:
+            st.error("This link isn't valid any more. Ask your gym's front desk to add you to the newsletter.")
+            return
+        r = rows[0]
+        gym = gw._text(r.get("business_name"), "your gym")
+        gw._md(f'<div class="bk-title">{gw._esc(gym)} newsletter</div>'
+               '<div class="bk-sub">News from your gym by email: new classes, opening hours, offers and '
+               'changes. Usually once or twice a month.</div>')
+        if done:
+            st.success(done)
+        if r.get("joined"):
+            st.write("You get the newsletter.")
+            if st.button("Leave the newsletter", key="news_leave"):
+                supabase.rpc("newsletter_leave", {"p_token": str(token)}).execute()
+                st.session_state["news_done"] = "Done. You won't get the newsletter any more."
+                st.rerun()
+        else:
+            st.caption("Joining also turns your gym's emails back on if you had unsubscribed. "
+                       "You can leave at any time from the link in each newsletter.")
+            if st.button("Join the newsletter", type="primary", key="news_join"):
+                supabase.rpc("newsletter_join", {"p_token": str(token)}).execute()
+                st.session_state["news_done"] = f"You're in. {gym}'s next newsletter will come to your email."
+                st.rerun()
 
 
 # ------------------------------------------------------------------ public: unsubscribe

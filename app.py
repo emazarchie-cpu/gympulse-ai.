@@ -1080,6 +1080,13 @@ if _trainer_token:
     gw.render_public_trainer(supabase, _trainer_token)
     st.stop()
 
+# Public page to join or leave a gym's newsletter (no sign-in needed)
+if st.query_params.get("news"):
+    import gympulse_campaigns as gcamp
+    gd.apply()
+    gcamp.render_newsletter_page(supabase, st.query_params.get("news"))
+    st.stop()
+
 # Public unsubscribe page for gyms' member emails (no sign-in needed)
 if st.query_params.get("unsub"):
     import gympulse_campaigns as gcamp

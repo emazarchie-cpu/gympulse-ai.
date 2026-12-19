@@ -946,6 +946,11 @@ def _home(sc, m, gym_name, prof):
         _gdoor.render_member_consent(sc, m)
     except Exception:
         pass
+    try:
+        import gympulse_newsletter as _gnews
+        _gnews.render_member_join(sc, m, gym_name)
+    except Exception:
+        pass
 
     # 3 · renewal alert (from the week planner)
     pay = dict((prof.get("settings") or {}).get("collect") or {})

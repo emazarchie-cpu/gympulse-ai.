@@ -234,6 +234,8 @@ def dispatch(supabase, job):
                   .eq("status", "sent").gte("created_at", since).limit(1).execute().data or [])
         if recent:
             return False, "Marketing frequency cap: a marketing message was sent within the last seven days.", None
+    if not_joined(job, member):
+        return False, "Member hasn't joined the newsletter.", None
     if job["category"] == "marketing":
         if job["channel"] == "email" and member.get("email_opt_out"):
             return False, "Member has unsubscribed from email.", None
@@ -330,15 +332,21 @@ def retry_delay_seconds(attempts):
     return min(1800, 30 * (2 ** (attempt - 1)))
 
 
-PERMANENT_HINTS = ("unsubscribed", "opted out", "no valid", "no email", "archived",
+PERMANENT_HINTS = ("unsubscribed", "opted out", "hasn't joined the newsletter", "no valid", "no email", "archived",
                    "no longer exists", "requires a recorded", "not configured", "frequency cap")
 TERMINAL = ("sent", "failed", "skipped", "cancelled")
 
 
 def is_newsletter(job):
-    """A newsletter goes to everyone who hasn't unsubscribed: the 7-day limit is for promotions."""
+    """Newsletter-style emails skip the 7-day limit, which is for promotions. Only members who joined
+    the newsletter get the gym newsletter itself (not_joined)."""
     design = (job.get("payload") or {}).get("design") or {}
     return isinstance(design, dict) and design.get("style") == "newsletter"
+
+
+def not_joined(job, member):
+    """The gym newsletter goes only to members who joined it (members.newsletter_at)."""
+    return str(job.get("purpose") or "") == "Newsletter" and not (member or {}).get("newsletter_at")
 
 
 def is_permanent(detail):
@@ -616,6 +624,9 @@ def process_email_batch(supabase, *, size=BATCH_SIZE, logger=print):
                 continue
             if member.get("email_opt_out"):
                 _settle(supabase, job, False, f"{name} unsubscribed from email.", None, totals)
+                continue
+            if not_joined(job, member):
+                _settle(supabase, job, False, f"{name} hasn't joined the newsletter.", None, totals)
                 continue
             gid = str(job["gym_id"])
             if gid not in brands:
