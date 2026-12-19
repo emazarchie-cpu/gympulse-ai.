@@ -193,6 +193,9 @@ def render_settings(supabase, gym_id):
     if key:
         _render_hikvision(supabase, gym_id, key)
     _render_consent(supabase, gym_id)
+    with st.expander("Faces from the member app"):
+        import gympulse_face as gface
+        gface.render_gym(supabase, gym_id)
     _render_log(supabase, gym_id)
 
 
@@ -367,9 +370,11 @@ def _render_hikvision(supabase, gym_id, key):
 
 # ------------------------------------------------------------------ face or fingerprint: consent first
 CONSENT_TEXT = ("You can use your face or fingerprint to open the gym door instead of a membership card or key fob. "
-                "Your face or fingerprint is stored only on the gym's door terminal, not in GymPulse AI, and "
-                "is used only to let you in. You can withdraw at any time, and the gym will delete it from "
-                "the terminal. You can always use your linked membership card or key fob instead.")
+                "Your face or fingerprint is kept on the gym's door terminal and is used only to let you in. "
+                "If you scan your face in this app, the photo passes through GymPulse AI only until the door "
+                "terminal has it, usually a few minutes, and is then deleted from GymPulse AI. You can withdraw "
+                "at any time, and your face is deleted from the terminal. You can always use your linked "
+                "membership card or key fob instead.")
 
 
 def consent_state(m):
@@ -380,10 +385,16 @@ def consent_state(m):
     return "withdrawn" if withdrawn else "none"
 
 
-def set_consent(client, member_id, agree):
+def set_consent(client, member_id, agree, gym_id=None):
     now = datetime.utcnow().isoformat() + "Z"
     client.table("members").update({"biometric_consent_at": now, "biometric_withdrawn_at": None} if agree
                                    else {"biometric_withdrawn_at": now}).eq("id", member_id).execute()
+    if not agree and gym_id:                  # the bridge deletes their face from every terminal
+        try:
+            import gympulse_face as gface
+            gface.queue_removal(client, gym_id, member_id)
+        except Exception:
+            pass
 
 
 def render_member_consent(sc, m):
@@ -393,13 +404,16 @@ def render_member_consent(sc, m):
         st.write(CONSENT_TEXT)
         try:
             if state == "agreed":
-                st.caption("You agreed. Ask the front desk to add your face or fingerprint to the door.")
+                import gympulse_face as gface
+                gface.render_member(sc, m)
+                st.caption("For a fingerprint, ask the front desk.")
                 if st.button("Withdraw my consent", key="mp2_bio_no", use_container_width=True):
-                    set_consent(sc, m["id"], False)
-                    st.success("Done. The gym will delete your face or fingerprint from the door.")
+                    set_consent(sc, m["id"], False, m.get("gym_id"))
+                    st.success("Done. Your face will be deleted from the door within a few minutes. "
+                               "Ask the front desk to delete a fingerprint.")
             elif st.button("I agree", key="mp2_bio_yes", type="primary", use_container_width=True):
                 set_consent(sc, m["id"], True)
-                st.success("Thanks. Ask the front desk to add your face or fingerprint to the door.")
+                st.rerun()
         except Exception:
             st.caption("This isn't set up for your gym yet. Ask the front desk.")
 
@@ -425,7 +439,8 @@ def _render_consent(supabase, gym_id):
             gw.table([{"Member": r["full_name"], "Agreed": f'{pd.Timestamp(r["biometric_consent_at"]):%d %b %Y}'}
                       for r in agreed])
         if withdrawn:
-            st.markdown(f"**{len(withdrawn)} withdrew**: delete their face or fingerprint from the terminal.")
+            st.markdown(f"**{len(withdrawn)} withdrew**: GymPulse AI deletes their face from the terminal "
+                        "by itself. Delete any fingerprint on the terminal.")
             gw.table([{"Member": r["full_name"], "Withdrew": f'{pd.Timestamp(r["biometric_withdrawn_at"]):%d %b %Y}'}
                       for r in withdrawn])
         if not members.empty:
@@ -439,8 +454,9 @@ def _render_consent(supabase, gym_id):
                 set_consent(supabase, mid, True)
                 st.success(f"Consent saved for {names.get(mid)}.")
             if c2.button("Record withdrawal", key="door_bio_withdraw", disabled=not mid, use_container_width=True):
-                set_consent(supabase, mid, False)
-                st.success(f"Withdrawal saved for {names.get(mid)}. Delete them from the terminal.")
+                set_consent(supabase, mid, False, gym_id)
+                st.success(f"Withdrawal saved for {names.get(mid)}. Their face will be deleted from the terminal "
+                           "within a few minutes. Delete any fingerprint on the terminal.")
 
 
 def _render_cards(supabase, gym_id):

@@ -58,7 +58,7 @@ funcs as (
     select
         case when p.proname in ('gp_owns_gym', 'email_unsubscribe', 'book_demo', 'demo_taken_slots',
                                 'cancel_demo', 'public_trainer', 'device_checkin', 'door_check', 'door_gym_name', 'handle_new_user',
-                                'rls_auto_enable', 'newsletter_status', 'newsletter_join', 'newsletter_leave') then 'OK' else 'CHECK' end as result,
+                                'rls_auto_enable', 'newsletter_status', 'newsletter_join', 'newsletter_leave', 'face_jobs_take', 'face_job_done') then 'OK' else 'CHECK' end as result,
         'function' as kind,
         p.proname as name,
         case when p.proname in ('gp_owns_gym', 'email_unsubscribe', 'book_demo', 'demo_taken_slots',

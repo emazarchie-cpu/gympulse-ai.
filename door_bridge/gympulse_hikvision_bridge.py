@@ -174,6 +174,27 @@ def _ok(status, reply):
     return 200 <= status < 300 and str(reply.get("statusCode", 1)) == "1"
 
 
+def isapi_raw(term, method, path, data, ctype, timeout=15):
+    """isapi() for a ready-made body (the multipart face upload). Same (status, json reply) result."""
+    url = f"http://{term['ip']}{path}"
+    pm = urllib.request.HTTPPasswordMgrWithDefaultRealm()
+    pm.add_password(None, f"http://{term['ip']}/", term.get("user", "admin"), term.get("password", ""))
+    opener = urllib.request.build_opener(urllib.request.HTTPDigestAuthHandler(pm))
+    req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": ctype})
+    try:
+        with opener.open(req, timeout=timeout) as r:
+            raw, status = r.read().decode("utf-8", "ignore"), r.status
+    except urllib.error.HTTPError as e:
+        raw, status = e.read().decode("utf-8", "ignore"), e.code
+    except Exception as e:
+        log.warning("Terminal %s did not answer (%s)", term["ip"], e)
+        return 0, {}
+    try:
+        return status, json.loads(raw) if raw.strip() else {}
+    except ValueError:
+        return status, {}
+
+
 def isapi_xml(term, method, path, xml=None, timeout=6):
     """Return (HTTP status, raw XML/text) for an ISAPI request."""
     url = f"http://{term['ip']}{path}"
@@ -337,6 +358,110 @@ def sync_terminal(term, members, state):
         state[code] = [name, end, card]
         changed += 1
     return changed
+
+
+# ------------------------------------------------------------------ faces scanned in the member app
+FACE_LIB = {"faceLibType": "blackFD", "FDID": "1"}
+
+
+def face_multipart(code, jpeg, boundary=None):
+    """(body, content type) for Hikvision's face upload: the FaceDataRecord JSON plus the JPEG."""
+    boundary = boundary or ("gpface" + secrets.token_hex(8))
+    record = json.dumps(dict(FACE_LIB, FPID=code)).encode()
+    parts = [
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"FaceDataRecord\"\r\n"
+        f"Content-Type: application/json\r\n\r\n".encode() + record + b"\r\n",
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"img\"; filename=\"face.jpg\"\r\n"
+        f"Content-Type: image/jpeg\r\n\r\n".encode() + jpeg + b"\r\n",
+        f"--{boundary}--\r\n".encode()]
+    return b"".join(parts), f"multipart/form-data; boundary={boundary}"
+
+
+def _face_reason(status, reply):
+    sub = str(reply.get("subStatusCode") or reply.get("errorMsg") or status)
+    if status == 0:
+        return None                                       # didn't answer: try again later
+    low = sub.lower()
+    if "model" in low or "face" in low or "picture" in low or "resolution" in low:
+        return "The terminal couldn't find a clear face in the scan"
+    return f"The terminal refused the face ({sub})"
+
+
+def push_face(term, code, name, until, jpeg):
+    """True when the face is on the terminal, None when it didn't answer, or the reason it refused."""
+    exit_door = is_exit_door(term)
+    end = EXIT_END if exit_door or CFG.get("mode") == "remote" else (f"{until}T23:59:59" if until else BLOCKED_END)
+    if push_user(term, code, name, end) is None:          # the face needs the member on the terminal first
+        return None
+    body, ctype = face_multipart(code, jpeg)
+    reply, status = {}, 0
+    for method, path in (("PUT", "/ISAPI/Intelligent/FDLib/FDSetUp?format=json"),
+                         ("POST", "/ISAPI/Intelligent/FDLib/FaceDataRecord?format=json")):
+        status, reply = isapi_raw(term, method, path, body, ctype)
+        if status == 0:
+            return None
+        if _ok(status, reply):
+            return True
+    return _face_reason(status, reply)
+
+
+def remove_face(term, code):
+    """True when the face is gone (or was never there), None when the terminal didn't answer, else False."""
+    qs = urllib.parse.urlencode(dict(FACE_LIB, format="json"))
+    status, reply = isapi(term, "PUT", f"/ISAPI/Intelligent/FDLib/FDSearch/Delete?{qs}",
+                          {"FPID": [{"value": code}]})
+    if status == 0:
+        return None
+    return _ok(status, reply) or "notexist" in str(reply.get("subStatusCode", "")).lower().replace(" ", "")
+
+
+def handle_face_job(job, terminals):
+    """(ok, note) for one face job across every terminal, or None to try again next round."""
+    code = str(job.get("code") or "").upper()
+    if not code or not terminals:
+        return False, "No door terminal set up on the gym computer"
+    if job.get("kind") == "remove":
+        results = [remove_face(t, code) for t in terminals]
+        if any(r is None for r in results):
+            return None
+        return (True, None) if all(results) else (False, "A terminal couldn't delete the face")
+    try:
+        jpeg = __import__("base64").b64decode(job.get("photo") or "")
+    except Exception:
+        return False, "The scan was damaged"
+    if not jpeg:
+        return False, "The scan was missing"
+    results = [push_face(t, code, job.get("name") or code, job.get("until"), jpeg) for t in terminals]
+    if any(r is None for r in results):
+        return None
+    refused = [r for r in results if r is not True]
+    return (True, None) if not refused else (False, refused[0])
+
+
+def face_loop():
+    """Every 5 seconds: any faces scanned in the member app, or faces to delete? Put them on every terminal."""
+    key = device_key()
+    quiet_until = 0
+    while True:
+        time.sleep(5)
+        try:
+            res = _rest("face_jobs_take", {"p_device_key": key})
+        except Exception as e:
+            if time.time() > quiet_until:
+                log.info("Can't reach GymPulse AI for member-app faces (%s)", e)
+                quiet_until = time.time() + 600
+            time.sleep(25)
+            continue
+        for job in (res or {}).get("jobs") or []:
+            outcome = handle_face_job(job, CFG["terminals"])
+            if outcome is None:
+                continue                                  # a terminal was offline: GymPulse offers it again
+            ok, note = outcome
+            log.info("Face %s for member %s: %s", job.get("kind"), job.get("code"), "done" if ok else note)
+            try:
+                _rest("face_job_done", {"p_device_key": key, "p_id": job["id"], "p_ok": ok, "p_note": note})
+            except Exception as e:
+                log.warning("Couldn't tell GymPulse AI about face %s (%s)", job.get("code"), e)
 
 
 def save_roster_cache(members):
@@ -1228,6 +1353,7 @@ def main():
     threading.Thread(target=send_loop, daemon=True).start()        # entries and staff openings
     if CFG.get("public_key"):
         threading.Thread(target=command_loop, daemon=True).start()  # "Open door and check in" from GymPulse AI
+        threading.Thread(target=face_loop, daemon=True).start()     # faces scanned in the member app
     if staff_list():
         log.info("Staff can open the door at http://<this computer's IP>:%s/open on the gym's Wi-Fi", port)
     log.info("GymPulse AI door bridge (%s mode) listening on port %s for %d terminal(s)", CFG["mode"], port,

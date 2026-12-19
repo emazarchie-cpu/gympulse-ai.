@@ -1,0 +1,70 @@
+"""Faces scanned in the member app: upload body, and how one job is settled across terminals."""
+import base64
+import importlib.util
+import json
+import os
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SPEC = importlib.util.spec_from_file_location("gympulse_hikvision_bridge", os.path.join(HERE, "gympulse_hikvision_bridge.py"))
+bridge = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(bridge)
+JPEG = b"\xff\xd8" + b"x" * 100
+T1, T2 = {"ip": "10.0.0.2", "door": "Main door"}, {"ip": "10.0.0.3", "door": "Side door"}
+
+
+class FaceTests(unittest.TestCase):
+    def setUp(self):
+        bridge.CFG = {"mode": "remote", "terminals": [T1, T2]}
+
+    def test_multipart_has_record_and_image(self):
+        body, ctype = bridge.face_multipart("AB12CD34", JPEG, boundary="b1")
+        self.assertEqual(ctype, "multipart/form-data; boundary=b1")
+        self.assertIn(b'name="FaceDataRecord"', body)
+        self.assertIn(json.dumps({"faceLibType": "blackFD", "FDID": "1", "FPID": "AB12CD34"}).encode(), body)
+        self.assertIn(b'filename="face.jpg"', body)
+        self.assertIn(JPEG, body)
+        self.assertTrue(body.endswith(b"--b1--\r\n"))
+
+    def job(self, kind="add"):
+        return {"id": "j1", "kind": kind, "code": "ab12cd34", "name": "Ada", "until": "2027-01-31",
+                "photo": base64.b64encode(JPEG).decode()}
+
+    def test_face_goes_to_every_terminal(self):
+        with mock.patch.object(bridge, "push_face", return_value=True) as push:
+            self.assertEqual(bridge.handle_face_job(self.job(), [T1, T2]), (True, None))
+        self.assertEqual(push.call_count, 2)
+        self.assertEqual(push.call_args[0][1], "AB12CD34")
+        self.assertEqual(push.call_args[0][4], JPEG)
+
+    def test_offline_terminal_means_try_later(self):
+        with mock.patch.object(bridge, "push_face", side_effect=[True, None]):
+            self.assertIsNone(bridge.handle_face_job(self.job(), [T1, T2]))
+
+    def test_refusal_is_reported(self):
+        with mock.patch.object(bridge, "push_face", side_effect=[True, "The terminal couldn't find a clear face in the scan"]):
+            ok, note = bridge.handle_face_job(self.job(), [T1, T2])
+        self.assertFalse(ok)
+        self.assertIn("clear face", note)
+
+    def test_removal(self):
+        with mock.patch.object(bridge, "remove_face", return_value=True):
+            self.assertEqual(bridge.handle_face_job(self.job("remove"), [T1, T2]), (True, None))
+
+    def test_push_face_adds_member_first_then_uploads(self):
+        calls = []
+        with mock.patch.object(bridge, "push_user", side_effect=lambda *a: calls.append(("user", a[2])) or True), \
+             mock.patch.object(bridge, "isapi_raw", side_effect=lambda t, m, p, b, c: calls.append((m, p)) or (200, {"statusCode": 1})):
+            self.assertTrue(bridge.push_face(T1, "AB12CD34", "Ada", "2027-01-31", JPEG))
+        self.assertEqual(calls[0], ("user", "Ada"))
+        self.assertIn("FDSetUp", calls[1][1])
+
+    def test_unclear_face_reason(self):
+        with mock.patch.object(bridge, "push_user", return_value=True), \
+             mock.patch.object(bridge, "isapi_raw", return_value=(400, {"statusCode": 6, "subStatusCode": "faceModelingFailed"})):
+            self.assertIn("clear face", bridge.push_face(T1, "AB12CD34", "Ada", None, JPEG))
+
+
+if __name__ == "__main__":
+    unittest.main()
