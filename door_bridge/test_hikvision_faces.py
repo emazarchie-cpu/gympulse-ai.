@@ -13,6 +13,10 @@ T1, T2 = {"ip": "10.0.0.2", "door": "Main door"}, {"ip": "10.0.0.3", "door": "Si
 class FaceTests(unittest.TestCase):
     def setUp(self):
         bridge.CFG = {"mode": "remote", "terminals": [T1, T2]}
+        bridge.FACE_READY.clear()
+        patcher = mock.patch.object(bridge, "face_ready", return_value=True)
+        self.addCleanup(patcher.stop)
+        patcher.start()
 
     def test_multipart_has_record_and_image(self):
         body, ctype = bridge.face_multipart("AB12CD34", JPEG, boundary="b1")
@@ -92,6 +96,55 @@ class FaceTests(unittest.TestCase):
         for minor in (0x01, 0x26, 0x4b, 0x4d, 0x2e):                     # card, finger, face, no.+face, finger+PIN
             self.assertIn(minor, bridge.PASS_MINORS)
         self.assertNotIn(0x06, bridge.PASS_MINORS)                        # "no right" is a refusal
+
+
+class FaceReadyTests(unittest.TestCase):
+    """The checks Hikvision's guide asks for before applying faces (10.10.2.1)."""
+
+    def setUp(self):
+        bridge.FACE_READY.clear()
+
+    def run_checks(self, replies):
+        calls = []
+
+        def fake(term, method, path, payload=None, timeout=6):
+            calls.append((method, path, payload))
+            for key, reply in replies.items():
+                if key in path and (method == "POST") == ("POST" in key or key.endswith("format=json!")):
+                    return reply
+            for key, reply in replies.items():
+                if key in path:
+                    return reply
+            return 404, {}
+        with mock.patch.object(bridge, "isapi", side_effect=fake):
+            return bridge.face_ready(T1), calls
+
+    def test_library_created_when_missing(self):
+        result, calls = self.run_checks({
+            "AccessControl/capabilities": (200, {"AccessControl": {"isSupportFDLib": True}}),
+            "FaceRecognizeMode": (200, {"FaceRecognizeMode": {"mode": "normalMode"}}),
+            "FDLib?": (400, {"statusCode": 4, "subStatusCode": "libraryNotExist"}),
+        })
+        self.assertTrue(result)
+        post = [c for c in calls if c[0] == "POST"][0]
+        self.assertEqual(post[1], "/ISAPI/Intelligent/FDLib?format=json")
+        self.assertEqual(post[2]["FDID"], "1")
+        self.assertEqual(post[2]["faceLibType"], "blackFD")
+
+    def test_deep_mode_explained(self):
+        result, _ = self.run_checks({
+            "AccessControl/capabilities": (200, {"AccessControl": {"isSupportFDLib": True}}),
+            "FaceRecognizeMode": (200, {"FaceRecognizeMode": {"mode": "deepMode"}}),
+        })
+        self.assertIn("deep", result)
+
+    def test_no_face_support(self):
+        result, _ = self.run_checks({"AccessControl/capabilities": (200, {"AccessControl": {"isSupportFDLib": False}})})
+        self.assertIn("doesn't support", result)
+
+    def test_offline_means_try_later(self):
+        result, _ = self.run_checks({"AccessControl/capabilities": (0, {})})
+        self.assertIsNone(result)
 
 
 if __name__ == "__main__":
