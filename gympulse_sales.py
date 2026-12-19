@@ -9,6 +9,29 @@ import streamlit as st
 import pandas as pd
 
 TZ = ZoneInfo("Africa/Lagos")
+STAGE_TONES = {"Identified": "grey", "Contacted": "grey", "Conversation": "cyan", "Demo booked": "cyan",
+               "Demo completed": "cyan", "Trial active": "amber", "Won": "lime", "Not now": "grey", "Lost": "red"}
+
+
+def _gw():
+    import gympulse_workspaces as gw
+    return gw
+
+
+def _naira(x):
+    return f"₦{float(x or 0):,.0f}"
+
+
+def _when(value):
+    """'12 Dec 2026' from a date or timestamp, or '–'."""
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).strftime("%-d %b %Y")
+    except Exception:
+        return "–"
+
+
+def _activity_rows(m):
+    return [{"Activity": k.replace("_", " ").capitalize(), "Count": v} for k, v in m.items()]
 STAGES = ["Identified", "Contacted", "Conversation", "Demo booked", "Demo completed", "Trial active", "Won", "Not now", "Lost"]
 
 
@@ -81,10 +104,9 @@ def _render_partner_commissions(db, pid):
     commissions = _safe(db.table('sales_commissions').select('*').eq('partner_user_id', pid).eq('payment_verified', True).execute().data)
     first = sum(float(x.get('commission_amount') or 0) for x in commissions if x.get('payment_sequence') == 1)
     recurring = sum(float(x.get('commission_amount') or 0) for x in commissions if x.get('payment_sequence', 1) > 1)
-    cols = st.columns(3)
-    cols[0].metric('First-payment commission', f'NGN {first:,.2f}')
-    cols[1].metric('Recurring commission', f'NGN {recurring:,.2f}')
-    cols[2].metric('Total earned', f'NGN {first + recurring:,.2f}')
+    _gw().kpi_row([('First-payment commission', _naira(first), 'cyan', 'From first payments'),
+                   ('Recurring commission', _naira(recurring), 'cyan', 'From renewals'),
+                   ('Total earned', _naira(first + recurring), 'lime', 'Verified payments only')])
 
 
 def _render_sales_checkin(db, pid):
@@ -374,10 +396,9 @@ def _render_monthly_gym_growth(db, partner, pid):
         title, unit = "Active paying gyms", "paying gyms"
         st.caption(f"Month {month_number} · Retain subscribers and add two net paying gyms")
     needed = max(0, target - actual)
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Monthly target", f"{target} gyms")
-    c2.metric(title, actual)
-    c3.metric("Still needed", f"{needed} {unit}")
+    _gw().kpi_row([("Monthly target", f"{target} gyms", "cyan", "This month"),
+                   (title, actual, "lime", "So far"),
+                   ("Still needed", needed, "amber" if needed else "lime", unit.capitalize())])
     st.progress(min(actual / target, 1.0) if target else 0.0)
     if month_number >= 3:
         st.caption(f"Latest verified payments within 45 days: {active_paying}. Renewals keep gyms in the active count; lapsed payments drop out.")
@@ -399,15 +420,7 @@ def render_partner(db, partner):
 
     if page == "Dashboard":
         # Keep the full sales identity and earnings summary on the dashboard only.
-        st.markdown(
-            '<div class="section-label">GYMPULSE AI · SALES</div>'
-            '<div style="font-size:clamp(1.9rem,4vw,2.65rem);font-weight:800;'
-            'line-height:1.12;letter-spacing:-0.035em;margin:.35rem 0 .65rem;">'
-            'Good work starts with good conversations.</div>'
-            f'<div style="font-size:1.18rem;font-weight:650;margin:0 0 1.15rem;">'
-            f'Your sales workspace · {html.escape(name)}</div>',
-            unsafe_allow_html=True
-        )
+        _gw().page_header("Good work starts with good conversations.", f"Your sales workspace, {name}.", "Sales")
         _render_partner_commissions(db, pid)
         _render_monthly_gym_growth(db, partner, pid)
         _render_partner_milestones(db, pid)
@@ -419,15 +432,14 @@ def render_partner(db, partner):
                   ("Meaningful conversations", "meaningful_conversations"), ("Demos booked", "demos_booked"),
                   ("Demos completed", "demos_completed"), ("Trials activated", "trials_activated"),
                   ("Paying conversions", "conversions")]
-        st.dataframe(pd.DataFrame([{"Activity": label, "This week": metrics[key]} for label, key in labels]),
-                     hide_index=True, use_container_width=True)
+        _gw().table([{"Activity": label, "This week": metrics[key]} for label, key in labels])
         due = _safe(db.table("sales_prospects").select("id,gym_name,status,next_follow_up_at,next_action")
                     .eq("partner_user_id", pid).not_.is_("next_follow_up_at", "null")
                     .lte("next_follow_up_at", datetime.now(TZ).isoformat()).order("next_follow_up_at").limit(8).execute().data)
         st.markdown("#### Follow-ups needing attention")
         if due:
-            for item in due:
-                st.markdown(f"- **{item.get('gym_name')}** · {item.get('next_action') or 'Follow up with this gym'} · {str(item.get('next_follow_up_at'))[:10]}")
+            _gw().table([{"Gym": item.get("gym_name"), "Next step": item.get("next_action") or "Follow up with this gym",
+                          "Due": _when(item.get("next_follow_up_at"))} for item in due], wide=("Next step",))
         else:
             st.caption("No follow-ups are due right now.")
     elif page == "Sales assistant":
@@ -542,7 +554,8 @@ def _render_gym_attribution(sc):
     partner_names = {p["user_id"]: p.get("full_name") or "Sales partner" for p in partners}
     linked = [p for p in prospects if p.get("gym_id")]
     if linked:
-        st.dataframe(pd.DataFrame([{"Gym / prospect": p.get("gym_name"), "Sales partner": partner_names.get(p.get("partner_user_id"), "Unknown"), "Gym account ID": p.get("gym_id")} for p in linked]), hide_index=True, use_container_width=True)
+        _gw().table([{"Gym / prospect": p.get("gym_name"), "Sales partner": partner_names.get(p.get("partner_user_id"), "Unknown"),
+                      "Gym account ID": str(p.get("gym_id"))[:8]} for p in linked])
     unlinked = [p for p in prospects if not p.get("gym_id")]
     available_gyms = [g for g in gyms if not any(p.get("gym_id") == g.get("id") for p in linked)]
     if not unlinked:
@@ -578,9 +591,8 @@ def render_admin(sc):
     if sc is None:
         st.warning("The server-side Supabase key is not configured, so sales administration is unavailable.")
         return
-    st.markdown('<div class="section-label">GYMPULSE AI · INTERNAL SALES</div>', unsafe_allow_html=True)
-    st.title("Sales performance")
-    st.caption("A clear view of the conversations and follow-through building the pipeline.")
+    _gw().page_header("Sales performance",
+                      "A clear view of the conversations and follow-through building the pipeline.", "Internal sales")
     import gympulse_sales_coach as coach
     _me = ((st.session_state.get("user_profile") or {}).get("full_name") or "").split()
     st.markdown("## Sales assistant")
@@ -608,7 +620,7 @@ def render_admin(sc):
         st.info("No sales partners have been added yet.")
         return
     active = [p for p in partners if p.get("status") == "active"]
-    st.metric("Active sales partners", len(active))
+    _gw().kpi_row([("Active sales partners", len(active), "lime", f"{len(partners)} added in total")])
     selected = st.selectbox("Review partner", [p["user_id"] for p in partners],
                             format_func=lambda uid: next(p["full_name"] for p in partners if p["user_id"] == uid))
     partner = next(p for p in partners if p["user_id"] == selected)
@@ -669,10 +681,10 @@ def render_admin(sc):
         meta = getattr(auth_user, "user_metadata", {}) or {}
         last_sign_in = getattr(auth_user, "last_sign_in_at", None)
         setup_done = bool(meta.get("password_setup_complete"))
-        account_cols[0].metric("Password setup", "Complete" if setup_done else "Pending")
+        account_cols[0].markdown(f"Password setup: **{'Complete' if setup_done else 'Pending'}**")
         account_cols[1].caption("Last sign-in: " + (str(last_sign_in).replace("T", " ")[:19] if last_sign_in else "No sign-in recorded"))
     except Exception:
-        account_cols[0].metric("Password setup", "Status unavailable")
+        account_cols[0].markdown("Password setup: **Status unavailable**")
         account_cols[1].caption("Supabase account metadata could not be loaded.")
     if st.button("Send password setup / reset email", key="sales_reset_"+selected, type="secondary"):
         if _send_password_setup_email(sc, partner.get("email", "")):
@@ -683,24 +695,26 @@ def render_admin(sc):
     first_earned = sum(float(x.get("commission_amount") or 0) for x in commission_rows if x.get("payment_sequence")==1)
     recurring_earned = sum(float(x.get("commission_amount") or 0) for x in commission_rows if x.get("payment_sequence",1)>1)
     total_earned = first_earned + recurring_earned
-    earn_cols = st.columns(3)
-    earn_cols[0].metric("First-payment commission","NGN "+format(first_earned,",.2f"))
-    earn_cols[1].metric("Recurring commission","NGN "+format(recurring_earned,",.2f"))
-    earn_cols[2].metric("Total commission earned","NGN "+format(total_earned,",.2f"))
+    _gw().kpi_row([("First-payment commission", _naira(first_earned), "cyan", "From first payments"),
+                   ("Recurring commission", _naira(recurring_earned), "cyan", "From renewals"),
+                   ("Total commission earned", _naira(total_earned), "lime", "Verified payments only")])
     if commission_rows:
-        st.dataframe(pd.DataFrame([{"Gym":x.get("gym_name"),"Payment reference":x.get("payment_reference"),"Payment amount":x.get("payment_amount"),"Commission":x.get("commission_amount"),"Type":"First payment" if x.get("payment_sequence")==1 else "Recurring","Date":x.get("paid_at")} for x in commission_rows]),hide_index=True,use_container_width=True)
+        _gw().table([{"Gym": x.get("gym_name"), "Payment reference": x.get("payment_reference"),
+                      "Payment amount": _naira(x.get("payment_amount")), "Commission": _naira(x.get("commission_amount")),
+                      "Type": "First payment" if x.get("payment_sequence") == 1 else "Recurring",
+                      "Date": _when(x.get("paid_at"))} for x in commission_rows],
+                    pills={"Type": {"First payment": "lime", "Recurring": "cyan"}})
     today = _today()
     start = today - timedelta(days=today.weekday())
     m = weekly_metrics(sc, selected, start, today)
     import gympulse_milestones as gm
     gm.render_founder(sc, partner, m)
-    cols = st.columns(4)
-    for c, label, key in zip(cols, ["Gyms identified","Gyms contacted","Conversations","Demos completed"],
-                             ["gyms_identified","gyms_contacted","meaningful_conversations","demos_completed"]):
-        c.metric(label, m[key])
-    st.markdown(f"#### {partner['full_name']} · this week")
-    st.dataframe(pd.DataFrame([{"Activity": k.replace("_"," ").title(), "Count": v} for k,v in m.items()]),
-                 hide_index=True, use_container_width=True)
+    _gw().kpi_row([("Gyms identified", m["gyms_identified"], "cyan", "This week"),
+                   ("Gyms contacted", m["gyms_contacted"], "cyan", "This week"),
+                   ("Conversations", m["meaningful_conversations"], "cyan", "This week"),
+                   ("Demos completed", m["demos_completed"], "lime", "This week")])
+    st.markdown(f"#### {partner['full_name']}: this week")
+    _gw().table(_activity_rows(m))
     st.markdown("#### Monthly history")
     months = []
     cursor = today.replace(day=1)
@@ -711,8 +725,7 @@ def render_admin(sc):
                                key=f"sales_month_{selected}")
     month_end = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
     monthly = weekly_metrics(sc, selected, month_start, month_end)
-    st.dataframe(pd.DataFrame([{"Activity": k.replace("_"," ").title(), "Count": v} for k,v in monthly.items()]),
-                 hide_index=True, use_container_width=True)
+    _gw().table(_activity_rows(monthly))
     checkins = _safe(sc.table("sales_daily_checkins").select("*").eq("partner_user_id", selected)
                      .order("checkin_date", desc=True).limit(180).execute().data)
     st.markdown("#### Attendance & daily work log")
@@ -732,7 +745,8 @@ def render_admin(sc):
             attendance_rows.append({"Date": item.get("checkin_date"), "Status": item.get("work_status") or ("Clocked out" if cout else "Clocked in" if cin else "No clock record"),
                                     "Clock in": str(cin).replace("T", " ")[:19] if cin else "—",
                                     "Clock out": str(cout).replace("T", " ")[:19] if cout else "—", "Duration": duration})
-        st.dataframe(pd.DataFrame(attendance_rows), hide_index=True, use_container_width=True)
+        _gw().table(attendance_rows, pills={"Status": {"Clocked out": "lime", "Clocked in": "cyan",
+                                                       "No clock record": "grey"}})
         for item in checkins:
             with st.expander("Workday · " + str(item.get("checkin_date"))):
                 for label, key in [("Focus", "start_note"), ("Wins", "wins"), ("Blockers", "blockers"), ("End of day", "end_note")]:
@@ -746,20 +760,21 @@ def render_admin(sc):
                           .eq("partner_user_id", selected).order("created_at", desc=True).limit(250).execute().data)
     if activity_rows:
         activity_prospects = {p.get("id"): p.get("gym_name") for p in _safe(sc.table("sales_prospects").select("id,gym_name").eq("partner_user_id", selected).execute().data)}
-        st.dataframe(pd.DataFrame([{"Date": a.get("activity_date"), "Time": str(a.get("created_at") or "")[11:19],
-                                    "Gym": activity_prospects.get(a.get("prospect_id"), "—"),
-                                    "Activity": str(a.get("activity_type") or "").replace("_", " ").title(),
-                                    "Notes / next step": a.get("notes") or "—"} for a in activity_rows]),
-                     hide_index=True, use_container_width=True)
+        _gw().table([{"Date": _when(a.get("activity_date")), "Time": str(a.get("created_at") or "")[11:16],
+                      "Gym": activity_prospects.get(a.get("prospect_id"), "–"),
+                      "Activity": str(a.get("activity_type") or "").replace("_", " ").capitalize(),
+                      "Notes / next step": a.get("notes") or "–"} for a in activity_rows],
+                    wide=("Notes / next step",))
     else:
         st.caption("No sales activities have been logged yet.")
     st.markdown("#### Gym pipeline and discovery notes")
     prospects = _safe(sc.table("sales_prospects").select("*").eq("partner_user_id", selected)
                       .order("updated_at", desc=True).execute().data)
     if prospects:
-        st.dataframe(pd.DataFrame([{"Gym":p["gym_name"],"Location":p.get("city"),"Contact":p.get("contact_name"),
-            "Stage":p.get("status"),"Pain points":p.get("pain_points"),"Ideal solution":p.get("ideal_solution"),
-            "Next follow-up":p.get("next_follow_up_at")} for p in prospects]),
-            hide_index=True, use_container_width=True)
+        _gw().table([{"Gym": p["gym_name"], "Location": p.get("city"), "Contact": p.get("contact_name"),
+                      "Stage": p.get("status"), "Pain points": p.get("pain_points"),
+                      "Ideal solution": p.get("ideal_solution"), "Next follow-up": _when(p.get("next_follow_up_at"))}
+                     for p in prospects],
+                    pills={"Stage": STAGE_TONES}, wide=("Pain points", "Ideal solution"))
     else:
         st.caption("No gyms in this partner's pipeline yet.")
