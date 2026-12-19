@@ -275,7 +275,11 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
 
     assess_fn = roster if callable(roster) else None
     sections = ["Overview", "Automation", "Follow-ups", "Templates", "Campaigns", "Gym updates",
-                "Scheduled Messages", "Message History", "Communication Settings", "Newsletters"]
+                "Scheduled Messages", "Message History", "Communication Settings"]
+    if st.session_state.get("smart_comms_section") == "Newsletters":   # newsletters now live in Campaigns
+        st.session_state["smart_comms_section"] = "Campaigns"
+    if initial_section == "Newsletters":
+        initial_section = "Campaigns"
     if initial_section in sections:
         st.session_state["smart_comms_section"] = initial_section
     st.session_state.setdefault("smart_comms_section", "Overview")
@@ -300,21 +304,6 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
     if selected == "Gym updates":
         import gympulse_updates as gupdates
         gupdates.render_updates(supabase, gym_id)
-        return
-
-    if selected == "Newsletters":
-        import gympulse_newsletter as gnews
-        members = roster
-        if callable(assess_fn):
-            try:
-                members, _missing = gw.load_roster(supabase, gym_id, assess_fn)
-            except Exception as exc:
-                st.error("Couldn't load member data for newsletters.")
-                with st.expander("Technical details"):
-                    st.code(str(exc))
-                return
-        gnews.render(supabase, gym_id, members if isinstance(members, pd.DataFrame) else pd.DataFrame(),
-                     owner_id=owner_id, gym_name=gym_name)
         return
 
     campaigns = _campaigns(supabase, gym_id)
@@ -449,7 +438,11 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
         st.info("Add members before creating a campaign.")
         return
 
-    t_create, t_queue, t_rules, t_legacy = st.tabs(["Create communication", "Campaign history", "Communication rules", "Email campaigns"])
+    t_create, t_news, t_queue, t_rules, t_legacy = st.tabs(
+        ["Create communication", "Newsletter", "Campaign history", "Communication rules", "Email campaigns"])
+    with t_news:
+        import gympulse_newsletter as gnews
+        gnews.render(supabase, gym_id, roster, owner_id=owner_id, gym_name=gym_name)
     with t_create:
         st.markdown("#### What do you need to communicate?")
         c1, c2 = st.columns(2)
@@ -457,7 +450,7 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym", initial
         category = OPERATIONAL if category_label == "Operational" else MARKETING
         purposes = (["Attendance check-in", "Renewal reminder", "Welcome", "Important gym update"]
                     if category == OPERATIONAL else
-                    ["Win-back", "Seasonal greeting", "Promotion", "Newsletter", "Consistency recognition"])
+                    ["Win-back", "Seasonal greeting", "Promotion", "Consistency recognition"])
         purpose = c2.selectbox("Purpose", purposes)
         st.caption(recommend_channel(category, {}))
         channel_options = ["WhatsApp", "Email"] if category == OPERATIONAL else ["Email"]
