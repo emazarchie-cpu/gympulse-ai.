@@ -53,29 +53,31 @@ def render_admin_crm(db):
     open_rows = [p for p in prospects if p.get("status") not in ("Won", "Lost")]
     due = [p for p in open_rows if _date(p.get("next_follow_up_at")) == today]
     overdue = [p for p in open_rows if _date(p.get("next_follow_up_at")) and _date(p.get("next_follow_up_at")) < today]
-    cols = st.columns(5)
     metrics = [
         ("All prospects", len(prospects)), ("Open pipeline", len(open_rows)),
         ("Demos", sum(p.get("status") in ("Demo booked", "Demo completed") for p in prospects)),
         ("Active trials", sum(p.get("status") == "Trial active" for p in prospects)),
         ("Paying gyms", sum(p.get("status") == "Won" for p in prospects)),
     ]
-    for col, (label, value) in zip(cols, metrics):
-        col.metric(label, value)
+    import gympulse_workspaces as gw
+    hints = {"All prospects": "Every gym added", "Open pipeline": "Not won or lost",
+             "Demos": "Booked or done", "Active trials": "On the 30 free days", "Paying gyms": "Won"}
+    tones = {"Paying gyms": "lime", "Active trials": "amber"}
+    gw.kpi_row([(label, value, tones.get(label, "cyan"), hints[label]) for label, value in metrics])
 
     left, right = st.columns(2)
     with left:
-        st.markdown("### Follow-ups due today")
+        st.markdown("#### Follow-ups due today")
         if due:
-            for p in due[:8]:
-                st.markdown(f"**{p.get('gym_name')}** · {names.get(p.get('partner_user_id'), 'Unknown')}")
+            gw.table([{"Gym": p.get("gym_name"), "Partner": names.get(p.get("partner_user_id"), "Unknown")}
+                      for p in due[:8]])
         else:
             st.caption("No follow-ups due today.")
     with right:
-        st.markdown("### Overdue follow-ups")
+        st.markdown("#### Overdue follow-ups")
         if overdue:
-            for p in overdue[:8]:
-                st.markdown(f"**{p.get('gym_name')}** · overdue since {_date(p.get('next_follow_up_at')).strftime('%d %b')}")
+            gw.table([{"Gym": p.get("gym_name"), "Due since": _date(p.get("next_follow_up_at")).strftime("%-d %b")}
+                      for p in overdue[:8]])
         else:
             st.caption("No overdue follow-ups.")
 
