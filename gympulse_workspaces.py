@@ -4179,21 +4179,19 @@ def render_action_centre(supabase, gym_id, assess_fn):
                         st.rerun()
         if len(todo) > len(top):
             st.caption(f"Showing the top {len(top)} of {len(todo)} members who need a follow-up.")
-        if len(todo) > 1 and st.button(f"Start plays for all {len(todo)}", type="primary",
-                                       icon=":material/playlist_add_check:", key="start_all",
-                                       use_container_width=True):
-            bar = st.progress(0.0, text="Adding plays…")
-            for i, (_, r) in enumerate(todo.iterrows(), 1):
-                try:
-                    _create_action(supabase, gym_id, r["id"], r["suggested_action"],
-                                   r["renewal_due_days"], note=story_text(r))
-                except Exception:
-                    pass
-                bar.progress(i / len(todo), text=f"Adding plays… {i} of {len(todo)}")
-            bump_data_version()
-            st.session_state["ac_flash"] = (f"Added {_plural(len(todo), 'play')} to the board. "
-                                            "Tap Send all below to message them in one go.")
-            st.rerun()
+    # Messages for everyone here go out with today's messages (gympulse_autopilot), approved by the owner or
+    # sent and reported, as the owner chose: no bulk sending by hand.
+    try:
+        import gympulse_autopilot as gap
+        _p = st.session_state.get("user_profile") or {}
+        gap.render_status(supabase, gym_id, _text(_p.get("full_name"), ""), _text(_p.get("business_name"), "our gym"),
+                          key="ap_ac")
+        import gympulse_team as _gteam
+        if not _gteam.is_staff():
+            with st.expander("How today's messages go out"):
+                gap.render_settings(supabase, _p)
+    except Exception as error:
+        st.caption(f"Today's messages couldn't load: {error}")
 
     try:
         import gympulse_ladder as gl                       # bring-back offers: parts first, discount last

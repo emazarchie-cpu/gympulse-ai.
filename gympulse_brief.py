@@ -6,14 +6,13 @@ it on get one email, and one WhatsApp once Meta approves the gp_owner_morning te
     "Good morning Emeka. Demo Fitness Lagos today: 4 to call, 2 quietly slipping, 3 renewals due this week
      (₦75,000), ₦45,000 owed, 2 stopped at the door yesterday. Yesterday: 38 visits, ₦62,000 collected."
 
-with a link (usegympulseai.com/?go=brief) to Today's messages on the Dashboard: a message already written for each
-person (their renewal link, a check-in for anyone slipping, the play the Risk Radar suggests), ticked by default.
-One tap sends them all by email; WhatsApp ones open one by one on the phone, ready to send. Each send is logged and
-marks the member's play contacted, as the Action Centre does.
+with a link (usegympulseai.com/?go=brief) to Today's messages: a message already written for each person (their
+renewal link, a check-in for anyone slipping, the play the Risk Radar suggests). They go out automatically at the
+hour the owner chose, once approved or by themselves, as the owner set it (gympulse_autopilot.py), and the brief
+says which.
 Facts only from the gym's own records; no invented numbers.
 """
 from datetime import timedelta
-from urllib.parse import quote
 
 import pandas as pd
 import streamlit as st
@@ -201,59 +200,17 @@ def _log_sent(supabase, gym_id, member_id, channel):
             pass
 
 
-@st.dialog("Today's messages", width="large")
-def review(supabase, gym_id, owner, gym):
-    b = build(supabase, gym_id)
-    items = drafts(supabase, gym_id, b, owner, gym)
-    st.caption(summary(b) + ".")
-    if not items:
-        st.success("Nobody needs a message today.")
-        return
-    st.caption("Each message is written for that person. Untick anyone you'd rather call, or edit the words. "
-               "Email sends from here in one tap; WhatsApp opens on your phone ready to send.")
-    chosen = []
-    for i, d in enumerate(items):
-        with st.container(border=True, key=f"brief_item_{i}"):
-            on = st.checkbox(f"**{d['name']}**", value=True, key=f"brief_on_{i}")
-            st.caption(d["why"])
-            body = st.text_area(f"Message to {d['name']}", value=d["body"], key=f"brief_body_{i}", height=110,
-                                label_visibility="collapsed")
-            digits = gw.whatsapp_digits(d["phone"])
-            if len(digits) >= 10:
-                st.link_button("Open in WhatsApp", f"https://wa.me/{digits}?text={quote(body)}")
-            if on:
-                chosen.append({**d, "body": body})
-    can_email = [d for d in chosen if "@" in d["email"]]
-    if st.button(f"Send {len(can_email)} by email" if can_email else "Nobody ticked has an email",
-                 type="primary", use_container_width=True, disabled=not can_email, key="brief_send"):
-        import gympulse_campaigns as gcamp
-        sent = 0
-        for d in can_email:
-            ok, _ = gcamp.email_member(supabase, gym_id, {"id": d["member_id"], "email": d["email"],
-                                                         "full_name": d["name"]}, d["subject"], d["body"])
-            if ok:
-                sent += 1
-                _log_sent(supabase, gym_id, d["member_id"], "Email")
-        gw.bump_data_version()
-        st.session_state["cc_flash"] = ("success", f"Sent {sent} message{'s' if sent != 1 else ''} by email. "
-                                                   "Replies come to your Inbox.")
-        st.rerun()
-    no_email = len(chosen) - len(can_email)
-    if no_email:
-        st.caption(f"{no_email} ticked {'person has' if no_email == 1 else 'people have'} no email: use Open in "
-                   "WhatsApp for them.")
-
-
 def render_card(supabase, gym_id, owner, gym):
     """Dashboard: the button that opens today's messages, and the switch for the 7am brief."""
     prof = st.session_state.get("user_profile") or {}
     c = cfg(prof)
     a, b2 = st.columns([1.4, 1], vertical_alignment="center")
+    import gympulse_autopilot as gap
     if a.button("Review today's messages", key="brief_open", icon=":material/outgoing_mail:",
                 use_container_width=True) or st.query_params.get("go") == "brief":
         if st.query_params.get("go") == "brief":
             del st.query_params["go"]
-        review(supabase, gym_id, owner, gym)
+        gap.review(supabase, gym_id, owner, gym)
     import gympulse_team as gteam
     if not gteam.is_staff():
         on = b2.toggle("7am brief", value=c["on"], key="brief_toggle",
@@ -266,7 +223,7 @@ def render_card(supabase, gym_id, owner, gym):
 
 
 # ------------------------------------------------------------------ the 7am send
-def email_body(owner, gym, b):
+def email_body(owner, gym, b, autopilot=""):
     first = (gw._text(owner).split() or ["there"])[0]
     lines = [f"Good morning {first}.", "", f"{gym} today:"]
     if b["calls"] or b["slipping"] or b.get("new_behind"):
@@ -291,7 +248,7 @@ def email_body(owner, gym, b):
                      f"{'s' if b['kept_n'] != 1 else ''} after a follow-up")
     v = b["visits_y"]
     lines += [f"- Yesterday: {v} visit{'s' if v != 1 else ''}, {_naira(b['collected_y'])} collected", "",
-              "Tap the button to review the messages and send them in one go.", "",
+              autopilot or "Tap the button to see today's messages.", "",
               "You can switch this email off on your Dashboard."]
     return "\n".join(lines)
 
@@ -319,13 +276,23 @@ def send_all(sc, dry_run=False, log=print, today=None):
         try:
             with gadm.as_gym(entry):
                 b = build(sc, gid)
+                import gympulse_autopilot as gap
+                ac, ad = gap.cfg(entry["profile"]), gap.day_state(entry["profile"], today)
+                try:
+                    n_items = len(gap.todays(sc, gid, entry["owner"], entry["name"], b=b, today=today))
+                except Exception:
+                    n_items = 0
+                n_offers = gap.offers_today(sc, gid, entry["profile"]) if ac["mode"] != "off" else 0
+                ap_line = gap.brief_line(ac, ad, n_items, n_offers)
             line = summary(b)
-            log(f"{entry['name']}: {line}" + (" (dry run)" if dry_run else ""))
+            log(f"{entry['name']}: {line}" + (f" | {ap_line}" if ap_line else "") + (" (dry run)" if dry_run else ""))
+            button = ("Review and approve" if ac["mode"] == "approve" and (n_items or n_offers) and not ad.get("approved")
+                      else "Open today's messages")
             if (gid, "email") not in done and "@" in entry.get("email", ""):
                 if not dry_run:
                     gcamp.email_letter(entry["email"], f"{entry['name']} today: {line.split('. Yesterday')[0]}",
-                                       email_body(entry["owner"], entry["name"], b),
-                                       button=("Review and send", f"{gw.APP_URL}/?go=brief"))
+                                       email_body(entry["owner"], entry["name"], b, ap_line),
+                                       button=(button, f"{gw.APP_URL}/?go=brief"))
                     gadm.log_sent(sc, gid, period, "email", "brief")
                 sent += 1
             digits = gw.whatsapp_digits(c["phone"] or entry.get("phone"))

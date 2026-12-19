@@ -2534,7 +2534,7 @@ with st.container(key="top_nav"):
                     if _sales_partner:
                         with st.container(key="pop_main"):
                             st.caption("GYMPULSE AI · SALES")
-                            _sales_pages = ["Dashboard", "Today's check-in", "Gym pipeline",
+                            _sales_pages = ["Dashboard", "Sales assistant", "Today's check-in", "Gym pipeline",
                                             "Equity & milestones", "Profile"]
                             for _sales_page in _sales_pages:
                                 st.button(

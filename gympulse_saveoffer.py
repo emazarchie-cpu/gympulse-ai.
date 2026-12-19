@@ -6,7 +6,7 @@ discount comes off their next renewal automatically (pay link and card renewals,
 it becomes a cancellation notice with a save call in the Action Centre, like a notice taken at the front desk.
 
 Rules that stop members gaming it (checked the same way for the app and for staff on the phone):
-  - once per member in 12 months (any offer, taken or not)
+  - once per member in 12 months (any offer, taken or not, and a bring-back discount from gympulse_ladder counts)
   - only members who joined 60+ days ago and have paid at least once
   - only while their plan is current
   - one month only, used once, on the next renewal; lost 45 days after the current plan ends
@@ -97,6 +97,15 @@ def eligible(sc, member_id, prof, today=None):
         made = pd.to_datetime(o.get("created_at"), errors="coerce", utc=True)
         if not pd.isna(made) and made.tz_convert(gw.APP_TZ).date() >= window:
             return False, f"They already had an offer on {made.tz_convert(gw.APP_TZ):%d %b %Y}.", 0.0, 0.0
+    try:                                   # a bring-back discount (gympulse_ladder) counts too: one discount a year
+        lad = (sc.table("offer_ladder").select("discount_at").eq("member_id", member_id)
+               .not_.is_("discount_at", "null").order("discount_at", desc=True).limit(1).execute().data or [])
+    except Exception:
+        lad = []
+    if lad:
+        made = pd.to_datetime(lad[0].get("discount_at"), errors="coerce", utc=True)
+        if not pd.isna(made) and made.tz_convert(gw.APP_TZ).date() >= window:
+            return False, f"They already had a bring-back discount on {made.tz_convert(gw.APP_TZ):%d %b %Y}.", 0.0, 0.0
     fee = monthly_fee(sc, member_id)
     if fee <= 0:
         return False, "Their monthly fee isn't recorded, so there's nothing to discount.", 0.0, 0.0

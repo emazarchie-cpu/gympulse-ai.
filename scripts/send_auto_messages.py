@@ -31,21 +31,12 @@ def main():
     import gympulse_billing as gbill
     locked = gbill.locked_gyms(sc)                    # plan ended: no messages until they renew
     total = [0, 0, 0]
-    import gympulse_ladder as glad
-    statuses = None
-    try:
-        import gympulse_whatsapp as gwa
-        statuses = gwa.template_statuses() if gwa.ready() else None
-    except Exception:
-        pass
     for entry in gadm.all_gyms(sc, fresh=True):
         if entry["gym"]["id"] in locked:
             print(f"{entry['name']}: plan ended, skipped")
             continue
         auto = gl.auto_cfg(entry["profile"])
-        lc = glad.cfg(entry["profile"])
-        ladder_on = bool(lc["on"] and lc["auto"])
-        if not any(auto[k]["on"] for k in gl.AUTO_KINDS) and not ladder_on:
+        if not any(auto[k]["on"] for k in gl.AUTO_KINDS):
             continue
         if gadm._is_banned(entry):
             print(f"{entry['name']}: suspended, skipped")
@@ -55,12 +46,7 @@ def main():
         print(entry["name"])
         try:
             with gadm.as_gym(entry):
-                if ladder_on:
-                    n = glad.run_auto(sc, entry["gym"]["id"], entry["profile"], dry_run=args.dry_run,
-                                      statuses=statuses)
-                    print(f"  bring-back offers: {n} {'would send' if args.dry_run else 'sent'}")
-                if not any(auto[k]["on"] for k in gl.AUTO_KINDS):
-                    continue
+                # bring-back offers go with today's messages (scripts/run_autopilot.py), under the owner's choice
                 s, k, f = gl.send_due(sc, entry["gym"]["id"], entry["profile"], dry_run=args.dry_run)
                 import gympulse_chase as gch
                 a, c = gch.run(sc, entry["gym"]["id"], entry["profile"], entry.get("name") or "your gym",
