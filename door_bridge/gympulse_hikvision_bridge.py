@@ -262,7 +262,11 @@ PENDING_FILE = os.path.join(HERE, "pending_events.json")
 PENDING_LOCK = threading.Lock()
 BLOCKED_END = "2020-01-01T23:59:59"           # a date in the past: the terminal refuses this person
 EXIT_END = "2037-12-31T23:59:59"              # exit doors always open
-PASS_MINORS = {1, 2, 38, 40, 75}               # card, card+PIN, fingerprint, card+fingerprint, face: let in
+# "Authentication completed" minor types from Hikvision's Access Control Event Types list: let in.
+# 0x01 card, 0x02 card+PIN, 0x0f multiple, 0x26 fingerprint, 0x28 card+fingerprint,
+# 0x2b card+fingerprint+PIN, 0x2e fingerprint+PIN, 0x45 member no.+fingerprint, 0x4b face,
+# 0x4d member no.+face, 0x65 member no.+PIN, 0x99 combined.
+PASS_MINORS = {0x01, 0x02, 0x0f, 0x26, 0x28, 0x2b, 0x2e, 0x45, 0x4b, 0x4d, 0x65, 0x99}
 
 
 def _read_json(path, default):

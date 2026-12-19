@@ -1,9 +1,9 @@
 """Capability-checked Hikvision ISAPI remote-verification setup.
 
-Implements the DS-K1T673 Value Series guide's ISAPI listening flow. It deliberately
-configures face recognition (remoteCheckVerifyMode=2) only: the supplied guide's
-remote-verification enum documents face/card/QR combinations, not fingerprint or
-Bluetooth phone credentials.
+Implements the DS-K1T673 Value Series guide's ISAPI listening flow. It configures
+"face recognition or card swipe" (remoteCheckVerifyMode=6) when the terminal lists it,
+else face recognition (2). The guide's remote-verification enum documents face/card/QR
+combinations, not fingerprint or Bluetooth phone credentials.
 """
 from __future__ import annotations
 
@@ -141,8 +141,18 @@ def configure_terminal(term, cfg, isapi, isapi_xml, logger):
     verify_modes = _options(acs_cap, "remoteCheckVerifyMode")
     channels = _options(acs_cap, "checkChannelType")
     listen_modes = _options(acs_cap, "remoteCheckWithISAPIListen")
-    if verify_modes and 2 not in verify_modes and "2" not in verify_modes:
-        logger.warning("%s: firmware does not list face-only remote verification mode 2", term.get("ip"))
+    # remoteCheckVerifyMode, from the ISAPI guide (10.16.2.2.1): 2 = face recognition,
+    # 6 = face recognition or card swipe. Cards must be checked with GymPulse AI too, or a card
+    # added on the terminal would keep opening the door after the member's plan ends.
+    modes = {str(m) for m in verify_modes}
+    if not verify_modes or "6" in modes:
+        verify_mode = 6
+    elif "2" in modes:
+        verify_mode = 2
+        logger.warning("%s: this firmware can only check faces with GymPulse AI; cards here are checked "
+                       "by the terminal alone, so don't add cards to this terminal", term.get("ip"))
+    else:
+        logger.warning("%s: firmware lists neither face (2) nor face-or-card (6) remote verification", term.get("ip"))
         return False
     if channels and "ISAPIListen" not in channels:
         logger.warning("%s: firmware does not list the ISAPIListen channel", term.get("ip"))
@@ -161,7 +171,7 @@ def configure_terminal(term, cfg, isapi, isapi_xml, logger):
         "checkChannelType": "ISAPIListen",
         "needDeviceCheck": True,
         "remoteCheckTimeout": 5,
-        "remoteCheckVerifyMode": 2,
+        "remoteCheckVerifyMode": verify_mode,
         "offlineDevCheckOpenDoorEnabled": False,
         "remoteCheckUserTypeList": ["normal"],
         "remoteCheckWithISAPIListen": "sync",
@@ -202,6 +212,7 @@ def configure_terminal(term, cfg, isapi, isapi_xml, logger):
         logger.warning("%s: Hikvision rejected AcsCfg (%s); listener is saved but remote verification remains unconfirmed",
                        term.get("ip"), reply)
         return False
-    logger.info("%s: configured ISAPIListen sync remote verification; callback %s:%s%s (face-only)",
-                term.get("ip"), host_ip, cfg.get("listen_port", 8099), path)
+    logger.info("%s: configured ISAPIListen sync remote verification; callback %s:%s%s (%s)",
+                term.get("ip"), host_ip, cfg.get("listen_port", 8099), path,
+                "face or card" if verify_mode == 6 else "face only")
     return True

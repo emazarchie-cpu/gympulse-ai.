@@ -77,9 +77,31 @@ class HikvisionRemoteSetupTests(unittest.TestCase):
         self.assertTrue(acs["remoteCheckDoorEnabled"])
         self.assertEqual(acs["checkChannelType"], "ISAPIListen")
         self.assertEqual(acs["remoteCheckWithISAPIListen"], "sync")
-        self.assertEqual(acs["remoteCheckVerifyMode"], 2)
+        self.assertEqual(acs["remoteCheckVerifyMode"], 2)  # firmware listing only 2
         self.assertFalse(acs["offlineDevCheckOpenDoorEnabled"])
         self.assertEqual(acs["existingSetting"], "preserve")
+
+    def test_face_or_card_mode_chosen_when_offered(self):
+        cfg = {"mode": "remote", "callback_host": "192.168.1.10", "listen_port": 8099,
+               "gympulse_link": "https://example.supabase.co/functions/v1/door-access?key=" + "k" * 40}
+        writes = []
+
+        def fake_isapi(_term, method, path, payload=None, timeout=5):
+            if path == "/ISAPI/AccessControl/capabilities?format=json":
+                return 200, {"isSupportRemoteCheck": True, "isSupportAcsCfg": True}
+            if path == "/ISAPI/AccessControl/AcsCfg/capabilities?format=json":
+                return 200, {"AcsCfg": {"remoteCheckVerifyMode": {"@opt": [1, 2, 3, 4, 5, 6, 7]}}}
+            if method == "PUT":
+                writes.append(payload)
+            return 200, {"statusCode": 1} if method == "PUT" else {"AcsCfg": {}}
+
+        def fake_isapi_xml(_term, method, path, xml=None, timeout=5):
+            if method == "GET":
+                return 200, '<HttpHostNotificationList xmlns="http://www.isapi.org/ver20/XMLSchema" version="2.0" />'
+            return 200, "<ResponseStatus><statusCode>1</statusCode></ResponseStatus>"
+
+        self.assertTrue(configure_terminal({"ip": "192.168.1.64"}, cfg, fake_isapi, fake_isapi_xml, Mock()))
+        self.assertEqual(writes[-1]["AcsCfg"]["remoteCheckVerifyMode"], 6)   # face or card, per the ISAPI guide
 
     def test_existing_non_gympulse_listener_is_not_overwritten(self):
         cfg = {
