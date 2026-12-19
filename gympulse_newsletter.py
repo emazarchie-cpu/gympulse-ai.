@@ -1,4 +1,8 @@
-"""Newsletters: one designed email to all members (or a group), sent in the background.
+"""Newsletters: one designed email to the members who joined the gym's newsletter, sent in the background.
+
+Members join from their member app or from the "Get our newsletter" link at the bottom of the gym's
+other emails (members.newsletter_at, sql/phase81_newsletter_optin.sql). Each newsletter carries a
+"Leave the newsletter" link. The worker checks again at send time.
 
 The owner writes a headline, an optional picture, an opening and a few short stories.
 Every recipient becomes one job in the communication queue; the scheduled worker sends
@@ -20,7 +24,7 @@ import gympulse_workspaces as gw
 PURPOSE = "Newsletter"
 MAX_STORIES = 4
 AUDIENCES = {
-    "active": "All members",
+    "active": "Everyone who joined",
     "recent": "Members who came in the last 30 days",
     "away": "Members not seen for 14+ days",
     "renewing": "Members renewing in the next 14 days",
@@ -71,22 +75,71 @@ def group(roster, key):
     return gcamp.audience(roster, key)
 
 
+def joined_ids(supabase, gym_id, ids):
+    """The ids (as text) of these members who joined the newsletter. Empty before sql/phase81 is run."""
+    out, ids = set(), [str(i) for i in ids]
+    try:
+        for i in range(0, len(ids), 200):
+            rows = (supabase.table("members").select("id").eq("gym_id", gym_id)
+                    .not_.is_("newsletter_at", "null").in_("id", ids[i:i + 200]).execute().data or [])
+            out |= {str(r["id"]) for r in rows}
+    except Exception:
+        return set()
+    return out
+
+
 def reach(supabase, gym_id, members):
-    """(sendable, no_email, unsubscribed) for a group of members."""
+    """(sendable, no_email, unsubscribed, not_joined) for a group of members.
+    Only members who joined the newsletter and still take emails are sendable."""
     import gympulse_campaigns as gcamp
     if members is None or members.empty:
-        return members, 0, 0
+        return members, 0, 0, 0
     has = members["email"].map(gcamp.deliverable) if "email" in members else \
         pd.Series(False, index=members.index)
     with_email = members[has]
     flags = gcamp.member_flags(supabase, gym_id, with_email["id"]) if len(with_email) else {}
     keep = [not flags.get(i, (False, None))[0] for i in with_email["id"]]
-    sendable = with_email[keep] if len(with_email) else with_email
-    return sendable, len(members) - len(with_email), len(with_email) - len(sendable)
+    takes_email = with_email[keep] if len(with_email) else with_email
+    joined = joined_ids(supabase, gym_id, takes_email["id"]) if len(takes_email) else set()
+    sendable = takes_email[takes_email["id"].astype(str).isin(joined)] if len(takes_email) else takes_email
+    return (sendable, len(members) - len(with_email), len(with_email) - len(takes_email),
+            len(takes_email) - len(sendable))
+
+
+def set_joined(client, member_id, join, source="Member app"):
+    now = _iso()
+    client.table("members").update({"newsletter_at": now, "newsletter_source": source, "email_opt_out": False}
+                                   if join else {"newsletter_at": None, "newsletter_source": None}
+                                   ).eq("id", member_id).execute()
+
+
+def render_member_join(sc, m, gym="your gym"):
+    """In the member app: join or leave the gym's newsletter."""
+    if "newsletter_at" not in m:                           # before sql/phase81 is run
+        return
+    joined = bool(m.get("newsletter_at")) and not m.get("email_opt_out")
+    with st.expander("Newsletter", icon=":material/newspaper:"):
+        st.write(f"News from {gym} by email: new classes, opening hours, offers and changes.")
+        if "@" not in gw._text(m.get("email")):
+            st.caption("Add your email at the front desk to get the newsletter.")
+            return
+        try:
+            if joined:
+                st.caption(f"You get it at {gw._text(m.get('email'))}.")
+                if st.button("Leave the newsletter", key="mp2_news_no", use_container_width=True):
+                    set_joined(sc, m["id"], False)
+                    m["newsletter_at"] = None
+                    st.success("Done. You won't get the newsletter any more.")
+            elif st.button("Join the newsletter", key="mp2_news_yes", type="primary", use_container_width=True):
+                set_joined(sc, m["id"], True)
+                m["newsletter_at"] = _iso()
+                st.success(f"You're in. The next newsletter will come to {gw._text(m.get('email'))}.")
+        except Exception:
+            st.caption("This isn't set up for your gym yet. Ask the front desk.")
 
 
 def design(label, headline, picture_url, stories, gym, first="there", offer=None):
-    d = {"style": "newsletter", "label": _fill(label, first, gym), "headline": _fill(headline, first, gym),
+    d = {"style": "newsletter", "kind": "newsletter", "label": _fill(label, first, gym), "headline": _fill(headline, first, gym),
          "image_url": picture_url or "",
          "sections": [{"title": _fill(s["title"], first, gym), "text": _fill(s["text"], first, gym)}
                       for s in stories if (s.get("title") or "").strip() or (s.get("text") or "").strip()]}
@@ -225,7 +278,8 @@ def _reason(text):
     for hint, label in (("unsubscribed", "Unsubscribed"), ("no email", "No email address"),
                         ("no valid", "No valid email address"),
                         ("archived", "Member archived"), ("no longer exists", "Member archived"),
-                        ("cancelled", "Cancelled"), ("frequency cap", "Had a promotion this week")):
+                        ("cancelled", "Cancelled"), ("frequency cap", "Had a promotion this week"),
+                        ("hasn't joined", "Left the newsletter")):
         if hint in t:
             return label
     return "Email service error"
@@ -392,18 +446,23 @@ def render(supabase, gym_id, roster, owner_id=None, gym_name="your gym"):
         d["signoff"] = signoff
         st.caption(f"Preview, as {first} will see it")
         components.html(gcamp.render_message(b, _fill(subject, first, gym, save), _fill(intro, first, gym, save),
-                                             "#", member_button(button, offer, sample, gym), design=d),
+                                             "#", member_button(button, offer, sample, gym), design=d,
+                                             news=("Leave the newsletter", "#")),
                         height=860, scrolling=True)
 
     st.markdown("#### Who gets it")
     a1, a2 = st.columns([1, 1])
     key = a1.selectbox("Members", list(AUDIENCES), format_func=AUDIENCES.get, key="nl_aud")
     members = group(roster, key)
-    sendable, no_email, unsub = reach(supabase, gym_id, members)
-    a2.markdown(f"**{len(sendable):,}** will get it"
-                + (f"<br><span style='color:#9AA6B8'>{no_email:,} {'has' if no_email == 1 else 'have'} no usable email address"
+    sendable, no_email, unsub, not_in = reach(supabase, gym_id, members)
+    a2.markdown(f"**{len(sendable):,}** joined the newsletter and will get it"
+                + (f"<br><span style='color:#9AA6B8'>{not_in:,} {"hasn't" if not_in == 1 else "haven't"} joined"
+                   + (f", {no_email:,} no usable email address" if no_email else "")
                    + (f", {unsub:,} unsubscribed" if unsub else "") + "</span>"
-                   if no_email or unsub else ""), unsafe_allow_html=True)
+                   if not_in or no_email or unsub else ""), unsafe_allow_html=True)
+    st.caption("The newsletter only goes to members who asked for it. They join from their member app "
+               "(Newsletter) or from the \"Get our newsletter\" link at the bottom of your other emails, "
+               "and can leave from any newsletter.")
 
     when = st.radio("When", ["Send now", "Schedule"], horizontal=True, key="nl_when")
     scheduled = None
