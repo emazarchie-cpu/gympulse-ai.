@@ -393,7 +393,7 @@ def render_partner(db, partner):
     name = partner.get("full_name") or "Sales partner"
     # Navigation is provided by the app's shared main hamburger menu.
     page = st.session_state.get("sales_partner_page", "Dashboard")
-    if page not in ("Dashboard", "Today's check-in", "Gym pipeline", "Equity & milestones", "Profile"):
+    if page not in ("Dashboard", "Sales assistant", "Today's check-in", "Gym pipeline", "Equity & milestones", "Profile"):
         page = "Dashboard"
         st.session_state["sales_partner_page"] = page
 
@@ -430,6 +430,9 @@ def render_partner(db, partner):
                 st.markdown(f"- **{item.get('gym_name')}** · {item.get('next_action') or 'Follow up with this gym'} · {str(item.get('next_follow_up_at'))[:10]}")
         else:
             st.caption("No follow-ups are due right now.")
+    elif page == "Sales assistant":
+        import gympulse_sales_coach as coach
+        coach.render(db, pid, name)
     elif page == "Today's check-in":
         _render_sales_checkin(db, pid)
     elif page == "Gym pipeline":
@@ -578,6 +581,11 @@ def render_admin(sc):
     st.markdown('<div class="section-label">GYMPULSE AI · INTERNAL SALES</div>', unsafe_allow_html=True)
     st.title("Sales performance")
     st.caption("A clear view of the conversations and follow-through building the pipeline.")
+    import gympulse_sales_coach as coach
+    _me = ((st.session_state.get("user_profile") or {}).get("full_name") or "").split()
+    st.markdown("## Sales assistant")
+    coach.render(sc, None, _me[0] if _me else "")
+    coach.render_pitch_editor(sc)
     import gympulse_sales_crm as sales_crm
     sales_crm.render_admin_crm(sc)
     partners = _safe(sc.table("sales_partners").select("*").order("created_at", desc=True).execute().data)
