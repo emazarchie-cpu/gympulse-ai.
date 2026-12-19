@@ -44,7 +44,7 @@ class PlanTests(unittest.TestCase):
         ps = [pr("won", "Won"), pr("lost", "Lost"), pr("late", "Conversation", follow=WED - timedelta(days=3))]
         ps += [pr(f"n{i}") for i in range(12)]
         plan = coach.plan_week(ps, WED)
-        self.assertEqual(list(plan), [WED, WED + timedelta(days=1), WED + timedelta(days=2)])
+        self.assertEqual(list(plan), [WED + timedelta(days=i) for i in range(4)])   # Wed to Sat
         self.assertEqual(plan[WED][0][0]["id"], "late")
         self.assertIn("overdue", plan[WED][0][1])
         self.assertTrue(all(len(v) <= coach.PER_DAY for v in plan.values()))
@@ -65,9 +65,11 @@ class PlanTests(unittest.TestCase):
                                 pr("c", "Not now", last=WED - timedelta(days=60))], WED)
         self.assertEqual([p["id"] for v in plan.values() for p, _ in v], ["c"])
 
-    def test_weekend_plans_next_week(self):
-        sat = WED + timedelta(days=3)
-        self.assertEqual(coach.week_days(sat)[0], WED + timedelta(days=5))
+    def test_week_runs_monday_to_saturday_and_sunday_plans_next_week(self):
+        sat, sun = WED + timedelta(days=3), WED + timedelta(days=4)
+        self.assertEqual(coach.week_days(sat)[-1], sat)
+        self.assertEqual(len(coach.week_days(sat)), 6)
+        self.assertEqual(coach.week_days(sun)[0], WED + timedelta(days=5))
 
 
 class LogTests(unittest.TestCase):
@@ -137,3 +139,50 @@ class ScriptTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NotesTests(unittest.TestCase):
+    def test_work_day_skips_sunday_and_holidays(self):
+        self.assertEqual(coach.work_day(date(2026, 12, 25)), date(2026, 12, 28))   # Fri Xmas, Sat Boxing Day, Sun
+        self.assertEqual(coach.work_day(date(2027, 1, 1)), date(2027, 1, 2))       # New Year's Day to Saturday
+        self.assertEqual(coach.work_day(WED), WED)
+
+    def test_clean_item_checks_id_outcome_and_date(self):
+        ids = {"p1"}
+        it = coach._clean_notes_item({"prospect_id": "made-up", "gym_name": "Iron Den", "outcome": "??",
+                                      "follow_up_date": "2026-12-10", "channel": "Fax", "message": "Hi"}, ids, WED)
+        self.assertEqual(it["prospect_id"], "")
+        self.assertEqual(it["outcome"], "interested")
+        self.assertEqual(it["follow_up"], WED + timedelta(days=1))                  # past date moved forward
+        self.assertEqual(it["channel"], "WhatsApp")
+        no = coach._clean_notes_item({"prospect_id": "p1", "outcome": "no", "follow_up_date": "2027-01-05",
+                                      "message": "x"}, ids, WED)
+        self.assertEqual((no["prospect_id"], no["follow_up"], no["message"]), ("p1", None, ""))
+
+    def test_save_updates_known_adds_new_and_keeps_message(self):
+        db = DB()
+        known = pr("p1", "Contacted")
+        items = [{"prospect_id": "p1", "outcome": "not_now", "summary": "Busy till January",
+                  "follow_up": date(2027, 1, 4), "next_action": "Call Ini", "message": "Hi Ini, happy holidays."},
+                 {"prospect_id": "", "gym_name": "Iron Den", "city": "Calabar", "contact_name": "", "phone": "",
+                  "outcome": "no_answer", "summary": "", "follow_up": None, "next_action": "", "message": ""}]
+        with patch.object(DB, "execute", lambda self: type("R", (), {"data": [pr("new1")]})()):
+            up, add = coach.save_notes(db, "sp1", items, [known], WED)
+        self.assertEqual((up, add), (1, 1))
+        new_rows = [r for t, r in db.inserts if t == "sales_prospects"]
+        self.assertEqual(new_rows[0]["gym_name"], "Iron Den")
+        p1 = [r for t, r in db.updates if t == "sales_prospects"][0]
+        self.assertEqual((p1["status"], p1["next_action"]), ("Not now", "Call Ini"))
+        self.assertTrue(p1["next_follow_up_at"].startswith("2027-01-04"))
+        acts = [r for t, r in db.inserts if t == "sales_activities"]
+        self.assertEqual(coach.last_message([acts[0]]), "Hi Ini, happy holidays.")
+        self.assertIsNone(coach.last_message([acts[1]]))
+
+    def test_new_gym_without_owner_is_skipped(self):
+        db = DB()
+        up, add = coach.save_notes(db, None, [{"prospect_id": "", "gym_name": "X", "outcome": "no_answer"}], [], WED)
+        self.assertEqual((up, add, db.inserts), (0, 0, []))
+
+    def test_read_notes_without_assistant_returns_none(self):
+        with patch.object(coach, "_ask", return_value=None):
+            self.assertIsNone(coach.read_notes("called Iron Den", [], WED))
