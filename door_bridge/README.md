@@ -78,6 +78,9 @@ mode. If the bridge log says the terminal can only check faces, don't add cards 
 terminal if needed, and uploads the face. GymPulse AI deletes the photo as soon as the terminal has it.
 When a member withdraws consent, the bridge deletes their face from every terminal. You'll see each scan
 under Door access → Faces from the member app, and you can choose to approve each face first.
+Before the first face, the bridge does the checks in Hikvision's guide: the terminal supports faces, it is in
+normal face mode (deep mode matches infrared pictures, which a phone can't take), and face library 1 exists.
+It creates the library if it's missing.
 
 New members appear on the terminal by themselves within a few minutes of being added in GymPulse AI.
 Cards linked to a member in GymPulse AI are copied to the terminal too.

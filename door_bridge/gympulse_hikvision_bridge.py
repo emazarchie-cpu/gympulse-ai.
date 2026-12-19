@@ -414,6 +414,60 @@ def _face_reason(status, reply):
     return f"The terminal refused the face ({reply.get('subStatusCode') or reply.get('errorMsg') or status})"
 
 
+FACE_READY = {}                                  # terminal ip -> True once the checks below have passed
+
+
+def face_ready(term):
+    """Hikvision's checks before applying faces (ISAPI guide 10.10.2.1). True, None (no answer) or a reason.
+
+    1. The terminal supports face libraries (isSupportFDLib).
+    2. It is not in deep mode: deep mode matches infrared pictures (library 2), which a phone can't take.
+    3. Face library 1 (visible light) exists; if not, create it."""
+    if FACE_READY.get(term["ip"]):
+        return True
+    status, caps = isapi(term, "GET", "/ISAPI/AccessControl/capabilities?format=json")
+    if status == 0:
+        return None
+    if str(_find_key(caps, "isSupportFDLib")).lower() == "false":
+        return "This terminal doesn't support face pictures"
+    status, mode = isapi(term, "GET", "/ISAPI/AccessControl/FaceRecognizeMode?format=json")
+    if status == 0:
+        return None
+    if str((mode.get("FaceRecognizeMode") or {}).get("mode", "")).lower() == "deepmode":
+        return ("The terminal is in deep (infrared) face mode, which can't use phone scans. "
+                "Switch it to normal mode, or add this face at the terminal")
+    q = urllib.parse.urlencode(dict(FACE_LIB, format="json"))
+    status, lib = isapi(term, "GET", f"/ISAPI/Intelligent/FDLib?{q}")
+    if status == 0:
+        return None
+    if not _ok(status, lib):
+        status, made = isapi(term, "POST", "/ISAPI/Intelligent/FDLib?format=json",
+                             {"faceLibType": FACE_LIB["faceLibType"], "name": "GymPulse AI", "FDID": FACE_LIB["FDID"]})
+        if status == 0:
+            return None
+        if _ok(status, made):
+            log.info("Terminal %s: created face library %s", term["ip"], FACE_LIB["FDID"])
+        # if it couldn't be created the upload below still runs and reports Hikvision's reason
+    FACE_READY[term["ip"]] = True
+    return True
+
+
+def _find_key(obj, key):
+    if isinstance(obj, dict):
+        if key in obj:
+            return obj[key]
+        for v in obj.values():
+            found = _find_key(v, key)
+            if found is not None:
+                return found
+    elif isinstance(obj, list):
+        for v in obj:
+            found = _find_key(v, key)
+            if found is not None:
+                return found
+    return None
+
+
 def push_face(term, code, name, until, jpeg):
     """True when the face is on the terminal, None when it didn't answer, or the reason it refused.
 
@@ -423,6 +477,9 @@ def push_face(term, code, name, until, jpeg):
     end = EXIT_END if exit_door or CFG.get("mode") == "remote" else (f"{until}T23:59:59" if until else BLOCKED_END)
     if push_user(term, code, name, end) is None:          # the face needs the member on the terminal first
         return None
+    ready = face_ready(term)
+    if ready is not True:
+        return ready
     label = (name or code).encode()[:96].decode(errors="ignore") or code
     reply, status = {}, 0
     for method, path, extra in (("PUT", "/ISAPI/Intelligent/FDLib/FDSetUp?format=json", None),
