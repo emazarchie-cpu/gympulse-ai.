@@ -364,44 +364,74 @@ def sync_terminal(term, members, state):
 FACE_LIB = {"faceLibType": "blackFD", "FDID": "1"}
 
 
-def face_multipart(code, jpeg, boundary=None):
-    """(body, content type) for Hikvision's face upload: the FaceDataRecord JSON plus the JPEG."""
+def face_multipart(code, jpeg, boundary=None, part="faceURL", extra=None):
+    """(body, content type) for Hikvision's face upload: the record JSON plus the JPEG.
+
+    Hikvision's ISAPI guide names the JSON part "faceURL" and the picture part "img"; some
+    firmware wants the JSON part named "FaceDataRecord" instead, so push_face tries both."""
     boundary = boundary or ("gpface" + secrets.token_hex(8))
-    record = json.dumps(dict(FACE_LIB, FPID=code)).encode()
+    record = json.dumps(dict(FACE_LIB, FPID=code, **(extra or {}))).encode()
     parts = [
-        f"--{boundary}\r\nContent-Disposition: form-data; name=\"FaceDataRecord\"\r\n"
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"{part}\"\r\n"
         f"Content-Type: application/json\r\n\r\n".encode() + record + b"\r\n",
-        f"--{boundary}\r\nContent-Disposition: form-data; name=\"img\"; filename=\"face.jpg\"\r\n"
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"img\"; filename=\"faceImage.jpg\"\r\n"
         f"Content-Type: image/jpeg\r\n\r\n".encode() + jpeg + b"\r\n",
         f"--{boundary}--\r\n".encode()]
     return b"".join(parts), f"multipart/form-data; boundary={boundary}"
 
 
+# Hikvision's error codes (ErrorCode.xlsx), grouped into what the gym can do about them.
+FACE_UNCLEAR = ("facedetectfailed", "gethumanfaceframefailed", "picturemodelingfailed", "modelingfailed",
+                "picturecheckfailed", "facepicturemodelinvalid", "picturepixelstoosmall", "facemodelingfailed")
+FACE_TOO_BIG = ("picturesizeexceedlimit", "improperpicsize", "filesizeexceederror", "picturepixelstoolarge",
+                "improperresolution")
+FACE_FULL = ("facelibdiskfull", "deviceuserfull", "nomemory", "fdlibrarymorethanupperlimit", "storagespacenotenough")
+FACE_FORMAT = ("badjsonformat", "badjsoncontent", "badparameters", "badxmlformat", "badxmlcontent")
+
+
+def _face_code(reply):
+    return str(reply.get("subStatusCode") or reply.get("errorMsg") or "").replace(" ", "").lower()
+
+
 def _face_reason(status, reply):
-    sub = str(reply.get("subStatusCode") or reply.get("errorMsg") or status)
     if status == 0:
         return None                                       # didn't answer: try again later
-    low = sub.lower()
-    if "model" in low or "face" in low or "picture" in low or "resolution" in low:
+    sub = _face_code(reply)
+    if sub in FACE_UNCLEAR or "model" in sub or "detect" in sub:
         return "The terminal couldn't find a clear face in the scan"
-    return f"The terminal refused the face ({sub})"
+    if sub in FACE_TOO_BIG:
+        return "The scan was too large for the terminal"
+    if sub in FACE_FULL:
+        return "The terminal's face storage is full"
+    if sub == "librarynotexist":
+        return "The terminal has no face library 1 (check its face settings)"
+    if sub == "unsupportedimageformat":
+        return "The terminal only takes JPG pictures"
+    return f"The terminal refused the face ({reply.get('subStatusCode') or reply.get('errorMsg') or status})"
 
 
 def push_face(term, code, name, until, jpeg):
-    """True when the face is on the terminal, None when it didn't answer, or the reason it refused."""
+    """True when the face is on the terminal, None when it didn't answer, or the reason it refused.
+
+    Order, from Hikvision's ISAPI guide: FDSetUp (adds or replaces), then FaceDataRecord (adds;
+    its record also needs the person's name). Each is tried with both JSON part names."""
     exit_door = is_exit_door(term)
     end = EXIT_END if exit_door or CFG.get("mode") == "remote" else (f"{until}T23:59:59" if until else BLOCKED_END)
     if push_user(term, code, name, end) is None:          # the face needs the member on the terminal first
         return None
-    body, ctype = face_multipart(code, jpeg)
+    label = (name or code).encode()[:96].decode(errors="ignore") or code
     reply, status = {}, 0
-    for method, path in (("PUT", "/ISAPI/Intelligent/FDLib/FDSetUp?format=json"),
-                         ("POST", "/ISAPI/Intelligent/FDLib/FaceDataRecord?format=json")):
-        status, reply = isapi_raw(term, method, path, body, ctype)
-        if status == 0:
-            return None
-        if _ok(status, reply):
-            return True
+    for method, path, extra in (("PUT", "/ISAPI/Intelligent/FDLib/FDSetUp?format=json", None),
+                                ("POST", "/ISAPI/Intelligent/FDLib/FaceDataRecord?format=json", {"name": label})):
+        for part in ("faceURL", "FaceDataRecord"):
+            body, ctype = face_multipart(code, jpeg, part=part, extra=extra)
+            status, reply = isapi_raw(term, method, path, body, ctype)
+            if status == 0:
+                return None
+            if _ok(status, reply):
+                return True
+            if _face_code(reply) not in FACE_FORMAT and status != 404:
+                return _face_reason(status, reply)        # a real answer about the picture: stop here
     return _face_reason(status, reply)
 
 

@@ -21,9 +21,9 @@ class FaceTests(unittest.TestCase):
     def test_multipart_has_record_and_image(self):
         body, ctype = bridge.face_multipart("AB12CD34", JPEG, boundary="b1")
         self.assertEqual(ctype, "multipart/form-data; boundary=b1")
-        self.assertIn(b'name="FaceDataRecord"', body)
+        self.assertIn(b'name="faceURL"', body)               # part names from Hikvision's ISAPI guide
+        self.assertIn(b'name="img"; filename="faceImage.jpg"', body)
         self.assertIn(json.dumps({"faceLibType": "blackFD", "FDID": "1", "FPID": "AB12CD34"}).encode(), body)
-        self.assertIn(b'filename="face.jpg"', body)
         self.assertIn(JPEG, body)
         self.assertTrue(body.endswith(b"--b1--\r\n"))
 
@@ -64,6 +64,33 @@ class FaceTests(unittest.TestCase):
         with mock.patch.object(bridge, "push_user", return_value=True), \
              mock.patch.object(bridge, "isapi_raw", return_value=(400, {"statusCode": 6, "subStatusCode": "faceModelingFailed"})):
             self.assertIn("clear face", bridge.push_face(T1, "AB12CD34", "Ada", None, JPEG))
+
+    def test_unclear_face_codes_from_hikvision_list(self):
+        for code in ("faceDetectFailed", "getHumanFaceFrameFailed", "picturePixelsTooSmall"):
+            self.assertIn("clear face", bridge._face_reason(400, {"subStatusCode": code}))
+        self.assertIn("full", bridge._face_reason(400, {"subStatusCode": "faceLibDiskFull "}))
+        self.assertIn("too large", bridge._face_reason(400, {"subStatusCode": "improperPicSize"}))
+
+    def test_other_part_name_tried_when_format_refused(self):
+        seen = []
+
+        def reply(t, m, p, b, c):
+            seen.append((m, b'name="faceURL"' in b))
+            return (400, {"statusCode": 5, "subStatusCode": "badJsonFormat"}) if len(seen) == 1 else (200, {"statusCode": 1})
+        with mock.patch.object(bridge, "push_user", return_value=True), mock.patch.object(bridge, "isapi_raw", side_effect=reply):
+            self.assertTrue(bridge.push_face(T1, "AB12CD34", "Ada", None, JPEG))
+        self.assertEqual(seen, [("PUT", True), ("PUT", False)])
+
+    def test_add_record_carries_name(self):
+        bodies = []
+
+        def reply(t, m, p, b, c):
+            bodies.append((m, b))
+            return (404, {}) if m == "PUT" else (200, {"statusCode": 1})
+        with mock.patch.object(bridge, "push_user", return_value=True), mock.patch.object(bridge, "isapi_raw", side_effect=reply):
+            self.assertTrue(bridge.push_face(T1, "AB12CD34", "Ada", None, JPEG))
+        post = [b for m, b in bodies if m == "POST"][0]
+        self.assertIn(b'"name": "Ada"', post)
 
 
 if __name__ == "__main__":
