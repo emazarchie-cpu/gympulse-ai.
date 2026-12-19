@@ -586,6 +586,8 @@ def render_admin(sc):
     st.markdown("## Sales assistant")
     coach.render(sc, None, _me[0] if _me else "")
     coach.render_pitch_editor(sc)
+    import gympulse_sales_planner as planner
+    planner.render(sc)
     import gympulse_sales_crm as sales_crm
     sales_crm.render_admin_crm(sc)
     partners = _safe(sc.table("sales_partners").select("*").order("created_at", desc=True).execute().data)
