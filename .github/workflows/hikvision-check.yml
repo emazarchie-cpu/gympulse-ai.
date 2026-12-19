@@ -25,4 +25,4 @@ jobs:
           python -m py_compile door_bridge/gympulse_hikvision_bridge.py door_bridge/hikvision_remote_setup.py
       - name: Test ISAPI setup and safety checks
         run: |
-          python -m unittest door_bridge.test_hikvision_remote_setup door_bridge.test_hikvision_offline_cache door_bridge.test_hikvision_exit_door
+          python -m unittest door_bridge.test_hikvision_remote_setup door_bridge.test_hikvision_offline_cache door_bridge.test_hikvision_exit_door door_bridge.test_hikvision_faces
