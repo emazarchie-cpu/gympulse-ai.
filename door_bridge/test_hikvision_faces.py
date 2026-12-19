@@ -1,15 +1,11 @@
 """Faces scanned in the member app: upload body, and how one job is settled across terminals."""
 import base64
-import importlib.util
 import json
-import os
 import unittest
 from unittest import mock
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SPEC = importlib.util.spec_from_file_location("gympulse_hikvision_bridge", os.path.join(HERE, "gympulse_hikvision_bridge.py"))
-bridge = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(bridge)
+from door_bridge import gympulse_hikvision_bridge as bridge
+
 JPEG = b"\xff\xd8" + b"x" * 100
 T1, T2 = {"ip": "10.0.0.2", "door": "Main door"}, {"ip": "10.0.0.3", "door": "Side door"}
 
