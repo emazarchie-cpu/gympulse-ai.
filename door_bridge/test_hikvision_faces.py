@@ -88,6 +88,11 @@ class FaceTests(unittest.TestCase):
         post = [b for m, b in bodies if m == "POST"][0]
         self.assertIn(b'"name": "Ada"', post)
 
+    def test_pass_codes_from_hikvision_event_list(self):
+        for minor in (0x01, 0x26, 0x4b, 0x4d, 0x2e):                     # card, finger, face, no.+face, finger+PIN
+            self.assertIn(minor, bridge.PASS_MINORS)
+        self.assertNotIn(0x06, bridge.PASS_MINORS)                        # "no right" is a refusal
+
 
 if __name__ == "__main__":
     unittest.main()

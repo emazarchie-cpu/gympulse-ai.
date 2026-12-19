@@ -68,6 +68,11 @@ Only for members who agreed (GymPulse AI → Door access → Face and fingerprin
 1. On the terminal, open **User** and find the member by name. GymPulse AI already added them.
 2. Add their face, then their fingerprint or card if they want one.
 
+In **remote** mode the terminal asks GymPulse AI about every face and, on terminals that offer it, every card
+(the setup picks Hikvision's "face recognition or card swipe" check). Hikvision's remote check has no
+fingerprint option, so a fingerprint is checked by the terminal alone: use faces or cards for members in remote
+mode. If the bridge log says the terminal can only check faces, don't add cards to that terminal either.
+
 **Faces from the member app.** Members who agreed can scan their own face in the member app instead. With
 `public_key` filled in, the bridge collects each scan within a few seconds, adds the member to every
 terminal if needed, and uploads the face. GymPulse AI deletes the photo as soon as the terminal has it.
