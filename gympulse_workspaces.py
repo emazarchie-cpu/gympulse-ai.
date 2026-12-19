@@ -4334,42 +4334,40 @@ def render_payments(supabase, gym_id, assess_fn):
          "Owned by a team member"),
     ])
 
-    with st.container(border=True):
-        st.markdown("**Renewal pipeline**")
-        c1, c2, c3 = st.columns(3)
-        c1.metric("Due in 7 days", int((upcoming["_days_left"] <= 7).sum()))
-        c2.metric("Due in 8–30 days", int(upcoming["_days_left"].between(8, 30).sum()))
-        c3.metric("Lapsed", len(lapsed))
-        if upcoming.empty:
-            st.caption("No memberships are due in the next 30 days.")
-        else:
-            names = roster.set_index("id")["full_name"].to_dict()
-            rows = []
-            for _, member in upcoming.head(30).iterrows():
-                action = assigned_by_member.get(str(member["id"]), {})
-                days = int(member["_days_left"])
-                rows.append({
-                    "Member": _text(member.get("full_name"), "Member"),
-                    "Renewal date": member["_end"].strftime("%d %b %Y"),
-                    "Due": "Today" if days == 0 else f"In {days} days",
-                    "Assigned to": _text(action.get("assigned_to"), "Unassigned"),
-                    "Status": "Assigned" if action.get("assigned_to") else "Unassigned",
-                })
-            table(rows, pills={"Status": {"Assigned": "lime", "Unassigned": "amber"}},
-                  empty="No upcoming renewals.")
+    st.markdown('<div class="section-label">Renewal pipeline</div>', unsafe_allow_html=True)
+    kpi_row([
+        ("Due in 7 days", int((upcoming["_days_left"] <= 7).sum()), "amber", "Renew this week"),
+        ("Due in 8–30 days", int(upcoming["_days_left"].between(8, 30).sum()), "cyan", "Coming up"),
+        ("Lapsed", len(lapsed), "red", "Plan has ended"),
+    ])
+    if upcoming.empty:
+        st.caption("No memberships are due in the next 30 days.")
+    else:
+        rows = []
+        for _, member in upcoming.head(30).iterrows():
+            action = assigned_by_member.get(str(member["id"]), {})
+            days = int(member["_days_left"])
+            rows.append({
+                "Member": _text(member.get("full_name"), "Member"),
+                "Renewal date": member["_end"].strftime("%d %b %Y"),
+                "Due": "Today" if days == 0 else "Tomorrow" if days == 1 else f"In {days} days",
+                "Assigned to": _text(action.get("assigned_to"), "Unassigned"),
+            })
+        names_in = {r["Assigned to"] for r in rows}
+        table(rows, pills={"Assigned to": {n: ("amber" if n == "Unassigned" else "lime") for n in names_in}},
+              empty="No upcoming renewals.")
 
     if failed_attempts:
-        with st.container(border=True):
-            st.markdown("**Failed Paystack renewals**")
-            names = roster.set_index("id")["full_name"].to_dict()
-            rows = [{
-                "Member": names.get(x.get("member_id"), "Member"),
-                "Amount": f"₦{float(x.get('amount') or 0):,.0f}",
-                "Date": _text(x.get("renewal_date") or x.get("created_at"))[:10],
-                "Status": "Needs review" if x.get("status") == "needs_review" else "Failed",
-                "Reason": _text(x.get("gateway_message"), "No gateway detail supplied"),
-            } for x in failed_attempts[:10]]
-            table(rows, pills={"Status": {"Failed": "red", "Needs review": "amber"}})
+        st.markdown('<div class="section-label">Failed Paystack renewals</div>', unsafe_allow_html=True)
+        names = roster.set_index("id")["full_name"].to_dict()
+        rows = [{
+            "Member": names.get(x.get("member_id"), "Member"),
+            "Amount": f"₦{float(x.get('amount') or 0):,.0f}",
+            "Date": _text(x.get("renewal_date") or x.get("created_at"))[:10],
+            "Status": "Needs review" if x.get("status") == "needs_review" else "Failed",
+            "Reason": _text(x.get("gateway_message"), "No gateway detail supplied"),
+        } for x in failed_attempts[:10]]
+        table(rows, pills={"Status": {"Failed": "red", "Needs review": "amber"}}, wide=("Reason",))
 
     overview_tab, automation_tab, payments_tab = st.tabs(
         ["Overview", "Renewal automation", "Recent payments"]
